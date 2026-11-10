@@ -18,7 +18,4 @@ services:
       AGENT_URL: ${AGENT_URL:-}
       AGENT_TOKEN: ${AGENT_TOKEN:-}
     restart: unless-stopped
-    # Camera mode on Linux: pass the USB camera to the container, and keep
-    # vision.camera.source: 0 in config.yaml.
-    # devices:
-    #   - /dev/video0:/dev/video0
+    # The USB camera on Linux: add docker-compose.camera.yml, see that file.

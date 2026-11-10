@@ -94,7 +94,7 @@ Cards the model is unsure of are listed in grey as ignored. Lower the **Confiden
 
 | Computer | How the container gets the camera |
 |---|---|
-| Linux | Pass the USB camera through: uncomment `devices: - /dev/video0:/dev/video0` in `docker-compose.yml`, keep `vision.camera.source: 0`, and run `docker compose up -d`. |
+| Linux | Pass the USB camera through: `docker compose -f docker-compose.yml -f docker-compose.camera.yml up -d`. For a camera other than `/dev/video0`, put `CAMERA_DEVICE=/dev/video2` (for example) in front of the command. Keep `vision.camera.source: 0`. |
 | macOS or Windows | Docker Desktop cannot pass a USB camera to a container. Use a camera that streams over the network (an IP camera, or a stream from the computer's camera), and set `vision.camera.source` to its address, for example `rtsp://192.168.1.50:554/stream`. |
 
 To rehearse without a camera, copy a video of the table into `booth-data`, and set `vision.camera.source: /data/table.mp4`. The video loops.

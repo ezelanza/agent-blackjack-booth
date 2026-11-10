@@ -1,0 +1,10 @@
+# Adds the USB camera on Linux. Start the booth with:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.camera.yml up -d
+#
+# CAMERA_DEVICE picks another camera, e.g. CAMERA_DEVICE=/dev/video2. Inside the
+# container it is always /dev/video0, so vision.camera.source stays 0.
+services:
+  booth:
+    devices:
+      - ${CAMERA_DEVICE:-/dev/video0}:/dev/video0

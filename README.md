@@ -319,7 +319,7 @@ To follow the agent in Langfuse, open `https://trace-api.example.com` and filter
 
 ## Set up the camera
 
-1. Give the container the camera. On Linux, uncomment the `devices` lines in `docker-compose.yml` to pass `/dev/video0` through. On macOS and Windows, Docker cannot pass a USB camera to a container, so use a network camera and set `vision.camera.source` to its stream address, for example `rtsp://192.168.1.50:554/stream`.
+1. Give the container the camera. On Linux, start the booth with `docker compose -f docker-compose.yml -f docker-compose.camera.yml up -d` to pass `/dev/video0` through (`CAMERA_DEVICE=/dev/video2` picks another camera). On macOS and Windows, Docker cannot pass a USB camera to a container, so use a network camera and set `vision.camera.source` to its stream address, for example `rtsp://192.168.1.50:554/stream`.
 2. Get two YOLO detectors and fine-tune them on photos of the booth's own deck and marker under the booth's lighting:
    - **Cards**: 52 classes named by card (`AS`, `10H`, `Td`, and so on). Public playing-card datasets on Roboflow Universe work as a starting point.
    - **Turn marker**: one class, `marker`.
