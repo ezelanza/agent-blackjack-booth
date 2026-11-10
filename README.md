@@ -180,11 +180,12 @@ The simulated table needs no cameras and no model. It plays the dealer and two v
 
 ```bash
 cd agent-blackjack-booth
-docker compose up --build -d
-docker compose ps        # the booth service shows "healthy" after about 30 seconds
+./booth.sh start
 ```
 
-The booth's files are in `booth-data/` on the host: `config.yaml` (created on the first start), `zones.yaml`, `models/`, and `datasets/`. Edit `booth-data/config.yaml`, then run `docker compose restart`.
+The first start builds the container, which takes a few minutes. `./booth.sh stop`, `restart`, `update`, `logs`, and `status` do the rest. On Linux, a USB camera is passed to the container on its own.
+
+The booth's files are in `booth-data/` on the host: `config.yaml` (created on the first start), `zones.yaml`, `models/`, and `datasets/`. Edit `booth-data/config.yaml`, then run `./booth.sh restart`.
 
 To run the tests on the host:
 
@@ -306,20 +307,20 @@ On the booth PC:
      | openssl x509 > booth-data/gateway.pem
    ```
 
-3. Start the booth with the agent's address and the token printed in step 6. Put both in a `.env` file next to `docker-compose.yml`:
+3. Give the booth the agent's address and the token printed in step 6. Put both in a `.env` file next to `booth.sh`:
 
    ```
    AGENT_URL=https://api.example.com/blackjack-agent
    AGENT_TOKEN=<token>
    ```
 
-   Then run `docker compose up -d`. In the round review on the TV, each decision made by a model shows the model's name; decisions without one carry a `(math)` tag with the reason.
+   Then run `./booth.sh restart`. In the round review on the TV, each decision made by a model shows the model's name; decisions without one carry a `(math)` tag with the reason.
 
 To follow the agent in Langfuse, open `https://trace-api.example.com` and filter by session `blackjack-booth-<session>`. The Langfuse login is in `core/inventory/metadata/vault.yml` on the machine that deployed the toolkit.
 
 ## Set up the camera
 
-1. Give the container the camera. On Linux, start the booth with `docker compose -f docker-compose.yml -f docker-compose.camera.yml up -d` to pass `/dev/video0` through (`CAMERA_DEVICE=/dev/video2` picks another camera). On macOS and Windows, Docker cannot pass a USB camera to a container, so use a network camera and set `vision.camera.source` to its stream address, for example `rtsp://192.168.1.50:554/stream`.
+1. Give the container the camera. On Linux, `./booth.sh start` passes the first USB camera through (`CAMERA_DEVICE=/dev/video2 ./booth.sh restart` picks another). On macOS and Windows, Docker cannot pass a USB camera to a container, so use a network camera and set `vision.camera.source` to its stream address, for example `rtsp://192.168.1.50:554/stream`.
 2. Get two YOLO detectors and fine-tune them on photos of the booth's own deck and marker under the booth's lighting:
    - **Cards**: 52 classes named by card (`AS`, `10H`, `Td`, and so on). The container comes with one: the build downloads [shrimantasatpati/yolov11_playing_cards_detection](https://huggingface.co/shrimantasatpati/yolov11_playing_cards_detection) (YOLO11n, MIT license) with `scripts/download_card_model.py`, pinned to one revision and checked against its SHA-256, and exports it to OpenVINO. The first start copies it to `booth-data/models/`. It was trained on a synthetic dataset, so fine-tune it on your own deck.
    - **Turn marker**: one class, `marker`.
@@ -328,15 +329,15 @@ To follow the agent in Langfuse, open `https://trace-api.example.com` and filter
 3. Export both to OpenVINO. Copy the weights into `booth-data/models/` and run the export in the container:
 
    ```bash
-   docker compose exec booth python scripts/export_detector.py /data/models/cards.pt --kind cards
-   docker compose exec booth python scripts/export_detector.py /data/models/marker.pt --kind marker
+   ./booth.sh run python scripts/export_detector.py /data/models/cards.pt --kind cards
+   ./booth.sh run python scripts/export_detector.py /data/models/marker.pt --kind marker
    ```
 
 4. In `booth-data/config.yaml`, set `vision.mode: camera`, `vision.cards_model` and `vision.marker_model` to the exported directories, `vision.camera.source`, and `table.players`.
 
    Until the marker model exists, leave `vision.marker_model: null`. The camera then reads cards only, and a stay is seen only when the next player takes a card or leaves. Nothing shows that the visitor just before the agent stayed, so the agent's turn does not start. Train the marker before playing real rounds.
 
-5. Draw the zones. Restart the booth (`docker compose restart`) and open `http://localhost:8000/setup`. The page shows the live camera picture, in simulated mode too, and needs no detector.
+5. Draw the zones. Run `./booth.sh restart` and open `http://localhost:8000/setup`. The page shows the live camera picture, in simulated mode too, and needs no detector.
 
    | Zone | What to mark |
    |---|---|
@@ -358,7 +359,7 @@ To follow the agent in Langfuse, open `https://trace-api.example.com` and filter
    Adjust the zones until every reading is correct. The same reading in a terminal, once a second:
 
    ```bash
-   docker compose exec booth python scripts/check_camera.py
+   ./booth.sh run python scripts/check_camera.py
    ```
 
 ## Configuration
@@ -398,7 +399,8 @@ All settings are in `config.yaml` (template: `config.example.yaml`). `BOOTH_CONF
 | `booth/vision/zones.py` | Zone polygons, `zones.yaml`, felt detection, suggested layout |
 | `booth/sim.py` | Simulated table: dealer, visitors, and the camera view |
 | `booth/server/` | Booth server and its pages. `tools.py` serves `/setup` and `/detect`; `training.py` serves `/train`. |
-| `Dockerfile`, `docker-compose.yml` | The booth container: table state, screens, camera, detection, simulated table |
+| `booth.sh` | Start, stop, restart, update the booth container |
+| `Dockerfile`, `docker-compose.yml`, `docker-compose.camera.yml` | The booth container: table state, screens, camera, detection, simulated table |
 | `deploy/` | The booth container's start script; the agent service image (`agent.Dockerfile`) and Kubernetes manifest for Agent Toolkit |
 | `scripts/` | Detector export and camera calibration |
 | `tests/` | Rules, strategy, table inference, simulated rounds, the agent, and the agent service |

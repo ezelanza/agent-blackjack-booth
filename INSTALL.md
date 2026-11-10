@@ -10,26 +10,29 @@ You need:
 
 The container holds the table side of the booth: the table state, the TV and dealer screens, the camera and detection, and the simulated table. The agent runs elsewhere, and the booth reaches it with `AGENT_URL` (step 10). Until then, the booth plays the agent's math itself.
 
-## 1. Build and start the booth
+## 1. Start the booth
 
 ```bash
 cd agent-blackjack-booth
-docker compose up --build -d
+./booth.sh start
 ```
 
-The first build downloads about 2.5 GB and takes a few minutes. Later starts take seconds.
+The first start builds the container: it downloads about 2.5 GB and takes a few minutes. Later starts take seconds. On Linux, a USB camera is found and passed to the container on its own; the script prints which one.
 
-## 2. Check that it is running
+## 2. Use the booth
 
-```bash
-docker compose ps
-```
-
-Expected: the `booth` service shows `healthy` after about 30 seconds. To see its log, run `docker compose logs -f booth`.
+| To | Run |
+|---|---|
+| Start | `./booth.sh start` |
+| Stop | `./booth.sh stop` |
+| Restart, after editing `booth-data/config.yaml` or plugging in the camera | `./booth.sh restart` |
+| Get the latest version | `./booth.sh update` |
+| See the log | `./booth.sh logs` |
+| Check it is running | `./booth.sh status` (shows `healthy` after about 30 seconds) |
 
 ## 3. Find the booth's files
 
-The booth keeps its files in the `booth-data` folder, next to `docker-compose.yml`:
+The booth keeps its files in the `booth-data` folder, next to `booth.sh`:
 
 | File | What it is |
 |---|---|
@@ -38,19 +41,7 @@ The booth keeps its files in the `booth-data` folder, next to `docker-compose.ym
 | `booth-data/models/` | The detectors. The card model (`cards_openvino_model`, and `cards.pt` for training) is added on the first start; `marker_openvino_model` appears once you train the marker. |
 | `booth-data/datasets/` | Training photos from the `/train` page |
 
-After you edit `config.yaml`, restart the booth:
-
-```bash
-docker compose restart
-```
-
-## 4. Stop the booth
-
-```bash
-docker compose down
-```
-
-The files in `booth-data` stay.
+They stay when the booth stops or is updated.
 
 ## 5. Run the tests (optional)
 
@@ -94,7 +85,7 @@ Cards the model is unsure of are listed in grey as ignored. Lower the **Confiden
 
 | Computer | How the container gets the camera |
 |---|---|
-| Linux | Pass the USB camera through: `docker compose -f docker-compose.yml -f docker-compose.camera.yml up -d`. For a camera other than `/dev/video0`, put `CAMERA_DEVICE=/dev/video2` (for example) in front of the command. Keep `vision.camera.source: 0`. |
+| Linux | `./booth.sh start` passes the first USB camera (`/dev/video0`, usually) to the container. To use another one: `CAMERA_DEVICE=/dev/video2 ./booth.sh restart`. Keep `vision.camera.source: 0`. |
 | macOS or Windows | Docker Desktop cannot pass a USB camera to a container. Use a camera that streams over the network (an IP camera, or a stream from the computer's camera), and set `vision.camera.source` to its address, for example `rtsp://192.168.1.50:554/stream`. |
 
 To rehearse without a camera, copy a video of the table into `booth-data`, and set `vision.camera.source: /data/table.mp4`. The video loops.
@@ -117,8 +108,8 @@ Replace `<booth-pc>` with the computer's IP address. All devices must be on the 
 | Problem | Fix |
 |---|---|
 | `command not found: pytest` | Activate the environment again: `source .venv/bin/activate` |
-| `docker compose` reports `Cannot connect to the Docker daemon` | Start Docker Desktop, or the Docker service on Linux, and run the command again. |
-| The booth is not `healthy` | Read the log: `docker compose logs booth`. A typing error in `booth-data/config.yaml` stops the booth from starting. |
+| `Cannot connect to the Docker daemon` | Start Docker Desktop, or the Docker service on Linux (`sudo systemctl start docker`), and run the command again. |
+| The booth is not `healthy` | Read the log: `./booth.sh logs`. A typing error in `booth-data/config.yaml` stops the booth from starting. |
 | The setup page shows no picture | Wait a few seconds. If it stays empty, the container cannot reach the camera: see [Cameras and the container](#cameras-and-the-container). |
 | **Suggest zones** says no felt was found | Point the camera so the green felt fills most of the picture, and turn on more light. |
 | Other devices cannot open the pages | Use the computer's IP address, not `localhost`, and check the firewall allows port 8000. |
@@ -150,24 +141,18 @@ Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and 
 - Training runs inside the container, on the CPU. Card training starts from `booth-data/models/cards.pt`.
 - The new model is installed in `booth-data/models/`, and the previous one is kept as `cards.previous.pt` or `marker.previous.pt`.
 - Marker training starts from a small pretrained model, `yolo11n.pt`, which Ultralytics downloads once.
-- After marker training, `booth-data/config.yaml` points `vision.marker_model` at the new model. Restart the booth (`docker compose restart`) to use the marker.
+- After marker training, `booth-data/config.yaml` points `vision.marker_model` at the new model. Run `./booth.sh restart` to use the marker.
 
 ## 10. Connect the agent
 
-The agent runs outside this container, for example on Agent Toolkit (see **Deploy the agent to Agent Toolkit** in [README.md](README.md)). Start the booth with its address:
-
-```bash
-AGENT_URL=https://api.example.com/blackjack-agent AGENT_TOKEN=<token> docker compose up -d
-```
-
-Or put both in a `.env` file next to `docker-compose.yml`:
+The agent runs outside this container, for example on Agent Toolkit (see **Deploy the agent to Agent Toolkit** in [README.md](README.md)). Put its address and token in a `.env` file next to `booth.sh`:
 
 ```
 AGENT_URL=https://api.example.com/blackjack-agent
 AGENT_TOKEN=<token>
 ```
 
-If the agent cannot be reached, the booth plays the agent's math for that decision, and the round review on the TV shows `agent service unavailable`.
+Then run `./booth.sh restart`. If the agent cannot be reached, the booth plays the agent's math for that decision, and the round review on the TV shows `agent service unavailable`.
 
 ## Next steps
 

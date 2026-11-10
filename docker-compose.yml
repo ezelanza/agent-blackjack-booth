@@ -1,6 +1,4 @@
-# The booth in a container.
-#
-#   docker compose up --build
+# The booth in a container. Start it with ./booth.sh start (see booth.sh).
 #
 # Then open http://localhost:8000 (TV), /dealer, and /camera.
 # The booth's files are in ./booth-data on this computer: config.yaml (created
