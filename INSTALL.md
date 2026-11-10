@@ -35,7 +35,7 @@ The booth keeps its files in the `booth-data` folder, next to `docker-compose.ym
 |---|---|
 | `booth-data/config.yaml` | The settings. Created from `config.example.yaml` on the first start. |
 | `booth-data/zones.yaml` | The camera zones, saved by the setup page (step 7) |
-| `booth-data/models/` | The detectors: `cards_openvino_model`, and `marker_openvino_model` once trained |
+| `booth-data/models/` | The detectors. The card model (`cards_openvino_model`, and `cards.pt` for training) is added on the first start; `marker_openvino_model` appears once you train the marker. |
 | `booth-data/datasets/` | Training photos from the `/train` page |
 
 After you edit `config.yaml`, restart the booth:
@@ -83,7 +83,7 @@ Leave room in each seat zone for the turn marker, in front of the cards.
 
 ## 8. Test card detection
 
-This needs the card model in `booth-data/models/cards_openvino_model` (see [Next steps](#next-steps)). The detector libraries are already in the container.
+The card model and the detector libraries come with the container. The build downloads the model from Hugging Face ([shrimantasatpati/yolov11_playing_cards_detection](https://huggingface.co/shrimantasatpati/yolov11_playing_cards_detection), MIT license), and the first start copies it to `booth-data/models/`.
 
 1. Open <http://localhost:8000/detect> and click **Load detectors**. Expected: **Cards: ok**.
 2. Hold cards in a seat zone. Each card shows on the picture with its name and confidence, and under **What the game reads** for that seat.
@@ -147,7 +147,7 @@ The current card model finds the card's corners, and the photos are saved with t
 
 Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and the log shows its progress. When it finishes, click **Use the new model**, and check it on <http://localhost:8000/detect>.
 
-- Training runs inside the container, on the CPU. Card training starts from `booth-data/models/cards.pt`, so put the card model's weights there too.
+- Training runs inside the container, on the CPU. Card training starts from `booth-data/models/cards.pt`.
 - The new model is installed in `booth-data/models/`, and the previous one is kept as `cards.previous.pt` or `marker.previous.pt`.
 - Marker training starts from a small pretrained model, `yolo11n.pt`, which Ultralytics downloads once.
 - After marker training, `booth-data/config.yaml` points `vision.marker_model` at the new model. Restart the booth (`docker compose restart`) to use the marker.
@@ -171,4 +171,4 @@ If the agent cannot be reached, the booth plays the agent's math for that decisi
 
 ## Next steps
 
-Playing with real cards needs two detectors: one for cards, and one for the turn marker. See **Set up the camera** in [README.md](README.md). Once they are installed, open <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of a seat, and check that each seat shows the right cards and the marker's seat.
+Playing with real cards needs two detectors: one for cards, which comes with the container, and one for the turn marker, which you train on `/train`. See **Set up the camera** in [README.md](README.md). Once they are installed, open <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of a seat, and check that each seat shows the right cards and the marker's seat.

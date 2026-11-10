@@ -24,6 +24,10 @@ COPY scripts ./scripts
 RUN pip install --no-cache-dir ".[vision,memory]"
 COPY deploy/booth-entrypoint.sh /usr/local/bin/booth-entrypoint
 
+# The card detector, from Hugging Face (pinned and checksummed). Copied into
+# /data/models on the first start, where /train can replace it.
+RUN python scripts/download_card_model.py /app/models
+
 ENV BOOTH_HOME=/data \
     PYTHONUNBUFFERED=1
 VOLUME /data

@@ -321,7 +321,7 @@ To follow the agent in Langfuse, open `https://trace-api.example.com` and filter
 
 1. Give the container the camera. On Linux, start the booth with `docker compose -f docker-compose.yml -f docker-compose.camera.yml up -d` to pass `/dev/video0` through (`CAMERA_DEVICE=/dev/video2` picks another camera). On macOS and Windows, Docker cannot pass a USB camera to a container, so use a network camera and set `vision.camera.source` to its stream address, for example `rtsp://192.168.1.50:554/stream`.
 2. Get two YOLO detectors and fine-tune them on photos of the booth's own deck and marker under the booth's lighting:
-   - **Cards**: 52 classes named by card (`AS`, `10H`, `Td`, and so on). Public playing-card datasets on Roboflow Universe work as a starting point.
+   - **Cards**: 52 classes named by card (`AS`, `10H`, `Td`, and so on). The container comes with one: the build downloads [shrimantasatpati/yolov11_playing_cards_detection](https://huggingface.co/shrimantasatpati/yolov11_playing_cards_detection) (YOLO11n, MIT license) with `scripts/download_card_model.py`, pinned to one revision and checked against its SHA-256, and exports it to OpenVINO. The first start copies it to `booth-data/models/`. It was trained on a synthetic dataset, so fine-tune it on your own deck.
    - **Turn marker**: one class, `marker`.
 
    The `/train` page does this without drawing boxes by hand: it takes labelled photos of each card and of the marker, trains, exports to OpenVINO, and installs the result in `booth-data/models/`. See step 9 of [INSTALL.md](INSTALL.md).
