@@ -26,11 +26,11 @@ import shutil
 import sys
 from pathlib import Path
 
-from ..config import REPO, find_config
+from ..config import HOME, find_config
 from .dataset import CARD_CLASSES, MARKER_CLASSES, Dataset
 
-DATASETS = REPO / "datasets"
-MODELS = REPO / "models"
+DATASETS = HOME / "datasets"
+MODELS = HOME / "models"
 MIN_PHOTOS = 20
 
 
@@ -91,12 +91,12 @@ def point_config_at_marker(exported: Path) -> None:
     """Set ``vision.marker_model`` in config.yaml, keeping the file's comments."""
     config = find_config()
     if config.name != "config.yaml":
-        print(f"Set vision.marker_model: {exported.relative_to(REPO)} in config.yaml", flush=True)
+        print(f"Set vision.marker_model: {exported.relative_to(HOME)} in config.yaml", flush=True)
         return
     text = config.read_text()
-    new = re.sub(r"(?m)^(\s*)marker_model:.*$", rf"\1marker_model: {exported.relative_to(REPO)}  # trained on /train", text)
+    new = re.sub(r"(?m)^(\s*)marker_model:.*$", rf"\1marker_model: {exported.relative_to(HOME)}  # trained on /train", text)
     config.write_text(new)
-    print(f"config.yaml now uses {exported.relative_to(REPO)}. Restart the booth to use the turn marker.", flush=True)
+    print(f"config.yaml now uses {exported.relative_to(HOME)}. Restart the booth to use the turn marker.", flush=True)
 
 
 def main() -> None:

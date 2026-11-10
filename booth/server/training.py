@@ -19,12 +19,12 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from ..config import REPO
+from ..config import HOME, REPO
 from ..training.autolabel import card_boxes, marker_boxes
 from ..training.dataset import CARD_CLASSES, MARKER_CLASSES, Dataset
 
 STATIC = Path(__file__).parent / "static"
-DATASETS = REPO / "datasets"
+DATASETS = HOME / "datasets"
 router = APIRouter()
 job: dict = {}  # the training run: kind, process, log file
 MAX_BOXES_PER_CARD = 4  # a card shows at most 4 corner indexes; more means several cards are in view

@@ -7,3 +7,4 @@ models/
 gateway.pem
 zones.yaml
 datasets/
+booth-data/

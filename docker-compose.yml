@@ -1,0 +1,24 @@
+# The booth in a container.
+#
+#   docker compose up --build
+#
+# Then open http://localhost:8000 (TV), /dealer, and /camera.
+# The booth's files are in ./booth-data on this computer: config.yaml (created
+# on first start), zones.yaml, models/, datasets/.
+services:
+  booth:
+    build: .
+    image: agent-blackjack-booth:latest
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./booth-data:/data
+    environment:
+      # The agent service, once it is deployed. Empty: the booth plays the agent's math itself.
+      AGENT_URL: ${AGENT_URL:-}
+      AGENT_TOKEN: ${AGENT_TOKEN:-}
+    restart: unless-stopped
+    # Camera mode on Linux: pass the USB camera to the container, and keep
+    # vision.camera.source: 0 in config.yaml.
+    # devices:
+    #   - /dev/video0:/dev/video0

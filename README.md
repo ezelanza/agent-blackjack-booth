@@ -174,22 +174,27 @@ With one deck, keep the table to the agent and at most three visitors, so a roun
 
 ## Quickstart: simulated table
 
-For a step-by-step install that includes the table setup page, see [INSTALL.md](INSTALL.md).
+The booth runs in a container. For a step-by-step install that includes the camera and the table setup page, see [INSTALL.md](INSTALL.md).
 
-The simulated table needs no cameras and no model. It plays the dealer and two visitors with a seeded deck, and produces the same observations the camera would; the booth infers every play from them. The agent plays the math.
+The simulated table needs no cameras and no model. It plays the dealer and two visitors with a seeded deck, and produces the same observations the camera would; the booth infers every play from them. Until `AGENT_URL` points at the agent service, the booth plays the agent's math itself.
 
 ```bash
 cd agent-blackjack-booth
+docker compose up --build -d
+docker compose ps        # the booth service shows "healthy" after about 30 seconds
+```
+
+The booth's files are in `booth-data/` on the host: `config.yaml` (created on the first start), `zones.yaml`, `models/`, and `datasets/`. Edit `booth-data/config.yaml`, then run `docker compose restart`.
+
+To run the tests on the host:
+
+```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
-
-cp config.example.yaml config.yaml
-# In config.yaml set:  agent.use_llm: false   (vision.mode is already simulated)
-uvicorn booth.server.app:app --host 0.0.0.0 --port 8000
 ```
 
-`pytest` reports all tests passed. Then open:
+`pytest` reports all tests passed. With the booth running, open:
 
 | Page | Device |
 |---|---|
@@ -211,7 +216,7 @@ On a machine with `kubectl` access to the cluster:
 1. Build the agent image from the repository root and push it to a registry the cluster can pull from:
 
    ```bash
-   docker build -f deploy/Dockerfile -t <registry>/blackjack-agent:0.1.0 .
+   docker build -f deploy/agent.Dockerfile -t <registry>/blackjack-agent:0.1.0 .
    docker push <registry>/blackjack-agent:0.1.0
    ```
 
@@ -294,43 +299,44 @@ On the booth PC:
    echo "<ingress-ip> api.example.com" | sudo tee -a /etc/hosts
    ```
 
-2. Trust the cluster's self-signed certificate. Save it and set `agent.ca_bundle: gateway.pem` in `config.yaml`:
+2. Trust the cluster's self-signed certificate. Save it in `booth-data` and set `agent.ca_bundle: gateway.pem` in `booth-data/config.yaml`:
 
    ```bash
    openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null 2>/dev/null \
-     | openssl x509 > gateway.pem
+     | openssl x509 > booth-data/gateway.pem
    ```
 
-3. Set `agent.url: https://api.example.com/blackjack-agent` in `config.yaml`, and export the token printed in step 6:
+3. Start the booth with the agent's address and the token printed in step 6. Put both in a `.env` file next to `docker-compose.yml`:
 
-   ```bash
-   export AGENT_TOKEN=<token>
+   ```
+   AGENT_URL=https://api.example.com/blackjack-agent
+   AGENT_TOKEN=<token>
    ```
 
-Restart `uvicorn`. In the round review on the TV, each decision made by a model shows the model's name; decisions without one carry a `(math)` tag with the reason.
+   Then run `docker compose up -d`. In the round review on the TV, each decision made by a model shows the model's name; decisions without one carry a `(math)` tag with the reason.
 
 To follow the agent in Langfuse, open `https://trace-api.example.com` and filter by session `blackjack-booth-<session>`. The Langfuse login is in `core/inventory/metadata/vault.yml` on the machine that deployed the toolkit.
 
 ## Set up the camera
 
-1. Install the vision dependencies: `pip install -e ".[vision]"`.
+1. Give the container the camera. On Linux, uncomment the `devices` lines in `docker-compose.yml` to pass `/dev/video0` through. On macOS and Windows, Docker cannot pass a USB camera to a container, so use a network camera and set `vision.camera.source` to its stream address, for example `rtsp://192.168.1.50:554/stream`.
 2. Get two YOLO detectors and fine-tune them on photos of the booth's own deck and marker under the booth's lighting:
    - **Cards**: 52 classes named by card (`AS`, `10H`, `Td`, and so on). Public playing-card datasets on Roboflow Universe work as a starting point.
    - **Turn marker**: one class, `marker`.
 
-   The `/train` page does this without drawing boxes by hand: it takes labelled photos of each card and of the marker, trains, exports to OpenVINO, and installs the result in `models/`. See step 9 of [INSTALL.md](INSTALL.md).
-3. Export both to OpenVINO:
+   The `/train` page does this without drawing boxes by hand: it takes labelled photos of each card and of the marker, trains, exports to OpenVINO, and installs the result in `booth-data/models/`. See step 9 of [INSTALL.md](INSTALL.md).
+3. Export both to OpenVINO. Copy the weights into `booth-data/models/` and run the export in the container:
 
    ```bash
-   python scripts/export_detector.py cards.pt --kind cards
-   python scripts/export_detector.py marker.pt --kind marker
+   docker compose exec booth python scripts/export_detector.py /data/models/cards.pt --kind cards
+   docker compose exec booth python scripts/export_detector.py /data/models/marker.pt --kind marker
    ```
 
-4. In `config.yaml`, set `vision.mode: camera`, `vision.cards_model` and `vision.marker_model` to the exported directories, `vision.camera.source`, and `table.players`.
+4. In `booth-data/config.yaml`, set `vision.mode: camera`, `vision.cards_model` and `vision.marker_model` to the exported directories, `vision.camera.source`, and `table.players`.
 
    Until the marker model exists, leave `vision.marker_model: null`. The camera then reads cards only, and a stay is seen only when the next player takes a card or leaves. Nothing shows that the visitor just before the agent stayed, so the agent's turn does not start. Train the marker before playing real rounds.
 
-5. Draw the zones. Start the server and open `http://localhost:8000/setup`. The page shows the live camera picture, in simulated mode too, and needs no detector.
+5. Draw the zones. Restart the booth (`docker compose restart`) and open `http://localhost:8000/setup`. The page shows the live camera picture, in simulated mode too, and needs no detector.
 
    | Zone | What to mark |
    |---|---|
@@ -352,7 +358,7 @@ To follow the agent in Langfuse, open `https://trace-api.example.com` and filter
    Adjust the zones until every reading is correct. The same reading in a terminal, once a second:
 
    ```bash
-   python scripts/check_camera.py
+   docker compose exec booth python scripts/check_camera.py
    ```
 
 ## Configuration
@@ -366,7 +372,7 @@ All settings are in `config.yaml` (template: `config.example.yaml`). `BOOTH_CONF
 | `rules.*` | see [Booth rules](#booth-rules) | Table rules |
 | `agent.url` | `null` | Agent service on Agent Toolkit. `null` runs the agent inside the booth server. `AGENT_URL` overrides it. |
 | `agent.ca_bundle` | `null` | PEM file to trust the cluster's self-signed certificate |
-| `agent.use_llm` | `true` | With `agent.url: null`: `false` plays the math only |
+| `agent.use_llm` | `false` | With `agent.url: null`: `true` asks an LLM on the gateway; `false` plays the math only |
 | `agent.model` | `Qwen/Qwen3-4B-Instruct-2507` | With `agent.url: null`: model id on the gateway. The agent service uses `AGENT_MODEL` in `deploy/blackjack-agent.yaml`. |
 | `agent.timeout_seconds` | `10` | Time limit before the math plays |
 | `agent.min_think_seconds` | `1.5` | Pause before the agent's call appears |
@@ -392,6 +398,7 @@ All settings are in `config.yaml` (template: `config.example.yaml`). `BOOTH_CONF
 | `booth/vision/zones.py` | Zone polygons, `zones.yaml`, felt detection, suggested layout |
 | `booth/sim.py` | Simulated table: dealer, visitors, and the camera view |
 | `booth/server/` | Booth server and its pages. `tools.py` serves `/setup` and `/detect`; `training.py` serves `/train`. |
-| `deploy/` | Agent service image and Kubernetes manifest for Agent Toolkit |
+| `Dockerfile`, `docker-compose.yml` | The booth container: table state, screens, camera, detection, simulated table |
+| `deploy/` | The booth container's start script; the agent service image (`agent.Dockerfile`) and Kubernetes manifest for Agent Toolkit |
 | `scripts/` | Detector export and camera calibration |
 | `tests/` | Rules, strategy, table inference, simulated rounds, the agent, and the agent service |

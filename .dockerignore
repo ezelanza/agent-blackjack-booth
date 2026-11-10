@@ -1,0 +1,11 @@
+.git
+.venv
+.pytest_cache
+**/__pycache__
+*.egg-info
+config.yaml
+zones.yaml
+models
+datasets
+booth-data
+tests
