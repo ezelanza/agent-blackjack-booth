@@ -1,0 +1,186 @@
+"""The table infers every play from camera observations."""
+
+from booth.cards import parse, parse_many
+from booth.rules import Rules
+from booth.sim import VirtualTable, Visitor
+from booth.strategy import advise
+from booth.table import DEALER, Observation, Table
+
+
+def C(cards):
+    return parse_many(cards)
+
+
+def table():
+    # seats: 0 Ana, 1 Bo, 2 Ace (agent)
+    return Table(["Ana", "Bo"], "Ace", agent_seat=2, rules=Rules())
+
+
+def deal(t, ana, bo, ace, up):
+    obs = Observation({0: C(ana), 1: C(bo), 2: C(ace)}, C([up]), marker=0)
+    t.observe(obs)
+    return obs
+
+
+def test_full_round_inferred_from_the_camera():
+    t = table()
+    assert t.phase == "dealing"
+    obs = deal(t, ["Ts", "6d"], ["5c", "6h"], ["9s", "7d"], "Th")
+    assert t.phase == "playing" and t.current.index == 0
+    # Ana says one more: a third card appears in her seat.
+    obs.seats[0] = C(["Ts", "6d", "4c"])
+    t.observe(obs)
+    assert t.seats[0].hand.actions == ["hit"]
+    # Marker moves to Bo: Ana stayed on 20. Bo takes one more.
+    obs.marker = 1
+    obs.seats[1] = C(["5c", "6h", "9h"])
+    t.observe(obs)
+    assert t.seats[0].hand.actions == ["hit", "stand"]
+    # Marker moves to the agent: Bo stayed on 20. The agent must decide before the dealer acts.
+    obs.marker = 2
+    t.observe(obs)
+    assert t.current is t.agent and t.need_agent
+    t.set_agent_action("stand")
+    assert t.phase == "dealer" and "draw" in t.instruction
+    obs.dealer = C(["Th", "8c"])
+    t.observe(obs)
+    assert t.phase == "results"
+    res = {r["name"]: (r["hand"]["outcome"], r.get("versus_agent")) for r in t.last_round["results"]}
+    assert res == {"Ana": ("win", "beat"), "Bo": ("win", "beat"), "Ace": ("lose", None)}
+    assert t.seats[0].record == {"beat": 1, "tie": 0, "lost": 0}
+    assert "Ana beats Ace" in t.instruction
+    # Clearing the cards ends the round; the next card starts the next one.
+    t.observe(Observation())
+    assert t.phase == "dealing" and t.round_no == 2
+
+
+def test_a_visitor_leaves_by_handing_back_the_cards():
+    t = table()
+    obs = deal(t, ["Ts", "6d"], ["Tc", "9h"], ["9s", "8d"], "Ah")
+    del obs.seats[0]  # Ana's cards are taken away on her turn
+    t.observe(obs)
+    assert t.seats[0].hand.left and t.current.index == 1
+    assert not t.alerts
+
+
+def test_the_agent_leaves_and_the_dealer_takes_its_cards():
+    t = table()
+    obs = deal(t, ["Ts", "9d"], ["Tc", "8h"], ["Js", "6c"], "Th")
+    obs.marker = 2
+    t.observe(obs)
+    assert t.need_agent and "leave" in t.legal(t.agent)
+    t.set_agent_action("leave")
+    assert t.agent.hand.left
+    assert "Take Ace's cards off the table" in t.instruction
+    del obs.seats[2]
+    t.observe(obs)
+    assert "Take Ace's cards" not in t.instruction
+    obs.dealer = C(["Th", "7c"])
+    t.observe(obs)
+    res = {r["name"]: (r["hand"]["outcome"], r.get("versus_agent")) for r in t.last_round["results"]}
+    # Ana 19 beats 17. Bo 18 beats 17. Both beat an agent that left (-0.5).
+    assert res == {"Ana": ("win", "beat"), "Bo": ("win", "beat"), "Ace": ("left", None)}
+
+
+def test_leaving_beats_losing():
+    t = table()
+    obs = deal(t, ["Ts", "6d"], ["Tc", "5h"], ["Js", "6c"], "Th")
+    obs.seats[0] = C(["Ts", "6d", "8c"])  # Ana busts
+    t.observe(obs)
+    obs.marker = 2  # Bo stayed on 15
+    t.observe(obs)
+    t.set_agent_action("leave")
+    obs.dealer = C(["Th", "9c"])
+    t.observe(obs)
+    res = {r["name"]: r["versus_agent"] for r in t.last_round["results"] if not r["is_agent"]}
+    assert res == {"Ana": "lost", "Bo": "lost"}  # bust and lose score -1; the agent's leave scores -0.5
+
+
+def test_leaving_after_one_more_is_not_allowed():
+    t = table()
+    obs = deal(t, ["2s", "3d"], ["Tc", "9h"], ["9s", "8d"], "Th")
+    obs.seats[0] = C(["2s", "3d", "4c"])
+    t.observe(obs)
+    del obs.seats[0]
+    t.observe(obs)
+    assert not t.seats[0].hand.done
+    assert any("first two cards" in a for a in t.alerts)
+    assert "leave" not in t.legal(t.seats[0])
+
+
+def test_a_seat_with_no_cards_sits_out():
+    t = Table(["Ana", "Bo"], "Ace", agent_seat=2)
+    obs = Observation({0: C(["Ts", "6d"]), 2: C(["9s", "7d"])}, C(["Th"]))
+    t.observe(obs)
+    assert t.phase == "playing" and t.seats[1].hand is None
+
+
+def test_card_seen_twice_is_flagged_as_a_misread():
+    t = table()
+    obs = deal(t, ["Ts", "6d"], ["5c", "6h"], ["9s", "7d"], "Th")
+    obs.seats[0] = C(["Ts", "6d", "5c"])  # 5c is already in Bo's hand
+    t.observe(obs)
+    assert any("two places" in a for a in t.alerts)
+    # A card from an earlier round of the same deck is caught too.
+    t2 = table()
+    obs2 = deal(t2, ["Ts", "6d"], ["5c", "6h"], ["9s", "7d"], "Th")
+    t2.count.seen.append(parse("Qh"))
+    obs2.seats[0] = C(["Ts", "6d", "Qh"])
+    t2.observe(obs2)
+    assert any("already seen" in a for a in t2.alerts)
+
+
+def agent_turn(t):
+    if t.need_agent:
+        h = t.agent.hand
+        t.set_agent_action(advise(h.cards, t.dealer[0], t.count.true_count, "leave" in t.legal(t.agent)).action)
+
+
+def test_simulated_rounds_match_the_physical_table():
+    """Hundreds of rounds: what the table inferred equals what the simulator put on the felt."""
+    checked = left = 0
+    for seed in range(8):
+        t = Table(["Ana", "Bo", "Cy"])
+        sim = VirtualTable(t, [Visitor("Ana", 0.1), Visitor("Bo", 0.35), Visitor("Cy", 0.2)], seed=seed, pause_steps=1)
+        seen_round = None
+        for _ in range(1500):
+            sim.step()
+            t.observe(sim.observe())
+            agent_turn(t)
+            assert not t.alerts, t.alerts
+            if t.phase == "results" and seen_round != t.round_no:
+                seen_round = t.round_no
+                checked += 1
+                for s in t.seats:
+                    if s.hand.left:  # the cards are taken away (the agent's right after its call)
+                        left += 1
+                        assert sim.hands[s.index] in ([], s.hand.cards)
+                    else:
+                        assert sim.hands[s.index] == s.hand.cards
+                assert sim.dealer == t.dealer
+    assert checked > 150 and left > 10
+
+
+def test_a_count_play_earns_the_bonus_even_when_the_hand_loses():
+    t = table()
+    obs = deal(t, ["Ts", "9d"], ["Tc", "8h"], ["Js", "2c"], "3h")
+    t.count.running += 8  # a deck rich in tens: true count well above +2
+    obs.marker = 2
+    t.observe(obs)
+    t.set_agent_action("stand")  # 12 against a 3: basic says one more, the count says stay
+    assert t.agent.hand.count_plays and "true count +2" in t.agent.hand.count_plays[0]
+    obs.dealer = C(["3h", "Kd", "5c"])
+    t.observe(obs)
+    ace = next(r for r in t.last_round["results"] if r["is_agent"])
+    assert ace["hand"]["outcome"] == "lose" and ace["hand"]["points"] == -0.5
+    # Ana stayed on 19 (no count play) and wins: 1 against -0.5.
+    assert t.last_round["results"][0]["versus_agent"] == "beat"
+
+
+def test_no_bonus_when_the_count_does_not_change_the_call():
+    t = table()
+    obs = deal(t, ["Ts", "9d"], ["Tc", "8h"], ["Js", "2c"], "3h")
+    obs.marker = 2
+    t.observe(obs)
+    t.set_agent_action("hit")  # basic strategy at a neutral count
+    assert not t.agent.hand.count_plays

@@ -1,0 +1,41 @@
+# Copy to config.yaml and edit. BOOTH_CONFIG=/path/to/file overrides the location.
+
+table:
+  agent_name: Ace
+  agent_seat: 2          # 0-based, counted from the dealer's left. The last seat acts last and sees the most cards.
+  players: [Seat 1, Seat 2]   # visitor names in camera mode; the table has one more seat, for the agent
+
+rules:
+  reshuffle_below: 20    # shuffle before a round when fewer cards than this remain
+  dealer_hits_soft_17: false
+  count_bonus: 0.5       # points for a call the count changed (an index play); 0 turns it off
+
+agent:
+  url: null              # agent service on Agent Toolkit, e.g. https://api.example.com/blackjack-agent; null runs it here
+  use_llm: true          # with url null: false plays the math only (no gateway needed)
+  model: Qwen/Qwen3-4B-Instruct-2507   # with url null: model id on the gateway
+  ca_bundle: null        # PEM file to trust the cluster's self-signed certificate
+  timeout_seconds: 10    # after this the agent plays the math for that decision
+  min_think_seconds: 1.5 # pause before the agent's call appears
+
+vision:
+  mode: simulated        # simulated: virtual table, no cameras; camera: the overhead camera
+  cards_model: models/cards_openvino_model     # 52 card classes, from scripts/export_detector.py
+  marker_model: null     # the turn marker, e.g. models/marker_openvino_model; null: no marker, so a stay is seen only when the next player acts
+  confidence: 0.5
+  camera:
+    source: 0            # OpenCV index, stream URL, or a video file (loops) for rehearsals
+    fps: 6
+  zones_file: zones.yaml # zones drawn on the /setup page; replaces the rectangles below once saved
+  zones:                 # x1, y1, x2, y2 as fractions of the frame, until zones.yaml exists
+    dealer: [0.34, 0.05, 0.66, 0.30]
+    seat0:  [0.02, 0.40, 0.32, 0.95]
+    seat1:  [0.35, 0.40, 0.65, 0.95]
+    seat2:  [0.68, 0.40, 0.98, 0.95]
+
+simulation:              # used when vision.mode is simulated
+  seed: 7
+  step_seconds: 0.8      # one physical action (a card, a marker move, cards taken away) per step
+  visitors:
+    - {name: Ana, mistake_rate: 0.10}
+    - {name: Bo, mistake_rate: 0.35}

@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Dealer</title>
+  <script src="/common.js"></script>
+  <style>
+    body { background: #111820; padding: 1.4em; font-size: 1.25em; }
+    h1 { margin: 0 0 .6em; font-size: 1.2em; color: #9fb3c8; letter-spacing: .05em; text-transform: uppercase; }
+    #instruction { font-size: 1.9em; font-weight: 700; line-height: 1.25; color: #ffd100; min-height: 3em; }
+    #alerts div { background: #5b1a1a; border-left: 6px solid #ff5c5c; padding: .5em .8em; margin: .4em 0; }
+    #status { margin-top: 1em; color: #c9d6e3; }
+    #log { margin-top: .8em; font: .8em/1.5 ui-monospace, Menlo, monospace; color: #8a9bb0; }
+  </style>
+</head>
+<body>
+  <h1>Dealer screen · no input needed</h1>
+  <div id="instruction"></div>
+  <div id="alerts"></div>
+  <div id="status"></div>
+  <div id="log"></div>
+<script>
+connect((v) => {
+  const s = v.state;
+  document.getElementById("instruction").textContent = s.instruction;
+  document.getElementById("alerts").innerHTML = s.alerts.map((a) => `<div>⚠ ${esc(a)}</div>`).join("");
+  document.getElementById("status").textContent = `Round ${s.round} · ${s.phase} · ${s.cards_remaining} cards left in the deck`;
+  document.getElementById("log").innerHTML = s.log.slice(-6).map((e) =>
+    esc(`${e.name} ${e.action}${e.card ? " " + e.card : ""}${e.total ? " (" + e.total + ")" : ""}`)).join("<br>");
+});
+</script>
+</body>
+</html>

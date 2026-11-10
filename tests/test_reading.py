@@ -1,0 +1,69 @@
+"""Reading the table from detections: cards per zone, the marker, and keeping each zone steady."""
+
+from booth.cards import parse
+from booth.table import Observation
+from booth.vision.detector import Detection
+from booth.vision.reading import Stabilizer, read_frame
+from booth.vision.zones import Zone
+
+SEAT0 = Zone.from_any("seat0", [0.0, 0.5, 0.5, 1.0])
+DEALER = Zone.from_any("dealer", [0.3, 0.0, 0.7, 0.3])
+
+
+def card(label, x, y=0.7):
+    return Detection(label, x, y)
+
+
+def test_fanned_cards_stay_one_hand():
+    # dealt overlapping, each card's corner 3% of the frame to the right of the last
+    obs = read_frame([card("5H", 0.16), card("AS", 0.10), card("KD", 0.13)], [SEAT0, DEALER])
+    assert [str(c) for c in obs.seats[0]] == ["As", "Kd", "5h"]
+
+
+def test_two_corner_boxes_are_one_card():
+    obs = read_frame([card("AS", 0.10, 0.65), card("AS", 0.14, 0.75)], [SEAT0])
+    assert obs.seats[0] == [parse("AS")]
+
+
+def test_the_marker_is_read_by_zone():
+    assert read_frame([Detection("marker", 0.2, 0.9)], [SEAT0, DEALER]).marker == 0
+    assert read_frame([Detection("marker", 0.5, 0.1)], [SEAT0, DEALER]).marker == "dealer"
+    assert read_frame([Detection("chip_25", 0.2, 0.9)], [SEAT0]).seats == {}  # unknown labels are ignored
+
+
+def test_a_flickering_seat_does_not_freeze_the_dealer():
+    s = Stabilizer(seats=[0], window=10, min_hits=7)
+    for i in range(10):
+        seat_cards = [parse("AS")] if i % 2 else []  # seat 0 flickers every other frame
+        s.push(Observation(seats={0: seat_cards} if seat_cards else {}, dealer=[parse("7C")]))
+    steady = s.observation()
+    assert steady.dealer == [parse("7C")]  # the dealer zone updated anyway
+    assert 0 not in steady.seats           # the flickering seat is not trusted yet
+
+
+def test_a_hand_passing_over_is_ignored():
+    s = Stabilizer(seats=[0], window=10, min_hits=7)
+    for _ in range(10):
+        s.push(Observation(dealer=[parse("7C")]))
+    for _ in range(3):  # three frames where a hand hides the dealer's card
+        s.push(Observation())
+    assert s.observation().dealer == [parse("7C")]
+
+
+def test_weak_boxes_are_kept_for_display_but_not_read():
+    import numpy as np
+
+    from booth.vision.camera import OverheadCamera, VisionSettings
+
+    class Fake:
+        def detect(self, frame):
+            return [Detection("8S", 0.2, 0.7, conf=0.74), Detection("5C", 0.15, 0.7, conf=0.38)]
+
+    cam = OverheadCamera(VisionSettings(zones={"seat0": [0.0, 0.5, 0.5, 1.0]}, confidence=0.5))
+    cam.cards = Fake()
+    cam._process(np.zeros((10, 10, 3), np.uint8))
+    assert [d.label for d in cam.detections] == ["8S", "5C"]  # /detect shows both
+    assert cam.reading.seats[0] == [parse("8S")]              # the game reads only the confident one
+    cam.settings.confidence = 0.3                             # the /detect slider
+    cam._process(np.zeros((10, 10, 3), np.uint8))
+    assert [str(c) for c in cam.reading.seats[0]] == ["5c", "8s"]

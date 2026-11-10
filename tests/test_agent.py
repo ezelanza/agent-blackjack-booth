@@ -1,0 +1,149 @@
+"""The agent: counting, the LLM layer through Agent Toolkit, memory, and the service."""
+
+import json
+import random
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from booth.agent import service
+from booth.agent.memory import EMPTY, Memory
+from booth.agent.player import HARD_SPOT, AgentPlayer, count_from
+from booth.agent.remote import RemoteAgent
+from booth.cards import parse_many
+from booth.rules import Rules
+from booth.table import Observation, Table
+
+
+class Gateway:
+    def __init__(self, reply, model="small-model", finish_reason="stop"):
+        self.calls, self.reply, self.model, self.finish_reason = [], reply, model, finish_reason
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kw):
+        self.calls.append(kw)
+        choice = SimpleNamespace(message=SimpleNamespace(content=self.reply), finish_reason=self.finish_reason)
+        return SimpleNamespace(choices=[choice], model=self.model)
+
+
+def agent_turn_state(ace=("Ts", "6d"), up="Th", seen_extra=()):
+    t = Table(["Ana"], "Ace", agent_seat=1, rules=Rules())
+    t.observe(Observation({0: parse_many(["9s", "9d"]), 1: parse_many(list(ace))}, parse_many([up]), marker=0))
+    t.count.seen += parse_many(list(seen_extra))
+    t.count.running += sum(c.hilo for c in parse_many(list(seen_extra)))
+    t.observe(Observation({0: parse_many(["9s", "9d"]), 1: parse_many(list(ace))}, parse_many([up]), marker=1))
+    assert t.need_agent
+    return t
+
+
+def player(gw=None, memory=None):
+    a = AgentPlayer(memory or Memory("day"), "s1", use_llm=False, rng=random.Random(1))
+    a.client = gw
+    return a
+
+
+def test_count_comes_from_cards_seen():
+    t = agent_turn_state(seen_extra=["2c", "3c", "4c", "5c"])
+    running, tc, remaining = count_from(t.public_state())
+    assert running == 3  # 9s 9d: 0; Ts -1, 6d +1; dealer Th -1; 2c 3c 4c 5c +4
+    assert remaining == 52 - len(t.count.seen)
+
+
+def test_index_play_is_a_hard_spot_routed_to_the_reasoning_tier():
+    # 12 against a 3 with a positive count: the count says stay, basic strategy says one more.
+    t = agent_turn_state(ace=("Ts", "2d"), up="3h", seen_extra=["2c", "3c", "4c", "5c", "6c", "2h"])
+    gw = Gateway(json.dumps({"action": "stand", "table_talk": "The deck is rich in tens.", "reasoning": "Index play."}),
+                 model="large-model")
+    d = player(gw).play(t.public_state())
+    assert d.deviation and d.hard_spot and d.action == "stand" and d.model == "large-model"
+    assert HARD_SPOT in gw.calls[0]["messages"][-1]["content"]
+    meta = gw.calls[0]["extra_body"]["metadata"]
+    assert meta["session_id"] == "blackjack-booth-s1" and meta["trace_name"] == "round-1"
+
+
+def test_routine_play_is_not_a_hard_spot():
+    t = agent_turn_state(ace=("Ts", "8d"), up="6h")
+    gw = Gateway(json.dumps({"action": "stand", "table_talk": "Good.", "reasoning": "18."}))
+    d = player(gw).play(t.public_state())
+    assert not d.hard_spot and HARD_SPOT not in gw.calls[0]["messages"][-1]["content"]
+
+
+def test_the_math_says_leave_on_16_against_a_10():
+    t = agent_turn_state()
+    d = player().play(t.public_state())
+    assert d.action == "leave" and d.hard_spot and d.table_talk
+
+
+def test_the_llm_is_told_the_calls_and_the_scores():
+    t = agent_turn_state()
+    gw = Gateway(json.dumps({"action": "hit", "table_talk": "One more!", "reasoning": "Feeling lucky."}))
+    d = player(gw).play(t.public_state())
+    assert d.action == "hit" and d.overrode_math
+    system, user = (m["content"] for m in gw.calls[0]["messages"])
+    assert '"one more"' in system and "a leave -0.5" in system
+    assert "'leave' (leave)" in user and "against you so far: 0 beat" in user
+
+
+def test_guardrail_block_and_illegal_answer_fall_back_to_the_math():
+    t = agent_turn_state()
+    blocked = player(Gateway("blocked", finish_reason="content_filter")).play(t.public_state())
+    assert blocked.source == "math" and blocked.note == "request blocked by the toolkit guardrail"
+    illegal = player(Gateway(json.dumps({"action": "double"}))).play(t.public_state())
+    assert illegal.source == "math" and "LLM unavailable" in illegal.note
+
+
+def play_round_with_a_miss():
+    t = Table(["Ana"], "Ace", agent_seat=1)
+    a = player()
+    obs = Observation({0: parse_many(["Ts", "2d"]), 1: parse_many(["Ks", "9d"])}, parse_many(["2h"]), marker=0)
+    t.observe(obs)
+    obs.marker = 1                     # Ana stayed on 12 against a 2: basic strategy says one more
+    t.observe(obs)
+    a.play(t.public_state())
+    t.set_agent_action("stand")
+    obs.marker = "dealer"
+    obs.dealer = parse_many(["2h", "Tc", "9c"])
+    t.observe(obs)
+    assert t.phase == "results"
+    return t, a
+
+
+def test_memory_records_basic_strategy_misses_and_the_agents_rounds():
+    t, a = play_round_with_a_miss()
+    a.record_round(t.public_state())
+    summary = a.memory.summary("Ana", "s1")
+    assert "stayed on hard 12 against 2 (basic strategy: one more)" in summary
+    assert "tied 1" in summary  # the dealer made 21: Ana's 12 and Ace's 19 both lose
+    assert a.memory.history("s1")[0].startswith("round 1: true count")
+
+
+def test_default_seat_names_are_remembered_for_one_session_only():
+    m = Memory("day")
+    m._save(m._key("visitor", "Seat 1", "s1"), dict(EMPTY, rounds=3))
+    assert m.profile("Seat 1", "s1")["rounds"] == 3
+    assert m.profile("Seat 1", "s2")["rounds"] == 0
+    m._save(m._key("visitor", "Ana", "s1"), dict(EMPTY, rounds=2))
+    assert m.profile("ana", "s2")["rounds"] == 2
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setenv("AGENT_USE_LLM", "false")
+    monkeypatch.setenv("AGENT_TOKEN", "t0ken")
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    service._agents.clear()
+    return TestClient(service.app)
+
+
+def test_service_plays(client):
+    auth = {"Authorization": "Bearer t0ken"}
+    s = agent_turn_state().public_state()
+    r = client.post("/sessions/s1/play", headers=auth, json={"state": s, "scope": "2026-11-03"})
+    assert r.json()["action"] in s["legal"]
+    assert client.post("/sessions/s1/play", json={"state": s}).status_code == 401
+
+
+def test_booth_plays_the_math_when_the_service_is_down():
+    d = RemoteAgent("http://127.0.0.1:9", "s1", timeout_s=0.5).play(agent_turn_state().public_state())
+    assert d.source == "math" and "agent service unavailable" in d.note

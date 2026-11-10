@@ -1,0 +1,82 @@
+# Agent service on the Intel Agent Toolkit cluster.
+# Create the secret first (see README, "Deploy the agent to Agent Toolkit"), then:
+#   kubectl apply -f deploy/blackjack-agent.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: blackjack-booth
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blackjack-agent
+  namespace: blackjack-booth
+spec:
+  replicas: 1   # sessions live in process memory; keep one replica
+  selector:
+    matchLabels: {app: blackjack-agent}
+  template:
+    metadata:
+      labels: {app: blackjack-agent}
+    spec:
+      containers:
+        - name: blackjack-agent
+          image: <registry>/blackjack-agent:0.1.0
+          ports:
+            - containerPort: 8080
+          env:
+            # Toolkit gateway (LiteLLM), reached inside the cluster
+            - name: OPENAI_BASE_URL
+              value: http://genai-gateway-service.genai-gateway.svc.cluster.local:4000/v1
+            - name: AGENT_MODEL   # Agent Toolkit Hybrid Router picks the model per request
+              value: hybrid-router
+            - name: AGENT_LLM_TIMEOUT
+              value: "10"
+            - name: AGENT_MEMORY_SCOPE   # optional, e.g. an event name; default is the booth's local date
+              value: ""
+            - name: OPENAI_API_KEY
+              valueFrom: {secretKeyRef: {name: blackjack-agent, key: OPENAI_API_KEY}}
+            - name: REDIS_URL
+              valueFrom: {secretKeyRef: {name: blackjack-agent, key: REDIS_URL}}
+            - name: AGENT_TOKEN
+              valueFrom: {secretKeyRef: {name: blackjack-agent, key: AGENT_TOKEN}}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: blackjack-agent
+  namespace: blackjack-booth
+spec:
+  selector: {app: blackjack-agent}
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+# Serves the agent at https://<cluster_url>/blackjack-agent on the toolkit's
+# NGINX ingress, next to the gateway. Replace api.example.com with your cluster_url.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: blackjack-agent
+  namespace: blackjack-booth
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: api.example.com
+      http:
+        paths:
+          - path: /blackjack-agent(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: blackjack-agent
+                port:
+                  number: 80
