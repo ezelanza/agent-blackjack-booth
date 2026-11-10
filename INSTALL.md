@@ -8,7 +8,7 @@ You need:
 - This folder, `agent-blackjack-booth`.
 - A camera above the table. See [Cameras and the container](#cameras-and-the-container): on macOS and Windows the camera must be a network stream.
 
-The container holds the table side of the booth: the table state, the TV and dealer screens, the camera and detection, and the simulated table. The agent runs elsewhere, and the booth reaches it with `AGENT_URL` (step 10). Until then, the booth plays the agent's math itself.
+The container holds the table side of the booth: the table state, the TV and dealer screens, the camera and detection, and the simulated table. The agent runs elsewhere, and the booth reaches it with `AGENT_URL` (step 9). Until then, the booth plays the agent's math itself.
 
 ## 1. Start the booth
 
@@ -37,13 +37,13 @@ The booth keeps its files in the `booth-data` folder, next to `booth.sh`:
 | File | What it is |
 |---|---|
 | `booth-data/config.yaml` | The settings. Created from `config.example.yaml` on the first start. |
-| `booth-data/zones.yaml` | The camera zones, saved by the setup page (step 7) |
+| `booth-data/zones.yaml` | The camera zones, saved by the setup page (step 6) |
 | `booth-data/models/` | The detectors. The card model (`cards_openvino_model`, and `cards.pt` for training) is added on the first start; `marker_openvino_model` appears once you train the marker. |
 | `booth-data/datasets/` | Training photos from the `/train` page |
 
 They stay when the booth stops or is updated.
 
-## 5. Run the tests (optional)
+## 4. Run the tests (optional)
 
 The tests need Python 3.10 or newer on the computer, not the container:
 
@@ -55,11 +55,11 @@ pytest
 
 Expected: `49 passed`.
 
-## 6. Watch a simulated game
+## 5. Watch a simulated game
 
 Open <http://localhost:8000/>. A simulated dealer and two simulated visitors play against the agent. Rounds start on their own.
 
-## 7. Mark the table
+## 6. Mark the table
 
 This needs the camera (see [Cameras and the container](#cameras-and-the-container)). Open <http://localhost:8000/setup>. You see the camera picture.
 
@@ -72,7 +72,7 @@ This needs the camera (see [Cameras and the container](#cameras-and-the-containe
 
 Leave room in each seat zone for the turn marker, in front of the cards.
 
-## 8. Test card detection
+## 7. Test card detection
 
 The card model and the detector libraries come with the container. The build downloads the model from Hugging Face ([shrimantasatpati/yolov11_playing_cards_detection](https://huggingface.co/shrimantasatpati/yolov11_playing_cards_detection), MIT license), and the first start copies it to `booth-data/models/`.
 
@@ -80,6 +80,46 @@ The card model and the detector libraries come with the container. The build dow
 2. Hold cards in a seat zone. Each card shows on the picture with its name and confidence, and under **What the game reads** for that seat.
 
 Cards the model is unsure of are listed in grey as ignored. Lower the **Confidence threshold** slider to see whether they count.
+
+## 8. Teach the models your cards and turn marker
+
+Do this at the booth, with its table, light, and camera position. Open <http://localhost:8000/train>.
+
+**Cards** (about 20 minutes for the deck)
+
+1. Pick a card in the grid.
+2. Hold only that card in front of the camera.
+3. Click **Record 30 photos**, and move and tilt the card slowly until it stops.
+4. Repeat for every card. The number under each card turns green at 30.
+
+The current card model finds the card's corners, and the photos are saved with the card you picked. Frames with no card, or with more than one, are skipped.
+
+**Turn marker**
+
+1. Open the **Turn marker** tab. Clear the table and click **Photograph empty table**.
+2. Put the marker on the table, in front of a seat or the dealer.
+3. Check that it has a green box, and click **Save photo**.
+4. Move the marker and save again, 30 times.
+
+**Train**
+
+Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and the log shows its progress. When it finishes, click **Use the new model**, and check it on <http://localhost:8000/detect>.
+
+- Training runs inside the container, on the CPU. Card training starts from `booth-data/models/cards.pt`.
+- The new model is installed in `booth-data/models/`, and the previous one is kept as `cards.previous.pt` or `marker.previous.pt`.
+- Marker training starts from a small pretrained model, `yolo11n.pt`, which Ultralytics downloads once.
+- After marker training, `booth-data/config.yaml` points `vision.marker_model` at the new model. Run `./booth.sh restart` to use the marker.
+
+## 9. Connect the agent
+
+The agent runs outside this container, for example on Agent Toolkit (see **Deploy the agent to Agent Toolkit** in [README.md](README.md)). Put its address and token in a `.env` file next to `booth.sh`:
+
+```
+AGENT_URL=https://api.example.com/blackjack-agent
+AGENT_TOKEN=<token>
+```
+
+Then run `./booth.sh restart`. If the agent cannot be reached, the booth plays the agent's math for that decision, and the round review on the TV shows `agent service unavailable`.
 
 ## Cameras and the container
 
@@ -113,46 +153,6 @@ Replace `<booth-pc>` with the computer's IP address. All devices must be on the 
 | The setup page shows no picture | Wait a few seconds. If it stays empty, the container cannot reach the camera: see [Cameras and the container](#cameras-and-the-container). |
 | **Suggest zones** says no felt was found | Point the camera so the green felt fills most of the picture, and turn on more light. |
 | Other devices cannot open the pages | Use the computer's IP address, not `localhost`, and check the firewall allows port 8000. |
-
-## 9. Teach the models your cards and turn marker
-
-Do this at the booth, with its table, light, and camera position. Open <http://localhost:8000/train>.
-
-**Cards** (about 20 minutes for the deck)
-
-1. Pick a card in the grid.
-2. Hold only that card in front of the camera.
-3. Click **Record 30 photos**, and move and tilt the card slowly until it stops.
-4. Repeat for every card. The number under each card turns green at 30.
-
-The current card model finds the card's corners, and the photos are saved with the card you picked. Frames with no card, or with more than one, are skipped.
-
-**Turn marker**
-
-1. Open the **Turn marker** tab. Clear the table and click **Photograph empty table**.
-2. Put the marker on the table, in front of a seat or the dealer.
-3. Check that it has a green box, and click **Save photo**.
-4. Move the marker and save again, 30 times.
-
-**Train**
-
-Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and the log shows its progress. When it finishes, click **Use the new model**, and check it on <http://localhost:8000/detect>.
-
-- Training runs inside the container, on the CPU. Card training starts from `booth-data/models/cards.pt`.
-- The new model is installed in `booth-data/models/`, and the previous one is kept as `cards.previous.pt` or `marker.previous.pt`.
-- Marker training starts from a small pretrained model, `yolo11n.pt`, which Ultralytics downloads once.
-- After marker training, `booth-data/config.yaml` points `vision.marker_model` at the new model. Run `./booth.sh restart` to use the marker.
-
-## 10. Connect the agent
-
-The agent runs outside this container, for example on Agent Toolkit (see **Deploy the agent to Agent Toolkit** in [README.md](README.md)). Put its address and token in a `.env` file next to `booth.sh`:
-
-```
-AGENT_URL=https://api.example.com/blackjack-agent
-AGENT_TOKEN=<token>
-```
-
-Then run `./booth.sh restart`. If the agent cannot be reached, the booth plays the agent's math for that decision, and the round review on the TV shows `agent service unavailable`.
 
 ## Next steps
 

@@ -162,7 +162,7 @@ With one deck, keep the table to the agent and at most three visitors, so a roun
 
 | Item | Purpose |
 |---|---|
-| Booth PC (Intel® Core™ Ultra or Intel® Xeon®) | Runs the booth server and the detectors |
+| Booth PC (Intel® Core™ Ultra or Intel® Xeon®), with Docker | Runs the booth container: the table state, the screens, and the detectors |
 | Overhead camera (1080p, mounted above the table) | Reads the cards and the turn marker |
 | One deck of cards | The deck the detector was fine-tuned on |
 | Turn marker (a puck in a bright color unlike the felt) | Shows whose turn it is |
@@ -325,7 +325,7 @@ To follow the agent in Langfuse, open `https://trace-api.example.com` and filter
    - **Cards**: 52 classes named by card (`AS`, `10H`, `Td`, and so on). The container comes with one: the build downloads [shrimantasatpati/yolov11_playing_cards_detection](https://huggingface.co/shrimantasatpati/yolov11_playing_cards_detection) (YOLO11n, MIT license) with `scripts/download_card_model.py`, pinned to one revision and checked against its SHA-256, and exports it to OpenVINO. The first start copies it to `booth-data/models/`. It was trained on a synthetic dataset, so fine-tune it on your own deck.
    - **Turn marker**: one class, `marker`.
 
-   The `/train` page does this without drawing boxes by hand: it takes labelled photos of each card and of the marker, trains, exports to OpenVINO, and installs the result in `booth-data/models/`. See step 9 of [INSTALL.md](INSTALL.md).
+   The `/train` page does this without drawing boxes by hand: it takes labelled photos of each card and of the marker, trains, exports to OpenVINO, and installs the result in `booth-data/models/`. See step 8 of [INSTALL.md](INSTALL.md).
 3. Export both to OpenVINO. Copy the weights into `booth-data/models/` and run the export in the container:
 
    ```bash
@@ -364,14 +364,14 @@ To follow the agent in Langfuse, open `https://trace-api.example.com` and filter
 
 ## Configuration
 
-All settings are in `config.yaml` (template: `config.example.yaml`). `BOOTH_CONFIG` selects a different file.
+All settings are in `booth-data/config.yaml`, which the first start creates from `config.example.yaml`. Run `./booth.sh restart` after editing it. `BOOTH_CONFIG` selects a different file.
 
 | Setting | Default | Purpose |
 |---|---|---|
 | `table.agent_seat` | `2` | Agent's seat, counted from the dealer's left |
 | `table.players` | `Seat 1`, `Seat 2` | Visitor names in camera mode. The table has one more seat, for the agent. |
 | `rules.*` | see [Booth rules](#booth-rules) | Table rules |
-| `agent.url` | `null` | Agent service on Agent Toolkit. `null` runs the agent inside the booth server. `AGENT_URL` overrides it. |
+| `agent.url` | `null` | Agent service on Agent Toolkit. `null` runs the agent's math inside the booth container. `AGENT_URL` overrides it. |
 | `agent.ca_bundle` | `null` | PEM file to trust the cluster's self-signed certificate |
 | `agent.use_llm` | `false` | With `agent.url: null`: `true` asks an LLM on the gateway; `false` plays the math only |
 | `agent.model` | `Qwen/Qwen3-4B-Instruct-2507` | With `agent.url: null`: model id on the gateway. The agent service uses `AGENT_MODEL` in `deploy/blackjack-agent.yaml`. |
