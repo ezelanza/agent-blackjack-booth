@@ -210,7 +210,7 @@ Rounds start on their own. `simulation.step_seconds` sets the pace and `simulati
 
 ## Deploy the agent to Agent Toolkit
 
-Install the toolkit with Stack Manager by following the [toolkit quickstart](https://github.com/intel/enterprise-agent-toolkit#quickstart). The agent service runs in the toolkit cluster, reaches the gateway and Redis inside the cluster, and is served at `https://<cluster_url>/blackjack-agent` on the toolkit's ingress. The examples use `api.example.com` as the cluster URL.
+Install the toolkit with Toolkit Manager by following the [toolkit quickstart](https://github.com/intel/enterprise-agent-toolkit#quickstart). To run it on AWS EKS instead, follow [deploy/eks/README.md](deploy/eks/README.md): the cluster, its storage and gateway, and the Toolkit Manager settings for EKS. The agent service runs in the toolkit cluster, reaches the gateway and Redis inside the cluster, and is served at `https://<cluster_url>/blackjack-agent` on the toolkit's ingress. The examples use `api.example.com` as the cluster URL.
 
 On a machine with `kubectl` access to the cluster:
 
@@ -402,5 +402,6 @@ All settings are in `booth-data/config.yaml`, which the first start creates from
 | `booth.sh` | Start, stop, restart, update the booth container |
 | `Dockerfile`, `docker-compose.yml`, `docker-compose.camera.yml` | The booth container: table state, screens, camera, detection, simulated table |
 | `deploy/` | The booth container's start script; the agent service image (`agent.Dockerfile`) and Kubernetes manifest for Agent Toolkit |
+| `deploy/eks/` | AWS EKS: `cluster.yaml` (eksctl), `platform.yaml` (kubectl), the Toolkit Manager image, and the step-by-step guide |
 | `scripts/` | Detector export and camera calibration |
 | `tests/` | Rules, strategy, table inference, simulated rounds, the agent, and the agent service |

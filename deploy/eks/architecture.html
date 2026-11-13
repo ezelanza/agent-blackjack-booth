@@ -1,0 +1,154 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--navy:#001e50;--blue:#0054ae;--link:#0068b5;--cyan:#00c7fd;--ink:#1f2933;--muted:#5b6775;--aws:#232f3e;--orange:#ff9900;--line:#c9d3df}
+*{box-sizing:border-box}
+html,body{margin:0;background:#f4f6f9}
+body{width:2000px;height:1300px;position:relative;font-family:"IntelOne Display","Intel One Display",-apple-system,"Helvetica Neue",Arial,sans-serif;color:var(--ink)}
+.abs{position:absolute}
+h1{position:absolute;left:40px;top:26px;margin:0;font-size:38px;font-weight:700;color:var(--navy);letter-spacing:-.01em}
+.sub{position:absolute;left:42px;top:80px;font-size:17px;color:var(--muted)}
+.legend{position:absolute;right:40px;top:40px;display:flex;gap:22px;font-size:15px;color:var(--muted);align-items:center}
+.legend i{display:inline-block;width:34px;height:18px;border-radius:4px;margin-right:8px;vertical-align:-4px;background:#fff}
+.panel{position:absolute;border-radius:14px}
+.ptitle{position:absolute;left:18px;top:12px;font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.card{position:absolute;background:#fff;border:2px solid var(--line);border-radius:10px;padding:12px 14px}
+.card b{display:block;font-size:17px;color:var(--navy);margin-bottom:4px}
+.card span{display:block;font-size:13.5px;color:var(--muted);line-height:1.4}
+.plan{border-style:dashed !important;background:rgba(255,255,255,.65)}
+.ns{position:absolute;border-radius:10px;padding:12px}
+.ns .h{font-size:14px;font-weight:700;color:#fff;margin-bottom:8px;letter-spacing:.02em}
+.ns .h small{font-weight:400;opacity:.8;margin-left:6px}
+.chip{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:6px;padding:7px 10px;font-size:14px;margin-bottom:7px}
+.chip small{display:block;font-size:12px;opacity:.75}
+.lbl{position:absolute;font-size:13px;color:var(--link);background:#f4f6f9;padding:1px 6px;border-radius:4px;white-space:nowrap}
+.lbl.w{background:#fff}
+.file{position:absolute;top:1188px;height:86px;background:#fff;border:2px solid var(--line);border-radius:10px;padding:12px 14px}
+.file code{font:600 15px ui-monospace,Menlo,monospace;color:var(--navy)}
+.file span{display:block;font-size:13.5px;color:var(--muted);margin-top:5px}
+.file .tag{display:inline-block;margin-top:0;font:700 11px system-ui,sans-serif;padding:2px 7px;border-radius:4px;margin-left:8px;vertical-align:2px}
+.new{background:#d9f7e5;color:#0b6b36}.old{background:#e6ecf5;color:#33506f}
+svg{position:absolute;left:0;top:0;pointer-events:none}
+</style></head><body>
+
+<h1>Agent Blackjack Booth on AWS EKS</h1>
+<div class="sub">The booth's agent and Intel® Agent Toolkit on Intel® Xeon® (m8i) · state on 2026-11-13</div>
+<div class="legend"><span><i style="border:2px solid #8fa3b8"></i>Running now</span><span><i style="border:2px dashed #8fa3b8"></i>Next steps</span></div>
+
+<!-- left: Mac + booth -->
+<div class="card" style="left:40px;top:140px;width:340px;height:190px">
+  <b>Your Mac (admin)</b>
+  <span>eksctl · kubectl · helm · aws CLI</span>
+  <span style="margin-top:8px">Signed in with IAM Identity Center:<br>profile <code style="font-size:12.5px">AWSAdministratorAccess-902415107800</code></span>
+  <span style="margin-top:8px">kubectl context: blackjack-booth</span>
+</div>
+
+<div class="panel" style="left:40px;top:380px;width:340px;height:420px;background:#e8f1fb;border:2px solid #b9d0ea"></div>
+<div class="ptitle abs" style="left:58px;top:392px;color:var(--blue)">Booth venue</div>
+<div class="card" style="left:58px;top:430px;width:304px;height:150px">
+  <b>Ubuntu booth PC</b>
+  <span>One container, started with <code>./booth.sh</code></span>
+  <span>Table state, camera detection, TV and dealer screens</span>
+</div>
+<div class="card" style="left:58px;top:596px;width:146px;height:84px"><b style="font-size:15px">USB camera</b><span>reads the cards</span></div>
+<div class="card" style="left:216px;top:596px;width:146px;height:84px"><b style="font-size:15px">TV + dealer</b><span>screens</span></div>
+<div class="card plan" style="left:58px;top:696px;width:304px;height:88px">
+  <b style="font-size:15px">.env</b><span>AGENT_URL=https://…/blackjack-agent<br>AGENT_TOKEN=&lt;token&gt;</span>
+</div>
+
+<!-- AWS account -->
+<div class="panel" style="left:430px;top:120px;width:1530px;height:1035px;background:#fff;border:2px solid var(--aws)"></div>
+<div class="abs" style="left:430px;top:120px;width:1530px;height:40px;background:var(--aws);border-radius:12px 12px 0 0"></div>
+<div class="ptitle abs" style="left:450px;top:130px;color:#fff">AWS · account 902415107800 · us-east-1</div>
+
+<div class="card" style="left:460px;top:180px;width:340px;height:96px"><b>EKS control plane</b><span>Kubernetes 1.36, managed by AWS<br>(standard support until 2027-08)</span></div>
+<div class="card plan" style="left:820px;top:180px;width:330px;height:96px"><b>Amazon ECR</b><span>blackjack-agent image,<br>built from deploy/agent.Dockerfile</span></div>
+<div class="card" style="left:1170px;top:180px;width:360px;height:96px"><b>IAM (pod identity)</b><span>Roles for the AWS Load Balancer Controller,<br>VPC CNI, EBS and EFS drivers</span></div>
+<div class="card" style="left:1550px;top:180px;width:380px;height:96px"><b>IAM Identity Center (SSO)</b><span>intellogin.awsapps.com · portal in us-west-2<br>role AWSAdministratorAccess</span></div>
+
+<!-- VPC -->
+<div class="panel" style="left:460px;top:300px;width:1470px;height:830px;background:#f7faf7;border:2px solid #7aa874"></div>
+<div class="ptitle abs" style="left:478px;top:310px;color:#3f7a38">VPC · 192.168.0.0/16 · us-east-1a + us-east-1d</div>
+
+<div class="card" style="left:480px;top:420px;width:180px;height:150px;border-color:#a77bd6"><b>Network Load Balancer</b><span>Internet-facing HTTPS entry to the platform gateway</span></div>
+
+<!-- cluster -->
+<div class="panel" style="left:690px;top:345px;width:1220px;height:560px;background:#eef3fa;border:2px solid var(--blue)"></div>
+<div class="ptitle abs" style="left:708px;top:356px;color:var(--blue)">EKS · blackjack-booth</div>
+
+<div class="ns plan" style="left:710px;top:392px;width:290px;height:180px;background:#0b3d7a;border:2px dashed #7fb2ec">
+  <div class="h">blackjack-booth <small>namespace</small></div>
+  <div class="chip">Blackjack agent<small>FastAPI on :8080 · plays when it's Ace's turn</small></div>
+  <div class="chip">Secret<small>gateway key · Redis URL · AGENT_TOKEN</small></div>
+</div>
+<div class="ns" style="left:710px;top:590px;width:290px;height:200px;background:#0b3d7a;border:2px solid #0b3d7a">
+  <div class="h">Inference Toolkit <small>running</small></div>
+  <div class="chip">qwen3-4b · qwen2-5-coder-14b<small>vLLM on Xeon, one model per m8i.8xlarge</small></div>
+  <div class="chip">qwen3guard · model cache on EFS<small>guardrail model · weights shared by both nodes</small></div>
+</div>
+<div class="ns" style="left:1020px;top:392px;width:400px;height:398px;background:var(--navy);border:2px solid var(--navy)">
+  <div class="h">Intel® Agent Toolkit <small>running · installed by Toolkit Manager</small></div>
+  <div class="chip">LiteLLM gateway<small>OpenAI-compatible API, keys per app</small></div>
+  <div class="chip">Hybrid router<small>picks the model per request</small></div>
+  <div class="chip">Redis Stack<small>the agent's memory of visitors</small></div>
+  <div class="chip">pgvector (EBS gp3) · Langfuse<small>long-term memory · traces of each decision</small></div>
+  <div class="chip">Agent Sandbox<small>isolated pods for generated code</small></div>
+</div>
+<div class="ns" style="left:1440px;top:392px;width:450px;height:398px;background:#2e5b9a;border:2px solid #2e5b9a">
+  <div class="h">kube-system <small>running</small></div>
+  <div class="chip">AWS Load Balancer Controller<small>Helm · 2 replicas · ingress class alb</small></div>
+  <div class="chip">EBS CSI driver · EFS CSI driver<small>block volumes · shared file volumes</small></div>
+  <div class="chip">VPC CNI · CoreDNS · kube-proxy<small>pod networking and DNS</small></div>
+  <div class="chip">Pod Identity agent · metrics-server<small>AWS roles for pods · CPU/memory metrics</small></div>
+  <div class="chip">efs-sc (default) · gp3 · CoreDNS rule<small>from platform.yaml</small></div>
+</div>
+
+<div class="abs" style="left:710px;top:812px;width:1180px;height:76px;background:#fff;border:2px solid var(--blue);border-radius:10px;display:flex;align-items:center;gap:18px;padding:0 18px">
+  <div style="font-size:16px;font-weight:700;color:var(--navy);width:150px">Nodes</div>
+  <div style="flex:1;background:#e6f0fb;border-radius:8px;padding:9px 12px;font-size:13.5px"><b style="color:var(--blue)">xeon</b> · m8i.8xlarge · 1d · qwen3-4b + qwen3guard</div>
+  <div style="flex:1;background:#e6f0fb;border-radius:8px;padding:9px 12px;font-size:13.5px"><b style="color:var(--blue)">xeon</b> · m8i.8xlarge · 1a · qwen2-5-coder-14b</div>
+  <div style="flex:1;background:#dff7fd;border-radius:8px;padding:9px 12px;font-size:13.5px"><b style="color:var(--blue)">gateway</b> · m8i.2xlarge · 1a · Envoy gateway</div>
+</div>
+
+<!-- storage -->
+<div class="card" style="left:710px;top:950px;width:420px;height:150px;border-color:#7aa874">
+  <b>Amazon EFS fs-0269c80a…</b>
+  <span>Encrypted · elastic throughput</span>
+  <span>Mount targets in us-east-1a and us-east-1d</span>
+  <span>Billed per GB stored</span>
+</div>
+<div class="card" style="left:1150px;top:950px;width:360px;height:150px;border-color:#7aa874">
+  <b>Security group blackjack-booth-efs</b>
+  <span>sg-00916c5e…</span>
+  <span>Allows NFS (TCP 2049) from 192.168.0.0/16 only</span>
+</div>
+<div class="card" style="left:1530px;top:950px;width:380px;height:150px;border-color:#7aa874">
+  <b>Subnets</b>
+  <span>subnet-0ee15380… (us-east-1a)</span>
+  <span>subnet-0c182026… (us-east-1d)</span>
+  <span>The nodes run in these public subnets; every node can mount EFS</span>
+</div>
+
+<!-- repo files -->
+<div class="abs" style="left:40px;top:1165px;font-size:15px;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase">Files in the booth repository</div>
+<div class="file" style="left:40px;width:470px"><code>deploy/eks/cluster.yaml</code><span class="tag new">NEW</span><span>eksctl: cluster 1.36, add-ons, node groups xeon + gateway</span></div>
+<div class="file" style="left:530px;width:470px"><code>deploy/eks/platform.yaml</code><span class="tag new">NEW</span><span>kubectl: StorageClasses efs-sc + gp3, CoreDNS rule</span></div>
+<div class="file" style="left:1020px;width:450px"><code>deploy/eks/README.md</code><span class="tag new">NEW</span><span>Every step as a command; stop, start, and recovery</span></div>
+<div class="file" style="left:1490px;width:470px"><code>deploy/blackjack-agent.yaml</code><span class="tag old">TO ADAPT</span><span>Agent Deployment, Service, Ingress (switch to the AWS load balancer)</span></div>
+
+<svg width="2000" height="1300" viewBox="0 0 2000 1300">
+<defs>
+  <marker id="a" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L12,6 L0,12 z" fill="#0068b5"/></marker>
+  <marker id="g" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L12,6 L0,12 z" fill="#3f7a38"/></marker>
+</defs>
+<g fill="none" stroke-width="3">
+  <path d="M380 228 H452" stroke="#0068b5" marker-end="url(#a)"/>
+  <path d="M380 500 C430 500 430 495 472 495" stroke="#0068b5" stroke-dasharray="6 6" marker-end="url(#a)"/>
+  <path d="M660 482 H702" stroke="#0068b5" stroke-dasharray="6 6" marker-end="url(#a)"/>
+  <path d="M1000 470 H1012" stroke="#0068b5" stroke-dasharray="6 6" marker-end="url(#a)"/>
+  <path d="M1020 690 H1008" stroke="#0068b5" stroke-dasharray="6 6" marker-end="url(#a)"/>
+  <path d="M960 276 V384" stroke="#0068b5" stroke-dasharray="6 6" marker-end="url(#a)"/>
+  <path d="M920 888 V942" stroke="#3f7a38" marker-end="url(#g)"/>
+</g>
+</svg>
+<div class="lbl" style="left:386px;top:458px">HTTPS + token</div>
+<div class="lbl" style="left:930px;top:905px">NFS 2049</div>
+</body></html>

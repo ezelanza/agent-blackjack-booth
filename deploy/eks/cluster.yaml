@@ -1,0 +1,51 @@
+# EKS cluster for Intel® Agent Toolkit and the booth's agent.
+#   eksctl create cluster -f deploy/eks/cluster.yaml
+#   eksctl delete cluster -f deploy/eks/cluster.yaml
+# See deploy/eks/README.md for the full procedure.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: blackjack-booth
+  region: us-east-1
+  version: "1.36"            # standard support until 2027-08; older versions bill extended support
+
+iam:
+  withOIDC: true
+
+addonsConfig:
+  autoApplyPodIdentityAssociations: true
+
+addons:
+  - name: vpc-cni
+  - name: coredns
+  - name: kube-proxy
+  - name: eks-pod-identity-agent
+  - name: aws-ebs-csi-driver   # gp3 volumes for PostgreSQL and pgvector
+  - name: aws-efs-csi-driver   # shared volumes for the model cache and everything else
+
+managedNodeGroups:
+  # Model nodes. Each m8i.8xlarge gives NRI balloons 16 physical cores for
+  # models; models.yaml sizes the models to fit one node each.
+  - name: xeon
+    instanceType: m8i.8xlarge    # Intel® Xeon®, 32 vCPU, 128 GiB
+    desiredCapacity: 2
+    minSize: 0
+    maxSize: 3
+    volumeSize: 200
+    labels:
+      workload-class: inference
+
+  # Platform gateway node. Toolkit Manager runs the Envoy gateway only on
+  # control-plane nodes and keeps models off them; EKS hides its control plane,
+  # so this node stands in for one. After it joins, label and taint it
+  # (README, step 2).
+  - name: gateway
+    instanceType: m8i.2xlarge    # 8 vCPU, 32 GiB
+    desiredCapacity: 1
+    minSize: 0
+    maxSize: 1
+    volumeSize: 100
+    availabilityZones: ["us-east-1a"]
+    labels:
+      workload-class: platform

@@ -1,0 +1,74 @@
+# Cluster resources Toolkit Manager expects before it installs on EKS.
+# Replace EFS_FILE_SYSTEM_ID with the file system from README step 2:
+#   sed "s/EFS_FILE_SYSTEM_ID/$EFS_ID/" deploy/eks/platform.yaml | kubectl apply -f -
+#   kubectl rollout restart deployment/coredns -n kube-system
+---
+# Default StorageClass: EFS, shared by every node (ReadWriteMany).
+# Toolkit Manager (storage_backend: custom) provisions against the default class,
+# and the model cache must be readable from every model node.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: efs-sc
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: efs.csi.aws.com
+parameters:
+  provisioningMode: efs-ap
+  fileSystemId: EFS_FILE_SYSTEM_ID
+  directoryPerms: "777"      # EFS ignores fsGroup; open permissions let any pod user write
+  basePath: /dynamic
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+---
+# EBS gp3 for PostgreSQL and pgvector. EFS maps every file to one uid, and
+# PostgreSQL refuses a data directory it does not own.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+# Cluster DNS: EKS's default Corefile plus one rewrite. Pods resolve
+# blackjack.example.com and its subdomains to the platform gateway's Service,
+# so Keycloak, LiteLLM, and Langfuse are reachable by their public names inside
+# the cluster. The Service name is derived from the Gateway's namespace and name
+# (envoy-gateway-system/eg-gateway), so it is stable across reinstalls.
+# An EKS update of the coredns add-on can reset this; apply the file again.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns
+  namespace: kube-system
+  labels:
+    eks.amazonaws.com/component: coredns
+    k8s-app: kube-dns
+data:
+  Corefile: |
+    .:53 {
+        errors
+        health {
+            lameduck 5s
+          }
+        ready
+        rewrite stop {
+            name regex ^(.*\.)?blackjack\.example\.com\.$ envoy-envoy-gateway-system-eg-gateway-b87277ac.envoy-gateway-system.svc.cluster.local.
+            answer auto
+        }
+        kubernetes cluster.local in-addr.arpa ip6.arpa {
+          pods insecure
+          fallthrough in-addr.arpa ip6.arpa
+        }
+        prometheus :9153
+        forward . /etc/resolv.conf
+        cache 30
+        loop
+        reload
+        loadbalance
+    }
