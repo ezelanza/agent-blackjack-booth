@@ -58,7 +58,6 @@ def _agent(session: str, scope: str | None) -> AgentPlayer:
 class StateIn(BaseModel):
     state: dict[str, Any]
     scope: str | None = None  # the booth's local date
-    decider: str = "agent"    # "agent": the decide tool makes the call; "llm": the model does
 
 
 @app.get("/healthz")
@@ -70,7 +69,7 @@ def healthz() -> dict[str, str]:
 def play(session: str, body: StateIn) -> dict[str, Any]:
     if not body.state.get("legal"):
         raise HTTPException(422, "it is not the agent's turn")
-    return _agent(session, body.scope).play(body.state, body.decider).to_dict()
+    return _agent(session, body.scope).play(body.state).to_dict()
 
 
 @app.post("/sessions/{session}/rounds", dependencies=[Depends(_check_token)])

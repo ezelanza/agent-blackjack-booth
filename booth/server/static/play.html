@@ -90,11 +90,6 @@
     .ok { color: var(--ok); } .bad { color: var(--bad); }
     .count { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--muted); margin-top: 14px; }
     .count b { color: var(--text); font-weight: 500; }
-    .toggle { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); margin-bottom: 10px; }
-    .toggle button { background: transparent; border: 0; padding: 9px 10px; font-size: 14px; color: var(--muted); }
-    .toggle button.on { background: var(--accent); color: #00133a; font-weight: 500; }
-    #tally { margin-top: 10px; }
-    .against { color: var(--bad); font-weight: 500; }
   </style>
 </head>
 <body>
@@ -135,15 +130,6 @@
         </div>
       </section>
       <section>
-        <h2>Who decides</h2>
-        <div class="toggle" id="decider">
-          <button data-mode="agent" onclick="setDecider('agent')">The agent</button>
-          <button data-mode="llm" onclick="setDecider('llm')">The LLM alone</button>
-        </div>
-        <div class="note" id="decider-note"></div>
-        <table id="tally"></table>
-      </section>
-      <section>
         <h2>Agent platform</h2>
         <dl class="kv" id="agent"></dl>
         <div class="row-actions">
@@ -171,7 +157,6 @@ post("/api/sim/hold");  // the simulated dealer deals, and stops on the agent's 
 function act() { post("/api/sim/next"); }
 function togglePause() { post(mode === "pause" ? "/api/sim/hold" : "/api/sim/pause"); }
 function checkAgent() { document.getElementById("health").textContent = "Checking…"; post("/api/agent/check"); }
-function setDecider(mode) { post(`/api/agent/decider/${mode}`); }
 function resetScores() { if (confirm("Reset the scoreboard to zero?")) post("/api/scores/reset"); }
 
 async function saveNames(e) {
@@ -231,16 +216,6 @@ function drawScore(s) {
   document.getElementById("score-note").textContent = `Each player against ${a.name} · ${r.beat + r.tie + r.lost} rounds`;
 }
 
-function drawDecider(v) {
-  for (const b of document.querySelectorAll("#decider button")) b.className = b.dataset.mode === v.decider ? "on" : "";
-  document.getElementById("decider-note").textContent = v.decider === "llm"
-    ? `The model gets the table and the count, and makes ${v.agent_name}'s call itself.`
-    : `The agent's decide tool makes ${v.agent_name}'s call: basic strategy and the count. The model only talks.`;
-  const row = (label, t) => `<tr><td>${label}</td><td>${t.calls}</td><td class="${t.against_math ? "against" : ""}">${t.against_math}</td></tr>`;
-  document.getElementById("tally").innerHTML = `<tr><th>Mode</th><th>Calls</th><th>Against the math</th></tr>`
-    + row("The agent", v.tally.agent) + row("The LLM alone", v.tally.llm);
-}
-
 function drawAgent(v) {
   const k = v.link, d = k.last, h = k.health;
   const dot = document.getElementById("link-dot"), text = document.getElementById("link-text");
@@ -256,10 +231,8 @@ function drawAgent(v) {
       text.textContent = d.remote_ok ? `Agent platform · last call ${secs(d.latency_ms)}` : "Agent platform not answering";
       if (d.agent_pod) rows.push(["Agent pod", esc(d.agent_pod)]);
       if (d.agent_node) rows.push(["Node", esc(d.agent_node) + (d.agent_platform ? `<br><span class="note">${esc(d.agent_platform)}</span>` : "")]);
-      rows.push(["Last call", `Round ${d.round} · ${CALL[d.action].big} · ${secs(d.latency_ms)}`
-        + (d.overrode_math ? ` · <span class="against">against the math</span>` : "")]);
-      rows.push(["Decided by", !d.remote_ok ? `<span class="bad">${esc(d.served_by)}</span>`
-        : d.decider === "llm" && d.source === "llm" ? `<span class="ok">the model</span>` : `<span class="ok">the agent's decide tool</span>`]);
+      rows.push(["Last call", `Round ${d.round} · ${CALL[d.action].big} · ${secs(d.latency_ms)}`]);
+      rows.push(["Decided by", d.remote_ok ? `<span class="ok">the agent's decide tool</span>` : `<span class="bad">${esc(d.served_by)}</span>`]);
       rows.push(["Model", d.source === "llm"
         ? `<span class="ok">${esc(d.model || "the model")}</span>${d.route && d.route !== d.model ? ` <span class="note">picked by ${esc(d.route)}</span>` : ""}${d.llm_ms ? ` · ${secs(d.llm_ms)}` : ""}`
         : `<span class="bad">not used${d.note ? ": " + esc(d.note) : ""}</span>`]);
@@ -301,7 +274,6 @@ connect((v) => {
   document.getElementById("alerts").innerHTML = s.alerts.map((a) => `<div>${esc(a)}</div>`).join("");
   drawScore(s);
   drawPlayers(s);
-  drawDecider(v);
   drawAgent(v);
 });
 </script>

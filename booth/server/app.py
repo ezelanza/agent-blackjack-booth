@@ -89,8 +89,6 @@ class Booth:
             "remote": isinstance(self.agent, RemoteAgent),
             "host": self.agent.host if isinstance(self.agent, RemoteAgent) else None,
             "last": None, "health": None}
-        self.decider = "agent"  # who makes the agent's calls: "agent" (its decide tool) or "llm" (the model)
-        self.tally = {m: {"calls": 0, "against_math": 0} for m in ("agent", "llm")}
         self.last_sig = ""
         self.preview: OverheadCamera | None = None  # camera for the tools in simulated mode
         self.empty_table = None  # photo of the empty table, for teaching the marker on /train
@@ -139,7 +137,7 @@ class Booth:
         self.thinking = True
         started, rnd, cards = time.monotonic(), t.round_no, len(t.agent.hand.cards)
         try:
-            d = await asyncio.to_thread(self.agent.play, t.public_state(), self.decider)
+            d = await asyncio.to_thread(self.agent.play, t.public_state())
             if d.served_by is None:
                 d.served_by = "agent in this booth"
                 d.latency_ms = round((time.monotonic() - started) * 1000)
@@ -147,13 +145,9 @@ class Booth:
                                  "remote_ok": self.link["remote"] and d.served_by.startswith("agent service"),
                                  "latency_ms": d.latency_ms, "source": d.source, "model": d.model,
                                  "note": d.note, "at": time.strftime("%H:%M:%S"),
-                                 "decider": d.decider, "overrode_math": d.overrode_math, "math": d.math,
                                  "route": d.route, "guardrails": d.guardrails, "llm_ms": d.llm_ms,
                                  "agent_pod": d.agent_pod, "agent_node": d.agent_node,
                                  "agent_platform": d.agent_platform}
-            mode = self.tally[d.decider if d.decider in self.tally else "agent"]
-            mode["calls"] += 1
-            mode["against_math"] += int(d.overrode_math)
             await asyncio.sleep(max(0.0, self.cfg["agent"].get("min_think_seconds", 1.5) - (time.monotonic() - started)))
             async with self.lock:
                 if t.round_no != rnd or not t.need_agent or len(t.agent.hand.cards) != cards:
@@ -188,7 +182,6 @@ class Booth:
                 "simulated": self.simulated, "paused": self.paused or self.holding(),
                 "hold_for_agent": self.hold_for_agent, "sim_paused": self.paused,
                 "awaiting": self.awaiting, "link": self.link,
-                "decider": self.decider, "tally": self.tally,
                 "last_action": getattr(self.source, "last_action", "")}
 
     async def broadcast(self) -> None:
@@ -273,19 +266,8 @@ async def reset_scores():
     """Start the tally against the agent again from zero."""
     async with booth.lock:
         booth.table.reset_scores()
-        booth.tally = {m: {"calls": 0, "against_math": 0} for m in ("agent", "llm")}
     await booth.broadcast()
     return {"reset": True}
-
-
-@app.post("/api/agent/decider/{mode}")
-async def set_decider(mode: str):
-    """Who makes the agent's calls: ``agent`` (its decide tool) or ``llm`` (the model)."""
-    if mode not in ("agent", "llm"):
-        raise HTTPException(404, "mode is agent or llm")
-    booth.decider = mode
-    await booth.broadcast()
-    return {"decider": mode}
 
 
 @app.post("/api/agent/check")

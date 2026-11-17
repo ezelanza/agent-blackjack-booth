@@ -40,10 +40,10 @@ class RemoteAgent:
         with urllib.request.urlopen(req, timeout=self.timeout_s, context=self.ssl) as resp:
             return json.loads(resp.read())
 
-    def _decide(self, path: str, state: dict[str, Any], local, decider: str) -> Decision:
+    def _decide(self, path: str, state: dict[str, Any], local) -> Decision:
         started = time.monotonic()
         try:
-            answer = self._post(path, state, decider=decider)
+            answer = self._post(path, state)
             known = {f.name for f in dataclasses.fields(Decision)}  # older or newer services may differ
             d = Decision(**{k: v for k, v in answer.items() if k in known})
             d.served_by = f"agent service at {self.host}"
@@ -65,8 +65,8 @@ class RemoteAgent:
             ok, error = False, f"{type(exc).__name__}: {exc}"
         return {"ok": ok, "host": self.host, "latency_ms": round((time.monotonic() - started) * 1000), "error": error}
 
-    def play(self, state: dict[str, Any], decider: str = "agent") -> Decision:
-        return self._decide("/play", state, self.fallback.play, decider)
+    def play(self, state: dict[str, Any]) -> Decision:
+        return self._decide("/play", state, self.fallback.play)
 
     def record_round(self, state: dict[str, Any]) -> None:
         self.fallback.record_round(state)

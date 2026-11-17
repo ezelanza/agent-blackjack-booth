@@ -7,12 +7,7 @@ On each of Ace's turns the agent runs three tools and one model call:
 3. ``visitor_notes``  tool   what Ace remembers about each visitor (Redis on Agent Toolkit)
 4. ``talk``           chain  prompt | model: Ace's line of table talk, as JSON
 
-Who makes the call is set for each request (``decider``):
-
-- ``agent`` (default): the ``decide`` tool makes the call, and the model only talks.
-- ``llm``: the model gets the same table and count, but not the ``decide`` tool's answer,
-  and makes the call itself. The agent still runs ``decide``, to record whether the model
-  went against the math. An answer that is not a legal call falls back to the math.
+The ``decide`` tool always makes the call; the model only talks.
 
 The model is served by Intel Agent Toolkit behind its gateway (LiteLLM):
 
@@ -24,8 +19,8 @@ The model is served by Intel Agent Toolkit behind its gateway (LiteLLM):
   in ``x-litellm-applied-guardrails``; a blocked request returns ``finish_reason == "content_filter"``.
 - Langfuse: each request carries ``metadata`` (session, round, decision).
 
-If the model is unreachable, slow, or blocked, Ace says a stock line. In ``agent`` mode
-the call is the same either way.
+If the model is unreachable, slow, or blocked, Ace says a stock line. The call is the
+same either way.
 """
 
 from __future__ import annotations
@@ -81,17 +76,10 @@ changes the decision (that call is a count play). You are told the call; you do 
 Reply with JSON only, nothing else:
 {"table_talk": "<line>"}""")
 
-PERSONA_LLM_DECIDES = (RULES + """- You make your own call from the table and the count.
-""" + TALK_RULES + """
-Reply with JSON only, nothing else:
-{"call": "one more" | "stay" | "leave", "table_talk": "<line>"}""")
-
 HARD_SPOT = ("This is a hard spot. Think carefully about why this call is right, "
              "and let your line show it.")
 
 TALK_PROMPT = ChatPromptTemplate.from_messages([("system", "{persona}"), ("human", "{table}")])
-
-CALLS = {"one more": HIT, "hit": HIT, "stay": STAND, "stand": STAND, "leave": LEAVE}
 
 
 # ---- tools --------------------------------------------------------------------
@@ -130,11 +118,10 @@ class Decision:
     true_count: float
     cards_remaining: int
     deviation: str | None = None   # index play, if the count changed the decision
-    overrode_math: bool = False    # "llm" mode: the model's call differs from the math's
+    overrode_math: bool = False    # always False: the math makes every call (kept for older booths)
     model: str | None = None       # the model that wrote the line, as the gateway reports it
     note: str | None = None        # why the math played, or the model was not used
     hard_spot: bool = False
-    decider: str = "agent"         # "agent": the decide tool made the call; "llm": the model did
     route: str | None = None       # the model name the agent asked for, e.g. hybrid-router
     guardrails: list[str] = field(default_factory=list)  # gateway checks applied to the request
     llm_ms: int | None = None      # the model's time, as the gateway reports it
@@ -178,7 +165,7 @@ class AgentPlayer:
 
     # ---- one turn ---------------------------------------------------------
 
-    def play(self, state: dict[str, Any], decider: str = "agent") -> Decision:
+    def play(self, state: dict[str, Any]) -> Decision:
         hand = state["seats"][state["current"]]["hand"]
         legal = state["legal"]
         count = count_cards.invoke({"cards_seen": state["cards_seen"], "decks": state["rules"]["decks"]})
@@ -188,23 +175,21 @@ class AgentPlayer:
         d = Decision(action, "", math["reason"], "math", math["reason"],
                      count["running"], count["true"], count["remaining"],
                      deviation=math["deviation"], hard_spot=bool(math["deviation"]) or action == LEAVE,
-                     decider="llm" if decider == "llm" else "agent", route=self.model,
+                     route=self.model,
                      agent_pod=os.getenv("POD_NAME") or os.getenv("HOSTNAME"),
                      agent_node=os.getenv("NODE_NAME"), agent_platform=os.getenv("AGENT_PLATFORM"))
         notes = self.visitor_notes.invoke({"names": [s["name"] for s in state["seats"]
                                                      if not s["is_agent"] and s["hand"]]})
-        self._talk(d, state, notes, legal)
+        self._talk(d, state, notes)
         return self._keep(state, d)
 
-    def _talk(self, d: Decision, state: dict[str, Any], notes: str, legal: list[str]) -> None:
+    def _talk(self, d: Decision, state: dict[str, Any], notes: str) -> None:
         if self.llm is None:
             d.table_talk = self._stock_line(d)
             return
-        llm_decides = d.decider == "llm"
-        chain = TALK_PROMPT | self.llm.bind(extra_body=self._metadata(state, d.decider))
+        chain = TALK_PROMPT | self.llm.bind(extra_body=self._metadata(state, "play"))
         try:
-            reply: AIMessage = chain.invoke({"persona": PERSONA_LLM_DECIDES if llm_decides else PERSONA,
-                                             "table": self._table(state, d, notes, legal)})
+            reply: AIMessage = chain.invoke({"persona": PERSONA, "table": self._table(state, d, notes)})
             meta = reply.response_metadata or {}
             headers = meta.get("headers") or {}
             d.model = (headers.get("x-litellm-model-name") or meta.get("model_name") or "").split("/")[-1] or None
@@ -220,29 +205,16 @@ class AgentPlayer:
             if not talk:
                 raise ValueError("no table talk")
             d.table_talk, d.source = talk[:160], "llm"
-            if llm_decides:
-                self._take_the_models_call(d, answer, legal)
         except GuardrailBlocked:
             d.note = "request blocked by the toolkit guardrail"
         except Exception as exc:  # the booth keeps playing on the math
             d.note = f"LLM unavailable: {type(exc).__name__}"
-        if llm_decides and d.source != "llm":
-            d.note = (d.note or "") + "; the math made the call"
         if not d.table_talk:
             d.table_talk = self._stock_line(d)
 
-    def _take_the_models_call(self, d: Decision, answer: dict[str, Any], legal: list[str]) -> None:
-        call = CALLS.get(str(answer.get("call", "")).strip().lower())
-        if call not in legal:
-            d.note = f"the model's call {answer.get('call')!r} is not legal here; the math made the call"
-            return
-        d.overrode_math = call != d.action
-        d.reasoning = "the model's call" + (f"; the math said {SAY[d.action].lower()}: {d.math}" if d.overrode_math else "")
-        d.action = call
-
     # ---- the table, as the model reads it --------------------------------
 
-    def _table(self, state: dict[str, Any], d: Decision, notes: str, legal: list[str]) -> str:
+    def _table(self, state: dict[str, Any], d: Decision, notes: str) -> str:
         me = state["seats"][state["current"]]["hand"]
         lines = [f"Round {state['round']}. Dealer shows {' '.join(state['dealer']['cards']) or '(no card yet)'}."]
         for s in state["seats"]:
@@ -256,12 +228,9 @@ class AgentPlayer:
             f"Count: running {d.running_count:+d}, true {d.true_count:+.1f}, {d.cards_remaining} cards left in the deck.",
             f"Your hand: {' '.join(me['cards'])} ({me['total']}{' soft' if me['soft'] else ''}).",
         ]
-        if d.decider == "llm":
-            lines.append("Your options: " + ", ".join(SAY[a].lower() for a in legal) + ".")
-        else:
-            lines.append(f"Your call: {SAY[d.action].lower()}. Reason: {d.math}.")
+        lines.append(f"Your call: {SAY[d.action].lower()}. Reason: {d.math}.")
         lines += ["", notes]
-        if d.hard_spot and d.decider != "llm":
+        if d.hard_spot:
             lines += ["", HARD_SPOT]
         return "\n".join(lines)
 

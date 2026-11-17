@@ -94,21 +94,6 @@ def test_the_math_makes_the_call_and_the_llm_only_talks():
     assert "against you so far: 0 beat" in user
 
 
-def test_the_llm_alone_makes_the_call_and_the_agent_records_it_against_the_math():
-    t = agent_turn_state()  # 16 against a 10: the math says leave
-    gw = Gateway(json.dumps({"call": "one more", "table_talk": "Feeling lucky."}))
-    d = player(gw).play(t.public_state(), decider="llm")
-    assert d.decider == "llm" and d.action == "hit" and d.overrode_math
-    user = gw.calls[0]["messages"][-1]["content"]
-    assert "Your options: one more, stay, leave." in user and "Your call:" not in user
-
-
-def test_an_illegal_call_from_the_llm_falls_back_to_the_math():
-    t = agent_turn_state()
-    d = player(Gateway(json.dumps({"call": "double", "table_talk": "Double!"}))).play(t.public_state(), decider="llm")
-    assert d.action == "leave" and not d.overrode_math and "not legal" in d.note
-
-
 def test_guardrail_block_and_empty_answer_fall_back_to_a_stock_line():
     t = agent_turn_state()
     blocked = player(Gateway("blocked", finish_reason="content_filter")).play(t.public_state())

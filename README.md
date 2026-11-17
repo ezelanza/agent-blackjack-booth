@@ -80,8 +80,6 @@ Each decision has two layers:
 
 The math makes every call (one more, stay, or leave), because it is the optimal play. The model only speaks: it never changes the call.
 
-To compare, **Who decides** on `/play` switches the call to the model alone. The model then gets the same table and count, but not the `decide` tool's answer, and returns its own call. The agent still runs `decide`, and the page counts the calls that went against the math in each mode. A call that is not legal falls back to the math.
-
 If the model is unreachable, slower than the timeout, blocked by a guardrail, or returns no line, Ace says a stock line; the call is the same. If the booth cannot reach the agent service, the booth plays the math itself (`agent/remote.py`). Either way, a round never stalls.
 
 The agent sits in the last seat by default (`table.agent_seat`). That seat acts last, so the agent has seen the most cards when it decides.
