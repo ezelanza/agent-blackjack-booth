@@ -11,18 +11,74 @@
     #alerts div { background: #5b1a1a; border-left: 6px solid #ff5c5c; padding: .5em .8em; margin: .4em 0; }
     #status { margin-top: 1em; color: #c9d6e3; }
     #log { margin-top: .8em; font: .8em/1.5 ui-monospace, Menlo, monospace; color: #8a9bb0; }
+    #sim { display: none; margin: 0 0 1em; gap: .5em; align-items: center; }
+    button { font: inherit; font-size: .9em; padding: .35em .9em; border-radius: .3em; border: 0; cursor: pointer;
+             background: #2b3a4a; color: #f4f4f4; }
+    button.on { background: #ffd100; color: #111820; }
+    #agent { margin-top: 1.2em; padding: .7em 1em; background: #1a2533; border-radius: .4em; }
+    #agent h2 { margin: 0 0 .4em; font-size: .85em; color: #9fb3c8; text-transform: uppercase; letter-spacing: .05em;
+                display: flex; justify-content: space-between; align-items: center; }
+    #agent .row { margin: .2em 0; }
+    .ok { color: #7be38f; } .bad { color: #ff8a80; } .dim { color: #8a9bb0; }
   </style>
 </head>
 <body>
-  <h1>Dealer screen · no input needed</h1>
+  <h1 id="title">Dealer screen · no input needed</h1>
+  <div id="sim">
+    <span class="dim">Simulated dealer:</span>
+    <button id="auto" onclick="sim('auto')">Auto</button>
+    <button id="pause" onclick="sim('pause')">Pause</button>
+    <button id="next" onclick="sim('next')">Next action ▶</button>
+    <span id="last-action" class="dim"></span>
+  </div>
   <div id="instruction"></div>
   <div id="alerts"></div>
   <div id="status"></div>
   <div id="log"></div>
+  <div id="agent"></div>
 <script>
+const SAY = { hit: "ONE MORE", stand: "STAY", leave: "LEAVE" };
+const post = (path) => fetch(path, { method: "POST" });
+function sim(cmd) { post(`/api/sim/${cmd}`); }
+function checkAgent() {
+  document.getElementById("check").textContent = "Checking…";
+  post("/api/agent/check");
+}
+
+function agentHtml(v) {
+  const k = v.link, a = v.agent_name;
+  const where = k.remote ? `Agent service at <b>${esc(k.host)}</b>` : "Agent runs inside this booth (no AGENT_URL)";
+  const h = k.health;
+  const health = !h ? `<span class="dim">not checked yet</span>`
+    : h.ok ? `<span class="ok">✔ up</span> · ${h.latency_ms} ms · ${esc(h.at)}`
+    : `<span class="bad">✖ unreachable</span> · ${esc(h.error)} · ${esc(h.at)}`;
+  const d = k.last;
+  let last = `<span class="dim">no decision yet: wait for ${esc(a)}'s turn</span>`;
+  if (d) {
+    const who = d.remote_ok ? `<span class="ok">✔ ${esc(d.served_by)}</span>`
+      : k.remote ? `<span class="bad">✖ ${esc(d.served_by)}</span>` : esc(d.served_by);
+    const talk = d.source === "llm" ? `<span class="ok">✔ written by ${esc(d.model || "the model")}</span>`
+      : `<span class="bad">✖ stock line</span>${d.note ? ` · ${esc(d.note)}` : ""}`;
+    last = `Round ${d.round} · <b>${SAY[d.action]}</b> · ${who} · ${d.latency_ms} ms · ${esc(d.at)}
+      <div class="row">Table talk: ${talk}</div>`;
+  }
+  return `<h2><span>${esc(a)}: agent platform</span><button id="check" onclick="checkAgent()">Check agent</button></h2>
+    <div class="row">${where}</div>
+    <div class="row">Health: ${health}</div>
+    <div class="row">Last decision: ${last}</div>`;
+}
+
 connect((v) => {
   const s = v.state;
   document.getElementById("instruction").textContent = s.instruction;
+  if (v.simulated) {
+    document.getElementById("title").textContent = "Dealer screen · simulated table";
+    document.getElementById("sim").style.display = "flex";
+    document.getElementById("auto").className = v.paused ? "" : "on";
+    document.getElementById("pause").className = v.paused ? "on" : "";
+    document.getElementById("last-action").textContent = v.last_action;
+  }
+  document.getElementById("agent").innerHTML = agentHtml(v);
   document.getElementById("alerts").innerHTML = s.alerts.map((a) => `<div>⚠ ${esc(a)}</div>`).join("");
   document.getElementById("status").textContent = `Round ${s.round} · ${s.phase} · ${s.cards_remaining} cards left in the deck`;
   document.getElementById("log").innerHTML = s.log.slice(-6).map((e) =>

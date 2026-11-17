@@ -38,14 +38,31 @@ class VirtualTable:
         self.dealer: list[Card] = []
         self.marker: int | str | None = None
         self.pause_steps = pause_steps
-        self.last_action = ""
+        self.action_no = 0  # counts physical actions, so a single step can wait for the next one
+        self._last_action = ""
         self._script_iter: Iterator[None] = self._script()
+
+    @property
+    def last_action(self) -> str:
+        return self._last_action
+
+    @last_action.setter
+    def last_action(self, text: str) -> None:
+        self._last_action = text
+        self.action_no += 1
 
     # ---- what the camera sees ------------------------------------------
 
     def observe(self) -> Observation:
         return Observation(seats={k: list(v) for k, v in self.hands.items() if v},
                            dealer=list(self.dealer), marker=self.marker)
+
+    def rename(self, old: str, new: str) -> None:
+        """Keep a renamed visitor playing with the same style."""
+        if old in self.visitors:
+            v = self.visitors.pop(old)
+            v.name = new
+            self.visitors[new] = v
 
     def step(self) -> None:
         next(self._script_iter)

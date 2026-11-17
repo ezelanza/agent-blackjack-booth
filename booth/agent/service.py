@@ -13,7 +13,7 @@ Environment:
 ``OPENAI_BASE_URL``, ``OPENAI_API_KEY``  Agent Toolkit GenAI Gateway and the agent's key.
 ``AGENT_MODEL``                          Model on the gateway, ``hybrid-router`` on the toolkit.
 ``AGENT_USE_LLM``                        ``false`` plays the math only.
-``AGENT_LLM_TIMEOUT``                    Seconds before the math plays (default 10).
+``AGENT_LLM_TIMEOUT``                    Seconds before the math plays (default 20).
 ``REDIS_URL``                            Toolkit Redis for memory.
 ``AGENT_MEMORY_SCOPE``                   Memory scope for every session, for example an event name.
                                          Otherwise each request's ``scope`` (the booth's local date).
@@ -47,7 +47,7 @@ def _agent(session: str, scope: str | None) -> AgentPlayer:
         _agents[session] = AgentPlayer(
             Memory(scope), session,
             use_llm=os.getenv("AGENT_USE_LLM", "true").lower() != "false",
-            timeout_s=float(os.getenv("AGENT_LLM_TIMEOUT", "10")),
+            timeout_s=float(os.getenv("AGENT_LLM_TIMEOUT", "20")),
             ca_bundle=os.getenv("AGENT_CA_BUNDLE") or None,
         )
     return _agents[session]

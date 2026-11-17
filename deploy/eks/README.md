@@ -7,6 +7,7 @@ Intel® Agent Toolkit and the booth's agent on an EKS cluster with Intel® Xeon�
 | File | Purpose |
 |---|---|
 | `cluster.yaml` | eksctl: the cluster, its add-ons, and two node groups: `xeon` (2 × m8i.8xlarge, models) and `gateway` (1 × m8i.2xlarge, platform gateway) |
+| `agent.yaml` | kubectl: the booth's agent service, served at `agent.blackjack.example.com` on the toolkit's gateway |
 | `platform.yaml` | kubectl: the default EFS StorageClass, a gp3 StorageClass for databases, and the CoreDNS rule for the platform hostnames |
 | `toolkit-manager.Dockerfile` | Ubuntu 24.04 image to run Toolkit Manager from a Mac. Toolkit Manager supports Ubuntu and RHEL only. |
 
@@ -75,9 +76,9 @@ kubectl rollout restart deployment/coredns -n kube-system
 Label and taint the gateway node as the cluster's control plane. Toolkit Manager places the Envoy gateway there, keeps model pods off it, and leaves it out of NRI CPU pinning:
 
 ```bash
-GW=$(kubectl get nodes -l workload-class=platform -o name)
-kubectl label $GW node-role.kubernetes.io/control-plane=""
-kubectl taint $GW node-role.kubernetes.io/control-plane=:NoSchedule
+GW=$(kubectl get nodes -l workload-class=platform -o jsonpath='{.items[0].metadata.name}')
+kubectl label node $GW node-role.kubernetes.io/control-plane=""
+kubectl taint node $GW node-role.kubernetes.io/control-plane=:NoSchedule
 ```
 
 ## 3. Install Agent Toolkit
@@ -145,6 +146,65 @@ dig +short $(kubectl get svc -n envoy-gateway-system -l gateway.envoyproxy.io/ow
   -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}')
 ```
 
+## 5. Deploy the agent
+
+**Container.** LiteLLM accepts mesh traffic only from the namespaces in `litellm_allowed_namespaces`. Add the agent's namespace in `env/local/config.agent-toolkit.yaml`, then reinstall LiteLLM:
+
+```yaml
+litellm_allowed_namespaces:
+  - "{{ gateway_namespace | default('envoy-gateway-system') }}"
+  - "{{ litellm_namespace | default('litellm') }}"
+  - "{{ agent_sandbox_namespace }}"
+  - "{{ kuberay_namespace }}"
+  - "blackjack-booth"
+```
+
+```bash
+./es_auto_installer.sh install litellm
+```
+
+**Mac**, from the repository root. Build the agent image for the x86 nodes and push it to ECR:
+
+```bash
+REG=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.us-east-1.amazonaws.com
+aws ecr create-repository --repository-name blackjack-agent --image-scanning-configuration scanOnPush=true
+aws ecr get-login-password | docker login --username AWS --password-stdin $REG
+docker build --platform linux/amd64 -f deploy/agent.Dockerfile -t $REG/blackjack-agent:0.1.2 .
+docker push $REG/blackjack-agent:0.1.2
+```
+
+Create a gateway key for the agent, limited to `hybrid-router`:
+
+```bash
+kubectl port-forward -n litellm svc/litellm 4000:4000 &
+MASTER_KEY=$(kubectl get secret litellm-master-key -n litellm -o jsonpath='{.data.master_key}' | base64 -d)
+AGENT_GATEWAY_KEY=$(curl -s http://127.0.0.1:4000/key/generate -H "Authorization: Bearer $MASTER_KEY" \
+  -H "Content-Type: application/json" -d '{"key_alias": "blackjack-booth-agent", "models": ["hybrid-router"]}' | jq -r .key)
+```
+
+Create the namespace in the mesh and the secret with the gateway key, the toolkit's Redis URL, and a token the booth uses to call the agent:
+
+```bash
+kubectl create namespace blackjack-booth
+kubectl label namespace blackjack-booth istio.io/dataplane-mode=ambient
+AGENT_TOKEN=$(openssl rand -hex 16)
+kubectl create secret generic blackjack-agent -n blackjack-booth \
+  --from-literal=OPENAI_API_KEY="$AGENT_GATEWAY_KEY" \
+  --from-literal=REDIS_URL="$(kubectl get secret redis-stack-server-credentials -n redis -o jsonpath='{.data.REDIS_URL}' | base64 -d)" \
+  --from-literal=AGENT_TOKEN="$AGENT_TOKEN"
+echo "$AGENT_TOKEN"
+```
+
+Deploy the agent and check it:
+
+```bash
+sed "s/ACCOUNT_ID/$(aws sts get-caller-identity --query Account --output text)/" deploy/eks/agent.yaml | kubectl apply -f -
+kubectl rollout status deploy/blackjack-agent -n blackjack-booth
+kubectl run bj-check -n blackjack-booth --rm -i --restart=Never --image=curlimages/curl -- curl -s http://blackjack-agent/healthz
+```
+
+The response is `{"status":"ok"}`. The agent is served at `https://agent.blackjack.example.com` on the gateway.
+
 ## Stop and start
 
 **Stop** (about 15 minutes to drain). The control plane, load balancer, and storage stay, at about $3 per day:
@@ -159,8 +219,14 @@ for ng in xeon gateway; do eksctl scale nodegroup --cluster blackjack-booth --na
 ```bash
 eksctl scale nodegroup --cluster blackjack-booth --name gateway --nodes 1
 eksctl scale nodegroup --cluster blackjack-booth --name xeon --nodes 2
-GW=$(kubectl get nodes -l workload-class=platform -o name)
-kubectl label $GW node-role.kubernetes.io/control-plane="" && kubectl taint $GW node-role.kubernetes.io/control-plane=:NoSchedule
+GW=$(kubectl get nodes -l workload-class=platform -o jsonpath='{.items[0].metadata.name}')
+kubectl label node $GW node-role.kubernetes.io/control-plane="" && kubectl taint node $GW node-role.kubernetes.io/control-plane=:NoSchedule
+```
+
+The NRI plugin starts on the gateway node before the taint is set, and it crash-loops there, because the node has 8 vCPUs and the default policy reserves 16. The taint does not evict running pods, so delete it once. The DaemonSet does not schedule it there again:
+
+```bash
+kubectl delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons --field-selector spec.nodeName=$GW
 ```
 
 Istio certificates last one hour, so after a stop longer than that they have expired. cert-manager, which renews them, runs in the mesh and cannot start until they are valid. Take it out of the mesh, let it renew the certificates, and restart `istiod`. The next install puts the label back.
@@ -173,7 +239,7 @@ kubectl rollout restart deployment/istiod -n istio-system
 kubectl get pods -n istio-system              # ztunnel 1/1 on every node
 ```
 
-Then rerun `./es_auto_installer.sh install agent-toolkit` in the container (`docker start -ai toolkit-manager`).
+Then rerun `./es_auto_installer.sh install agent-toolkit` in the container (`docker start -ai toolkit-manager`). The rerun also writes NRI CPU policies for the new node names; until then the model nodes run on the `default` policy.
 
 **Delete everything.** First delete the EFS mount targets, the file system, and the `blackjack-booth-efs` security group, then:
 

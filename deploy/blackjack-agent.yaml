@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: blackjack-agent
-          image: <registry>/blackjack-agent:0.1.0
+          image: <registry>/blackjack-agent:0.1.2
           ports:
             - containerPort: 8080
           env:
@@ -31,7 +31,7 @@ spec:
             - name: AGENT_MODEL   # Agent Toolkit Hybrid Router picks the model per request
               value: hybrid-router
             - name: AGENT_LLM_TIMEOUT
-              value: "10"
+              value: "20"
             - name: AGENT_MEMORY_SCOPE   # optional, e.g. an event name; default is the booth's local date
               value: ""
             - name: OPENAI_API_KEY

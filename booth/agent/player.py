@@ -5,23 +5,22 @@ Each decision has two layers:
 - **Math** (``strategy.py``): the Hi-Lo count from every card seen since the
   shuffle, basic strategy, and the index plays where the count changes the
   decision.
-- **LLM player**: receives the table, the count, the math, and what it knows
-  about each visitor. It makes the call (one more, stay, or leave), says a
-  line of table talk, and records private reasoning that the TV shows after
-  the round.
+- **LLM player**: receives the table, the count, the call the math made, and
+  what it knows about each visitor, and says Ace's line of table talk. The
+  math always makes the call; the model only speaks.
 
 The model is served by Intel Agent Toolkit behind its GenAI Gateway (LiteLLM):
 
 - Hybrid Router: ``AGENT_MODEL=hybrid-router`` lets the
   gateway choose the model per request. In a hard spot (the count changes the
-  play, or the math says leave) the prompt asks the model to think
-  carefully and weigh the options, which the router classifies as its
-  REASONING tier; routine plays go to smaller models.
+  play, or the math says leave) the prompt asks the model to explain the
+  call carefully, which the router classifies as its REASONING tier;
+  routine plays go to smaller models.
 - Guardrails: a blocked request returns ``finish_reason == "content_filter"``.
 - Langfuse: each request carries ``metadata`` (session, round, decision).
 
-If the model is unreachable, slow, blocked, or answers with an illegal play,
-the agent plays the math for that decision.
+If the model is unreachable, slow, or blocked, Ace says a stock line. The
+call is the same either way.
 """
 
 from __future__ import annotations
@@ -51,9 +50,8 @@ if they score more than you.
 How you play:
 - You count cards with Hi-Lo. The deck is a single 52-card deck and every card is dealt \
 face-up, so you know exactly which cards are gone. You never know the order of the deck.
-- You get the math: the count, basic strategy, and the index play if the count changes \
-the decision (that call is a count play). The math is the optimal play; follow it unless you have a strong reason, \
-and say why if you don't.
+- The math makes your call: the count, basic strategy, and the index play if the count \
+changes the decision (that call is a count play). You are told the call; you do not change it.
 
 Table talk:
 - Say one short line (at most 20 words). Be friendly and family-safe. You may explain \
@@ -61,12 +59,14 @@ your count out loud; counting cards is a skill, not cheating. Tease visitors gen
 about their play, never insult.
 - Never claim to know an unseen card.
 
-Reply with JSON only:
-{"action": "hit" | "stand" | "leave", "table_talk": "<line>", "reasoning": "<2-3 sentences, shown after the round>"}
-"hit" is "one more", "stand" is "stay"."""
+- Speak as Ace about your own hand and your own call. Address a visitor by name only to \
+tease them about their play.
 
-HARD_SPOT = ("This is a hard spot. Think carefully and weigh the options "
-             "before you answer.")
+Reply with JSON only, nothing else:
+{"table_talk": "<line>"}"""
+
+HARD_SPOT = ("This is a hard spot. Think carefully about why this call is right, "
+             "and let your line show it.")
 
 
 @dataclass
@@ -80,10 +80,12 @@ class Decision:
     true_count: float
     cards_remaining: int
     deviation: str | None = None   # index play, if the count changed the decision
-    overrode_math: bool = False
+    overrode_math: bool = False    # always False: the math makes every call (kept for older booths)
     model: str | None = None
     note: str | None = None        # why the math played, if it did
     hard_spot: bool = False
+    served_by: str | None = None   # set by the booth: who answered, the agent service or the booth itself
+    latency_ms: int | None = None  # set by the booth: time for the whole decision
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -102,7 +104,7 @@ class GuardrailBlocked(Exception):
 
 class AgentPlayer:
     def __init__(self, memory: Memory, session: str, model: str | None = None,
-                 base_url: str | None = None, api_key: str | None = None, timeout_s: float = 10.0,
+                 base_url: str | None = None, api_key: str | None = None, timeout_s: float = 20.0,
                  use_llm: bool = True, ca_bundle: str | None = None, rng: random.Random | None = None):
         self.memory = memory
         self.session = session
@@ -130,21 +132,20 @@ class AgentPlayer:
         action = adv.action if adv.action in legal else "stand"
         d = Decision(action, "", adv.reason, "math", adv.reason, running, tc, remaining,
                      deviation=adv.deviation, hard_spot=bool(adv.deviation) or action == LEAVE)
-        self._consult(d, state, legal)
-        d.overrode_math = d.source == "llm" and d.action != action
+        self._consult(d, state)
         return self._keep(state, d)
 
-    def _consult(self, d: Decision, state: dict[str, Any], legal: list[str]) -> None:
+    def _consult(self, d: Decision, state: dict[str, Any]) -> None:
         if self.client is None:
             d.table_talk = self._stock_line(d)
             return
         try:
-            prompt = self._prompt(state, d, legal)
+            prompt = self._prompt(state, d)
             reply = self.client.chat.completions.create(
                 model=self.model,
                 messages=[{"role": "system", "content": PERSONA},
                           {"role": "user", "content": prompt}],
-                temperature=0.7, max_tokens=300, response_format={"type": "json_object"},
+                temperature=0.7, max_tokens=60, response_format={"type": "json_object"},
                 extra_body=self._metadata(state, "play"),
             )
             if getattr(reply.choices[0], "finish_reason", None) == "content_filter":
@@ -152,12 +153,10 @@ class AgentPlayer:
             text = reply.choices[0].message.content or ""
             match = re.search(r"\{.*\}", text, re.DOTALL)
             choice = json.loads(match.group(0) if match else text)
-            action = str(choice.get("action", "")).lower().strip()
-            if action not in legal:
-                raise ValueError(f"illegal action {action!r}")
-            d.action = action
-            d.table_talk = str(choice.get("table_talk", ""))[:160]
-            d.reasoning = str(choice.get("reasoning", ""))[:600]
+            talk = str(choice.get("table_talk", "")).strip()
+            if not talk:
+                raise ValueError("no table talk")
+            d.table_talk = talk[:160]
             d.source, d.model = "llm", getattr(reply, "model", None)
         except GuardrailBlocked:
             d.note = "request blocked by the toolkit guardrail"
@@ -166,7 +165,8 @@ class AgentPlayer:
         if not d.table_talk:
             d.table_talk = self._stock_line(d)
 
-    def _prompt(self, state: dict[str, Any], d: Decision, legal: list[str]) -> str:
+    def _prompt(self, state: dict[str, Any], d: Decision) -> str:
+        me = state["seats"][state["current"]]["hand"]
         lines = [f"Round {state['round']}. Dealer shows {' '.join(state['dealer']['cards']) or '(no card yet)'}."]
         for s in state["seats"]:
             h = s["hand"]
@@ -177,8 +177,8 @@ class AgentPlayer:
             lines.append(f"  {s['name']}{' (you)' if s['is_agent'] else ''}: {hand}{score}")
         lines += [
             f"Count: running {d.running_count:+d}, true {d.true_count:+.1f}, {d.cards_remaining} cards left in the deck.",
-            f"Math: {d.math}.",
-            f"Your choice: {' or '.join(f'{a!r} ({SAY[a].lower()})' for a in legal)}.",
+            f"Your hand: {' '.join(me['cards'])} ({me['total']}{' soft' if me['soft'] else ''}).",
+            f"Your call: {SAY[d.action].lower()}. Reason: {d.math}.",
             "",
             "What you know about the visitors:",
             *[f"  {self.memory.summary(s['name'], self.session)}" for s in state["seats"] if not s["is_agent"] and s["hand"]],

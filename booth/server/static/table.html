@@ -81,6 +81,7 @@ connect((v) => {
       · true count ${signed(d.true_count.toFixed(1))}${d.deviation ? ` <span class="index">INDEX PLAY: ${esc(d.deviation)}</span>` : ""}
       ${d.source === "math" ? `<span class="tag">(math${d.note ? ": " + esc(d.note) : ""})</span>` : `<span class="tag">· ${esc(d.model || "LLM")}${d.hard_spot ? " · hard spot" : ""}</span>`}
       ${d.overrode_math ? ' <span class="neg">overrode the math</span>' : ""}
+      ${d.served_by ? `<span class="tag">· ${esc(d.served_by)}${d.latency_ms != null ? ", " + d.latency_ms + " ms" : ""}</span>` : ""}
       — <i>“${esc(d.table_talk)}”</i><br><small>${esc(d.reasoning)}</small></li>`).join("");
     const res = rev.results.map((x) => `${esc(x.name)} ${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}${x.versus_agent ? ` (${VERSUS[x.versus_agent]} ${esc(agent.name)})` : ""}`).join(" · ");
     r.innerHTML = `<b>Round ${rev.round}: dealer ${rev.dealer_blackjack ? "blackjack" : rev.dealer_total > 21 ? "busts with " + rev.dealer_total : "has " + rev.dealer_total}</b>

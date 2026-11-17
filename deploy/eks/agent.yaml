@@ -1,0 +1,81 @@
+# Agent service on the EKS cluster. Same service as deploy/blackjack-agent.yaml,
+# set up for this cluster: LiteLLM in namespace litellm, Envoy Gateway in front,
+# and the Istio ambient mesh. Create the secret first (see README.md, step 5), then:
+#   sed "s/ACCOUNT_ID/$(aws sts get-caller-identity --query Account --output text)/" \
+#     deploy/eks/agent.yaml | kubectl apply -f -
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: blackjack-booth
+  labels:
+    istio.io/dataplane-mode: ambient   # the toolkit's services accept mesh traffic only
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blackjack-agent
+  namespace: blackjack-booth
+spec:
+  replicas: 1   # sessions live in process memory; keep one replica
+  selector:
+    matchLabels: {app: blackjack-agent}
+  template:
+    metadata:
+      labels: {app: blackjack-agent}
+    spec:
+      containers:
+        - name: blackjack-agent
+          image: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/blackjack-agent:0.1.2
+          ports:
+            - containerPort: 8080
+          env:
+            - name: OPENAI_BASE_URL   # LiteLLM, reached inside the cluster
+              value: http://litellm.litellm.svc.cluster.local:4000/v1
+            - name: AGENT_MODEL       # the Hybrid Router picks the model per request
+              value: hybrid-router
+            - name: AGENT_LLM_TIMEOUT
+              value: "20"
+            - name: AGENT_MEMORY_SCOPE
+              value: ""
+            - name: OPENAI_API_KEY
+              valueFrom: {secretKeyRef: {name: blackjack-agent, key: OPENAI_API_KEY}}
+            - name: REDIS_URL
+              valueFrom: {secretKeyRef: {name: blackjack-agent, key: REDIS_URL}}
+            - name: AGENT_TOKEN
+              valueFrom: {secretKeyRef: {name: blackjack-agent, key: AGENT_TOKEN}}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: blackjack-agent
+  namespace: blackjack-booth
+spec:
+  selector: {app: blackjack-agent}
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+# Serves the agent at https://agent.blackjack.example.com on the toolkit's gateway.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: blackjack-agent
+  namespace: blackjack-booth
+spec:
+  hostnames: [agent.blackjack.example.com]
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: eg-gateway
+      namespace: envoy-gateway-system
+      sectionName: https
+  rules:
+    - backendRefs:
+        - kind: Service
+          name: blackjack-agent
+          port: 80

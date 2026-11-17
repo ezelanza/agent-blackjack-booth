@@ -67,11 +67,11 @@ The deck is a single deck, so every card is unique. A card read twice before a s
 Each decision has two layers:
 
 - **Math** (`strategy.py`): a Hi-Lo count of every card seen since the shuffle; basic strategy for these rules; when to leave (hard 14 to 16 against a 10, and hard 12 to 17 against an ace, on the first two cards); and index plays, where the true count changes the decision. For example, the agent stays on 16 against a 10 once the true count is 0 or higher, and leaves 15 against a 9 at +2.
-- **LLM player** (`agent/player.py`): receives the table, the count, the math, what it knows about each visitor, and its own recent rounds. It makes the call (one more, stay, or leave), writes the table talk, and records private reasoning that the TV shows after the round.
+- **LLM player** (`agent/player.py`): receives the table, the count, the call the math made, what it knows about each visitor, and its own recent rounds, and writes Ace's line of table talk. The TV shows the math's reason for each call after the round.
 
-The math is the optimal play, and the agent is told to follow it unless it has a strong reason. The round review marks any decision where the model overrode the math.
+The math makes every call (one more, stay, or leave), because it is the optimal play. The model only speaks: it never changes the call.
 
-If the model is unreachable, slower than the timeout, blocked by a guardrail, or answers with an illegal play, the agent service plays the math for that decision. If the booth cannot reach the agent service, the booth plays the math itself (`agent/remote.py`). Either way, a round never stalls.
+If the model is unreachable, slower than the timeout, blocked by a guardrail, or returns no line, Ace says a stock line; the call is the same. If the booth cannot reach the agent service, the booth plays the math itself (`agent/remote.py`). Either way, a round never stalls.
 
 The agent sits in the last seat by default (`table.agent_seat`). That seat acts last, so the agent has seen the most cards when it decides.
 
@@ -201,12 +201,13 @@ pytest
 |---|---|
 | `http://<booth-pc>:8000/` | TV |
 | `http://<booth-pc>:8000/dealer` | Dealer screen |
+| `http://<booth-pc>:8000/play` | Simulated table that stops on the agent's turn: the agent's call, the scoreboard, player names, and the agent platform's status |
 | `http://<booth-pc>:8000/camera` | What the camera sees, with detections |
 | `http://<booth-pc>:8000/setup` | Before the booth opens: draw the camera's zones on the live picture |
 | `http://<booth-pc>:8000/detect` | Before the booth opens: test the detectors on real cards and the marker |
 | `http://<booth-pc>:8000/train` | Teach the detectors your own cards and turn marker, and train them |
 
-Rounds start on their own. `simulation.step_seconds` sets the pace and `simulation.visitors` sets how often each visitor misses basic strategy.
+Rounds start on their own. `simulation.step_seconds` sets the pace and `simulation.visitors` sets how often each visitor misses basic strategy. On the dealer screen, **Pause** stops the simulated dealer and **Next action** has it do one thing: deal a card, move the marker, or take cards away. On the agent's turn, the next action waits for the agent's call. **Auto** goes back to the set pace.
 
 ## Deploy the agent to Agent Toolkit
 
@@ -217,8 +218,8 @@ On a machine with `kubectl` access to the cluster:
 1. Build the agent image from the repository root and push it to a registry the cluster can pull from:
 
    ```bash
-   docker build -f deploy/agent.Dockerfile -t <registry>/blackjack-agent:0.1.0 .
-   docker push <registry>/blackjack-agent:0.1.0
+   docker build -f deploy/agent.Dockerfile -t <registry>/blackjack-agent:0.1.2 .
+   docker push <registry>/blackjack-agent:0.1.2
    ```
 
 2. Read the gateway's master key and list the models it serves:
@@ -314,7 +315,9 @@ On the booth PC:
    AGENT_TOKEN=<token>
    ```
 
-   Then run `./booth.sh restart`. In the round review on the TV, each decision made by a model shows the model's name; decisions without one carry a `(math)` tag with the reason.
+   Then run `./booth.sh restart`. On the dealer screen, **Check agent** asks the agent service's `/healthz`, and the agent panel shows who made the last decision (the agent service, or the booth's local math if the service did not answer), how long it took, and whether a model wrote the table talk. The simulated table uses the same agent service as a real table, so this checks the deployment before the camera is set up.
+
+   In the round review on the TV, each line written by a model shows the model's name; a stock line carries a `(math)` tag with the reason. Each call also shows who made it and how long it took.
 
 To follow the agent in Langfuse, open `https://trace-api.example.com` and filter by session `blackjack-booth-<session>`. The Langfuse login is in `core/inventory/metadata/vault.yml` on the machine that deployed the toolkit.
 
@@ -375,7 +378,7 @@ All settings are in `booth-data/config.yaml`, which the first start creates from
 | `agent.ca_bundle` | `null` | PEM file to trust the cluster's self-signed certificate |
 | `agent.use_llm` | `false` | With `agent.url: null`: `true` asks an LLM on the gateway; `false` plays the math only |
 | `agent.model` | `Qwen/Qwen3-4B-Instruct-2507` | With `agent.url: null`: model id on the gateway. The agent service uses `AGENT_MODEL` in `deploy/blackjack-agent.yaml`. |
-| `agent.timeout_seconds` | `10` | Time limit before the math plays |
+| `agent.timeout_seconds` | `20` | Time limit before the math plays |
 | `agent.min_think_seconds` | `1.5` | Pause before the agent's call appears |
 | `vision.mode` | `simulated` | `camera` reads the table with the overhead camera |
 | `vision.camera.source` | `0` | OpenCV camera index, stream URL, or video file |

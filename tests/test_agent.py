@@ -53,7 +53,7 @@ def test_count_comes_from_cards_seen():
 def test_index_play_is_a_hard_spot_routed_to_the_reasoning_tier():
     # 12 against a 3 with a positive count: the count says stay, basic strategy says one more.
     t = agent_turn_state(ace=("Ts", "2d"), up="3h", seen_extra=["2c", "3c", "4c", "5c", "6c", "2h"])
-    gw = Gateway(json.dumps({"action": "stand", "table_talk": "The deck is rich in tens.", "reasoning": "Index play."}),
+    gw = Gateway(json.dumps({"table_talk": "The deck is rich in tens."}),
                  model="large-model")
     d = player(gw).play(t.public_state())
     assert d.deviation and d.hard_spot and d.action == "stand" and d.model == "large-model"
@@ -64,7 +64,7 @@ def test_index_play_is_a_hard_spot_routed_to_the_reasoning_tier():
 
 def test_routine_play_is_not_a_hard_spot():
     t = agent_turn_state(ace=("Ts", "8d"), up="6h")
-    gw = Gateway(json.dumps({"action": "stand", "table_talk": "Good.", "reasoning": "18."}))
+    gw = Gateway(json.dumps({"table_talk": "Good."}))
     d = player(gw).play(t.public_state())
     assert not d.hard_spot and HARD_SPOT not in gw.calls[0]["messages"][-1]["content"]
 
@@ -75,22 +75,25 @@ def test_the_math_says_leave_on_16_against_a_10():
     assert d.action == "leave" and d.hard_spot and d.table_talk
 
 
-def test_the_llm_is_told_the_calls_and_the_scores():
+def test_the_math_makes_the_call_and_the_llm_only_talks():
     t = agent_turn_state()
-    gw = Gateway(json.dumps({"action": "hit", "table_talk": "One more!", "reasoning": "Feeling lucky."}))
+    gw = Gateway(json.dumps({"action": "hit", "table_talk": "Sixteen against a ten? I'm out."}))
     d = player(gw).play(t.public_state())
-    assert d.action == "hit" and d.overrode_math
+    assert d.action == "leave" and not d.overrode_math     # the model's "hit" is ignored
+    assert d.source == "llm" and d.table_talk == "Sixteen against a ten? I'm out."
     system, user = (m["content"] for m in gw.calls[0]["messages"])
     assert '"one more"' in system and "a leave -0.5" in system
-    assert "'leave' (leave)" in user and "against you so far: 0 beat" in user
+    assert "Your hand: Ts 6d (16)" in user and "Your call: leave." in user
+    assert "against you so far: 0 beat" in user
 
 
-def test_guardrail_block_and_illegal_answer_fall_back_to_the_math():
+def test_guardrail_block_and_empty_answer_fall_back_to_a_stock_line():
     t = agent_turn_state()
     blocked = player(Gateway("blocked", finish_reason="content_filter")).play(t.public_state())
     assert blocked.source == "math" and blocked.note == "request blocked by the toolkit guardrail"
-    illegal = player(Gateway(json.dumps({"action": "double"}))).play(t.public_state())
-    assert illegal.source == "math" and "LLM unavailable" in illegal.note
+    empty = player(Gateway(json.dumps({"action": "double"}))).play(t.public_state())
+    assert empty.source == "math" and "LLM unavailable" in empty.note
+    assert empty.action == "leave" and empty.table_talk
 
 
 def play_round_with_a_miss():
@@ -147,3 +150,11 @@ def test_service_plays(client):
 def test_booth_plays_the_math_when_the_service_is_down():
     d = RemoteAgent("http://127.0.0.1:9", "s1", timeout_s=0.5).play(agent_turn_state().public_state())
     assert d.source == "math" and "agent service unavailable" in d.note
+
+
+def test_booth_marks_who_made_the_call():
+    down = RemoteAgent("http://127.0.0.1:9", "s1", timeout_s=0.5)
+    d = down.play(agent_turn_state().public_state())
+    assert d.served_by == "booth (local math)" and d.latency_ms is not None
+    h = down.health()
+    assert h["ok"] is False and h["host"] == "127.0.0.1:9" and h["error"]

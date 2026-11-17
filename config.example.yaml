@@ -15,7 +15,7 @@ agent:
   use_llm: false         # with url null: true asks an LLM on the gateway; false plays the math only
   model: Qwen/Qwen3-4B-Instruct-2507   # with url null: model id on the gateway
   ca_bundle: null        # PEM file to trust the cluster's self-signed certificate
-  timeout_seconds: 10    # after this the agent plays the math for that decision
+  timeout_seconds: 20    # after this the agent plays the math for that decision
   min_think_seconds: 1.5 # pause before the agent's call appears
 
 vision:

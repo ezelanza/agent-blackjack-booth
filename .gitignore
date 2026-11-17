@@ -8,3 +8,4 @@ gateway.pem
 zones.yaml
 datasets/
 booth-data/
+.env

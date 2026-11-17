@@ -1,5 +1,7 @@
 """The table infers every play from camera observations."""
 
+import pytest
+
 from booth.cards import parse, parse_many
 from booth.rules import Rules
 from booth.sim import VirtualTable, Visitor
@@ -184,3 +186,14 @@ def test_no_bonus_when_the_count_does_not_change_the_call():
     t.observe(obs)
     t.set_agent_action("hit")  # basic strategy at a neutral count
     assert not t.agent.hand.count_plays
+
+
+def test_rename_a_visitor_and_reset_the_tally():
+    t = Table(["Ana", "Bo"], "Ace")
+    t.seats[0].record["beat"] = 3
+    assert t.rename(0, "  Maya  ") == "Ana" and t.seats[0].name == "Maya"
+    for bad in [(0, ""), (1, "maya"), (t.agent_seat, "Robo"), (0, "x" * 21)]:
+        with pytest.raises(ValueError):
+            t.rename(*bad)
+    t.reset_scores()
+    assert all(s.record == {"beat": 0, "tie": 0, "lost": 0} for s in t.seats)

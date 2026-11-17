@@ -4,7 +4,9 @@ Pages:
 
 - ``/``        Table TV: hands, the score against the agent, its count and table talk, round review.
 - ``/dealer``  Dealer screen: what to do next and any problem the camera found.
-               It has no inputs; the dealer only follows it.
+               With a real table it has no inputs; the dealer only follows it. In simulated
+               mode it can pause the virtual dealer and deal one action at a time.
+- ``/play``    Simulated mode: you deal, one click per action, and the agent says its call.
 - ``/camera``  What the overhead camera sees, with detections.
 - ``/setup``, ``/detect``  Calibration tools, in ``tools.py``.
 - ``/train``    Teach the models your own cards and turn marker, in ``training.py``.
@@ -79,6 +81,14 @@ class Booth:
         self.decisions: dict[int, list[dict[str, Any]]] = {}
         self.review: dict[str, Any] | None = None
         self.recorded_round = 0
+        self.paused = False       # simulated mode: the virtual dealer waits for the Next button
+        self.hold_for_agent = False  # simulated mode: deal on its own, but wait on the agent's turn
+        self.awaiting: dict[str, Any] | None = None  # with hold_for_agent: the call the dealer has not carried out yet
+        self.step_from: int | None = None  # simulated mode: action number when Next was pressed
+        self.link: dict[str, Any] = {      # where the agent runs, and its last answer
+            "remote": isinstance(self.agent, RemoteAgent),
+            "host": self.agent.host if isinstance(self.agent, RemoteAgent) else None,
+            "last": None, "health": None}
         self.last_sig = ""
         self.preview: OverheadCamera | None = None  # camera for the tools in simulated mode
         self.empty_table = None  # photo of the empty table, for teaching the marker on /train
@@ -99,8 +109,12 @@ class Booth:
             t0 = time.monotonic()
             try:
                 async with self.lock:
-                    if self.simulated:
+                    if self.simulated and not self.paused and not self.holding():
                         self.source.step()
+                    elif self.simulated and self.step_from is not None:
+                        self.source.step()  # Next: keep stepping until the dealer does something
+                        if self.source.action_no != self.step_from:
+                            self.step_from = None
                     self.table.observe(self.source.observe())
                     need = self.table.need_agent
                     finished = self.table.phase == "results" and self.recorded_round != self.table.round_no
@@ -113,17 +127,31 @@ class Booth:
                 self.table.alerts.append(f"Server error: {type(exc).__name__}: {exc}")
             await asyncio.sleep(max(0.0, self.period - (time.monotonic() - t0)))
 
+    def holding(self) -> bool:
+        """With hold_for_agent, the virtual dealer stops while the agent decides, and then
+        until the dealer carries out its call (the Next button)."""
+        return self.hold_for_agent and (self.table.need_agent or self.awaiting is not None)
+
     async def run_agent(self) -> None:
         t = self.table
         self.thinking = True
         started, rnd, cards = time.monotonic(), t.round_no, len(t.agent.hand.cards)
         try:
             d = await asyncio.to_thread(self.agent.play, t.public_state())
+            if d.served_by is None:
+                d.served_by = "agent in this booth"
+                d.latency_ms = round((time.monotonic() - started) * 1000)
+            self.link["last"] = {"round": rnd, "action": d.action, "served_by": d.served_by,
+                                 "remote_ok": self.link["remote"] and d.served_by.startswith("agent service"),
+                                 "latency_ms": d.latency_ms, "source": d.source, "model": d.model,
+                                 "note": d.note, "at": time.strftime("%H:%M:%S")}
             await asyncio.sleep(max(0.0, self.cfg["agent"].get("min_think_seconds", 1.5) - (time.monotonic() - started)))
             async with self.lock:
                 if t.round_no != rnd or not t.need_agent or len(t.agent.hand.cards) != cards:
                     return  # the table moved on
                 t.set_agent_action(d.action)
+                if self.hold_for_agent:
+                    self.awaiting = {"round": rnd, "action": d.action}
                 self.decisions.setdefault(rnd, []).append(d.to_dict())
                 if d.table_talk:
                     self.talk.append({"round": rnd, "text": d.table_talk})
@@ -148,7 +176,9 @@ class Booth:
         return {"state": t.public_state(), "agent_name": t.agent.name, "thinking": self.thinking,
                 "talk": self.talk[-4:], "review": self.review,
                 "count": {"running": c.running, "true": round(c.true_count, 1), "remaining": c.remaining},
-                "simulated": self.simulated,
+                "simulated": self.simulated, "paused": self.paused or self.holding(),
+                "hold_for_agent": self.hold_for_agent, "sim_paused": self.paused,
+                "awaiting": self.awaiting, "link": self.link,
                 "last_action": getattr(self.source, "last_action", "")}
 
     async def broadcast(self) -> None:
@@ -186,6 +216,69 @@ async def state():
     return booth.view()
 
 
+@app.post("/api/sim/{command}")
+async def sim_control(command: str):
+    """Simulated mode only: ``pause``, ``auto``, ``hold`` (auto, but wait on the agent's turn),
+    or ``next`` (one dealer action; on the agent's turn, carry out its call)."""
+    if not booth.simulated:
+        raise HTTPException(409, "the table is not simulated")
+    async with booth.lock:
+        if command in ("pause", "auto", "hold"):
+            keep = booth.hold_for_agent or booth.paused  # a call still waiting for the dealer stays
+            booth.paused = command == "pause"
+            booth.hold_for_agent = command == "hold" or (command == "pause" and booth.hold_for_agent)
+            booth.step_from = None
+            if command == "auto" or not keep:
+                booth.awaiting = None
+        elif command == "next" and booth.hold_for_agent:
+            if booth.awaiting is not None and booth.step_from is None:  # carry out the agent's call
+                booth.awaiting = None
+                booth.step_from = booth.source.action_no
+        elif command == "next":
+            booth.paused = True
+            if booth.step_from is None:
+                booth.step_from = booth.source.action_no
+        else:
+            raise HTTPException(404, f"unknown command: {command}")
+    await booth.broadcast()
+    return {"paused": booth.paused, "hold_for_agent": booth.hold_for_agent}
+
+
+@app.post("/api/players/{seat}")
+async def rename_player(seat: int, body: dict[str, str]):
+    """Rename a visitor's seat. The tally stays with the seat."""
+    async with booth.lock:
+        try:
+            old = booth.table.rename(seat, body.get("name", ""))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        if booth.simulated:
+            booth.source.rename(old, booth.table.seats[seat].name)
+    await booth.broadcast()
+    return {"seat": seat, "name": booth.table.seats[seat].name}
+
+
+@app.post("/api/scores/reset")
+async def reset_scores():
+    """Start the tally against the agent again from zero."""
+    async with booth.lock:
+        booth.table.reset_scores()
+    await booth.broadcast()
+    return {"reset": True}
+
+
+@app.post("/api/agent/check")
+async def agent_check():
+    """Ask the agent service whether it is up, and how long that takes."""
+    if not isinstance(booth.agent, RemoteAgent):
+        result = {"ok": True, "host": None, "latency_ms": 0, "error": None}
+    else:
+        result = await asyncio.to_thread(booth.agent.health)
+    booth.link["health"] = {**result, "at": time.strftime("%H:%M:%S")}
+    await booth.broadcast()
+    return result
+
+
 @app.get("/camera/frame")
 async def camera_frame():
     if booth.simulated:
@@ -216,6 +309,11 @@ async def table_page():
 @app.get("/dealer")
 async def dealer_page():
     return FileResponse(STATIC / "dealer.html")
+
+
+@app.get("/play")
+async def play_page():
+    return FileResponse(STATIC / "play.html")
 
 
 @app.get("/camera")

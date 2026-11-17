@@ -100,6 +100,28 @@ class Table:
         self.last_round: dict[str, Any] | None = None
         self._start_round()
 
+    # ---- players and the tally ------------------------------------------
+
+    def rename(self, index: int, name: str) -> str:
+        """Give a visitor's seat a new name. Returns the old name."""
+        name = " ".join(name.split())
+        if not 0 <= index < len(self.seats):
+            raise ValueError("no such seat")
+        seat = self.seats[index]
+        if seat.is_agent:
+            raise ValueError(f"{seat.name} is the agent; its name is set in config.yaml")
+        if not name or len(name) > 20:
+            raise ValueError("a name needs 1 to 20 characters")
+        if any(s.name.lower() == name.lower() for s in self.seats if s is not seat):
+            raise ValueError(f"{name} is already at the table")
+        old, seat.name = seat.name, name
+        return old
+
+    def reset_scores(self) -> None:
+        """Start the tally against the agent again from zero."""
+        for s in self.seats:
+            s.record = {"beat": 0, "tie": 0, "lost": 0}
+
     # ---- round lifecycle -------------------------------------------------
 
     def _start_round(self) -> None:

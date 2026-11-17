@@ -53,11 +53,22 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Expected: `49 passed`.
+Expected: `51 passed`.
 
 ## 5. Watch a simulated game
 
 Open <http://localhost:8000/>. A simulated dealer and two simulated visitors play against the agent. Rounds start on their own.
+
+To play the dealer for the agent, open <http://localhost:8000/play>. The simulated dealer deals and plays the visitors, and stops on the agent's turn. The agent decides on the agent platform, its call appears in large letters (for example **Ace: One more. I need a card.**), and one button carries it out: **Deal Ace a card**, **Done, Ace stays**, or **Take Ace's cards away**. Then the dealing goes on until the agent's next turn.
+
+The page also has:
+
+- **Scoreboard**: each visitor's wins, ties, and losses against the agent, and the agent's total. **Reset scores** starts again from zero.
+- **Players**: visitor names. Edit them and click **Save names**. The agent's name is set in `booth-data/config.yaml`.
+- **Agent platform**: the agent service's address, who made the last call and how long it took, and whether a model wrote the table talk. **Check agent** asks the service's `/healthz`.
+- **Pause** and **Resume** in the header.
+
+Names and scores are kept until the booth restarts.
 
 ## 6. Mark the table
 
@@ -120,6 +131,8 @@ AGENT_TOKEN=<token>
 ```
 
 Then run `./booth.sh restart`. If the agent cannot be reached, the booth plays the agent's math for that decision, and the round review on the TV shows `agent service unavailable`.
+
+To check the connection, open <http://localhost:8000/dealer> and click **Check agent**. Expected: `Health: ✔ up`. After the agent's next turn, the last decision shows `✔ agent service at <host>`, and `Table talk: ✔ written by <model>` when the model answered in time.
 
 ## Cameras and the container
 
