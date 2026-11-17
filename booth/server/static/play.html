@@ -61,6 +61,17 @@
     .call .says small { display: block; font-size: 18px; font-weight: 300; color: var(--text); margin-top: 4px; }
     .call .talk { grid-column: 1; color: var(--muted); font-style: italic; font-size: 16px; }
     .call .waiting { color: var(--muted); font-family: var(--display); font-size: 22px; font-weight: 300; }
+    .thinking { display: flex; align-items: center; gap: 16px; }
+    .spinner { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 3px solid var(--line-soft);
+               border-top-color: var(--accent); border-right-color: var(--accent); animation: spin .9s linear infinite; }
+    .thinking.hard .spinner { border-top-color: var(--gold); border-right-color: var(--gold); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .seat.deciding { animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 0 rgba(0, 199, 253, .45); }
+                       50% { box-shadow: 0 0 0 1px var(--accent) inset, 0 0 22px 4px rgba(0, 199, 253, .35); } }
+    .route { grid-column: 1; font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .badge { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; border: 1px solid var(--line); }
+    .badge.hard { border-color: var(--gold); color: var(--gold); }
     #do { grid-row: 1 / span 2; grid-column: 2; background: var(--accent); color: #00133a; border: 0;
           padding: 16px 28px; font-size: 18px; font-weight: 500; }
     #do:hover { background: var(--accent-hover); }
@@ -176,9 +187,22 @@ async function saveNames(e) {
 function handHtml(h) {
   if (!h) return `<div class="cards"></div><div class="total">not in this round</div>`;
   const total = h.cards.length ? h.total + (h.soft && h.total < 21 ? " soft" : "") : "";
-  const out = h.outcome ? ` · <span class="result ${h.points > 0 ? "pos" : h.points < 0 ? "neg" : ""}">${OUTCOME[h.outcome]} ${signed(h.points)}</span>`
+  const pts = h.points == null ? "" : " " + signed(h.points);  // points come with the round's result
+  const out = h.outcome ? ` · <span class="result ${h.points > 0 ? "pos" : h.points < 0 ? "neg" : ""}">${OUTCOME[h.outcome]}${pts}</span>`
     : h.left ? ` · <span class="result">Left</span>` : "";
   return `<div class="cards">${cards(h.cards)}</div><div class="total">${total}${out}</div>`;
+}
+
+// Hard spot or routine, and the model the gateway's router picked for Ace's line.
+function routeHtml(v, answered) {
+  const t = v.turn, d = v.link.last;
+  if (!t || t.round !== v.state.round) return "";
+  const badge = t.hard_spot ? `<span class="badge hard">Hard spot</span> ${esc(t.why)}: the agent asks for a careful line, so the router picks a larger model`
+                            : `<span class="badge">Routine</span> the router picks a small, fast model`;
+  const model = answered && d && d.round === t.round
+    ? (d.source === "llm" ? ` · <b>${esc(d.model)}</b>${d.llm_ms ? " · " + (d.llm_ms / 1000).toFixed(1) + " s" : ""}` : ` · stock line: ${esc(d.note || "")}`)
+    : " · waiting for the model…";
+  return `<div class="route">${badge}${model}</div>`;
 }
 
 function callHtml(v) {
@@ -188,10 +212,11 @@ function callHtml(v) {
     const c = CALL[v.awaiting.action];
     return { live: true, button: c.button.replace("{a}", a),
       html: `<div class="says">${esc(a)}: ${c.big}<small>${c.say}</small></div>
-             ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}` };
+             ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${routeHtml(v, true)}` };
   }
   if (v.thinking || (s.phase === "playing" && cur && cur.is_agent))
-    return { html: `<div class="waiting">${esc(a)} is deciding on the agent platform…</div>` };
+    return { html: `<div class="thinking${v.turn && v.turn.hard_spot ? " hard" : ""}"><div class="spinner"></div>
+                      <div class="waiting">${esc(a)} is deciding on the agent platform…</div></div>${routeHtml(v, false)}` };
   if (mode === "pause") return { html: `<div class="waiting">Paused</div>` };
   return { html: `<div class="waiting">The dealer is dealing. The table stops on ${esc(a)}'s turn.</div>` };
 }
@@ -260,7 +285,7 @@ connect((v) => {
   const seats = document.getElementById("seats");
   seats.style.setProperty("--n", s.seats.length);
   seats.innerHTML = s.seats.map((x) => `
-    <div class="seat${x.is_agent ? " agent" : ""}${s.current === x.seat ? " turn" : ""}">
+    <div class="seat${x.is_agent ? " agent" : ""}${s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}">
       <div class="who"><span class="name">${esc(x.name)}</span>
         <span class="tag">${s.current === x.seat ? "Turn" : x.is_agent ? "Agent" : "Simulated"}</span></div>
       ${handHtml(x.hand)}

@@ -32,6 +32,7 @@ from fastapi.responses import FileResponse, Response
 from ..agent.memory import Memory
 from ..agent.player import AgentPlayer
 from ..agent.remote import RemoteAgent
+from ..agent.player import count_from, decide
 from ..rules import Rules
 from ..config import load_config
 from ..sim import VirtualTable, Visitor
@@ -83,6 +84,7 @@ class Booth:
         self.recorded_round = 0
         self.paused = False       # simulated mode: the virtual dealer waits for the Next button
         self.hold_for_agent = False  # simulated mode: deal on its own, but wait on the agent's turn
+        self.turn: dict[str, Any] | None = None  # the agent's current turn: hard spot or routine
         self.awaiting: dict[str, Any] | None = None  # with hold_for_agent: the call the dealer has not carried out yet
         self.step_from: int | None = None  # simulated mode: action number when Next was pressed
         self.link: dict[str, Any] = {      # where the agent runs, and its last answer
@@ -132,10 +134,24 @@ class Booth:
         until the dealer carries out its call (the Next button)."""
         return self.hold_for_agent and (self.table.need_agent or self.awaiting is not None)
 
+    @staticmethod
+    def spot(state: dict[str, Any]) -> dict[str, Any]:
+        """Is the agent's turn a hard spot? The same test the agent makes before it asks its model:
+        the count changes the play (an index play), or the math says leave."""
+        hand = state["seats"][state["current"]]["hand"]
+        _, tc, _ = count_from(state)
+        m = decide.invoke({"hand": hand["cards"], "dealer_up": state["dealer"]["cards"][0],
+                           "true_count": tc, "can_leave": "leave" in state["legal"]})
+        why = ("the count changes the play" if m["deviation"]
+               else "the math says leave" if m["action"] == "leave" else None)
+        return {"round": state["round"], "hard_spot": bool(why), "why": why}
+
     async def run_agent(self) -> None:
         t = self.table
         self.thinking = True
         started, rnd, cards = time.monotonic(), t.round_no, len(t.agent.hand.cards)
+        self.turn = self.spot(t.public_state())
+        await self.broadcast()
         try:
             d = await asyncio.to_thread(self.agent.play, t.public_state())
             if d.served_by is None:
@@ -145,7 +161,7 @@ class Booth:
                                  "remote_ok": self.link["remote"] and d.served_by.startswith("agent service"),
                                  "latency_ms": d.latency_ms, "source": d.source, "model": d.model,
                                  "note": d.note, "at": time.strftime("%H:%M:%S"),
-                                 "route": d.route, "guardrails": d.guardrails, "llm_ms": d.llm_ms,
+                                 "route": d.route, "hard_spot": d.hard_spot, "guardrails": d.guardrails, "llm_ms": d.llm_ms,
                                  "agent_pod": d.agent_pod, "agent_node": d.agent_node,
                                  "agent_platform": d.agent_platform}
             await asyncio.sleep(max(0.0, self.cfg["agent"].get("min_think_seconds", 1.5) - (time.monotonic() - started)))
@@ -181,7 +197,7 @@ class Booth:
                 "count": {"running": c.running, "true": round(c.true_count, 1), "remaining": c.remaining},
                 "simulated": self.simulated, "paused": self.paused or self.holding(),
                 "hold_for_agent": self.hold_for_agent, "sim_paused": self.paused,
-                "awaiting": self.awaiting, "link": self.link,
+                "awaiting": self.awaiting, "link": self.link, "turn": self.turn,
                 "last_action": getattr(self.source, "last_action", "")}
 
     async def broadcast(self) -> None:

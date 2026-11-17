@@ -10,7 +10,7 @@ Intel® Agent Toolkit and the booth's agent on an EKS cluster with Intel® Xeon�
 | `agent.yaml` | kubectl: the booth's agent service, served at `agent.blackjack.example.com` on the toolkit's gateway |
 | `platform.yaml` | kubectl: the default EFS StorageClass, a gp3 StorageClass for databases, and the CoreDNS rule for the platform hostnames |
 | `toolkit-manager.Dockerfile` | Ubuntu 24.04 image to run Toolkit Manager from a Mac. Toolkit Manager supports Ubuntu and RHEL only. |
-| `cluster.sh` | Start, stop, and check the cluster: `up`, `down`, `status`, `install`; build and deploy the agent: `agent` |
+| `cluster.sh` | Start, stop, and check the cluster: `up`, `down`, `status`, `install`; build and deploy the agent: `agent`; stop serving a model: `undeploy <model>` |
 | `demo.sh` | Run the demo from a Mac: tunnels to the cluster, the booth, and a browser window with the game, LiteLLM, and Langfuse |
 | `litellm_calls.py` | The agent's recent calls through LiteLLM, for `demo.sh calls` |
 
@@ -114,10 +114,10 @@ Set these values in `env/local/` before installing. Leave everything else at its
 | `global_config.yaml` | `metallb_enabled: false` | The AWS Load Balancer Controller provides `LoadBalancer` Services |
 | `global_config.yaml` | `base_domain_name: "blackjack.example.com"` | Hostname for the gateway |
 | `config.inference.yaml` | `langfuse_pin_issuer_host: false` | The AWS gateway address is a DNS name, not an IP; CoreDNS resolves the platform hosts instead |
-| `config.agent-toolkit.yaml` | `llm_services_autodeploy_models: ["qwen3-4b", "qwen2-5-coder-14b"]` | One model per m8i.8xlarge |
-| `config.agent-toolkit.yaml` | `hybrid_router_tier_candidates: {SIMPLE: [qwen3-4b], COMPLEX: [qwen2-5-coder-14b]}` | The hybrid router picks between the two |
+| `config.agent-toolkit.yaml` | `llm_services_autodeploy_models: ["qwen3-4b", "llama-3-1-8b"]` | One model per m8i.8xlarge. Llama 3.1 8B is a general chat model for the hard spots; it is gated (Hugging Face token). |
+| `config.agent-toolkit.yaml` | `hybrid_router_tier_candidates: {SIMPLE: [qwen3-4b], COMPLEX: [llama-3-1-8b]}` | The hybrid router picks between the two |
 | `config.agent-toolkit.yaml` | `pgvector_storage_class: "gp3"` | pgvector is PostgreSQL |
-| `models.yaml` | `cpu: 8` on `qwen3-4b`, `cpu: 16` on `qwen2-5-coder-14b` | `cpu: auto` sizes every model to the smallest free node; explicit values place one model per node |
+| `models.yaml` | `cpu: 8` on `qwen3-4b`, `cpu: 16` on `llama-3-1-8b` | `cpu: auto` sizes every model to the smallest free node; explicit values place one model per node |
 
 Keep `kubernetes_cpu_policy: nri-balloons`. EKS nodes run containerd 2.x, which has NRI enabled.
 
@@ -133,7 +133,7 @@ The first install takes about an hour, most of it model downloads. If it stops, 
 
 ```bash
 kubectl get pods -A | grep -v -E "Running|Completed"      # no output
-kubectl get llminferenceservice -n llm-inference          # qwen3-4b, qwen2-5-coder-14b, qwen3guard: READY True
+kubectl get llminferenceservice -n llm-inference          # qwen3-4b, llama-3-1-8b, qwen3guard: READY True
 kubectl port-forward -n litellm svc/litellm 4000:4000 &
 MASTER_KEY=$(kubectl get secret litellm-master-key -n litellm -o jsonpath='{.data.master_key}' | base64 -d)
 curl -s http://127.0.0.1:4000/v1/chat/completions -H "Authorization: Bearer $MASTER_KEY" \
@@ -220,7 +220,10 @@ deploy/eks/cluster.sh down     # stop the nodes, about 15 minutes to drain
 deploy/eks/cluster.sh up       # start them again, about 30 minutes
 deploy/eks/cluster.sh status   # nodes, and the services the booth needs
 deploy/eks/cluster.sh install  # rerun the install only, after a settings change, with the nodes running
+deploy/eks/cluster.sh undeploy qwen2-5-coder-14b   # stop serving a model, before replacing it
 ```
+
+Llama models are gated: put a Hugging Face token with access to them in `~/.blackjack-demo/hf_token` (mode 600), or export `HF_TOKEN`. `cluster.sh` passes it to the install.
 
 `down` stops the Toolkit Manager container and scales both node groups to 0. The control plane, load balancer, and storage stay, at about $3 per day.
 

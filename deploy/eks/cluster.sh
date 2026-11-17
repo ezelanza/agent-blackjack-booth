@@ -6,6 +6,9 @@
 #   deploy/eks/cluster.sh status   nodes, and the services the booth needs
 #   deploy/eks/cluster.sh install  rerun the install only, after a settings change, with the nodes running
 #   deploy/eks/cluster.sh agent    build the agent image, push it to ECR, and deploy it (after a code change)
+#   deploy/eks/cluster.sh undeploy <model>   stop serving a model, for example before replacing it
+#
+# Gated models (Llama) need a Hugging Face token: HF_TOKEN, or the file ~/.blackjack-demo/hf_token.
 #
 # "up" takes about 30 minutes, most of it the install rerun. Every step is safe to repeat,
 # so if a step fails, fix the cause and run "up" again.
@@ -16,8 +19,16 @@ export AWS_REGION=${AWS_REGION:-us-east-1}
 CLUSTER=${CLUSTER:-blackjack-booth}
 CTX=${KUBE_CONTEXT:-ezequiel.lanza@intel.com@blackjack-booth.us-east-1.eksctl.io}
 TM=${TM_CONTAINER:-toolkit-manager}
+HF_TOKEN=${HF_TOKEN:-$(cat "$HOME/.blackjack-demo/hf_token" 2>/dev/null || true)}
+export HF_TOKEN
 
 k() { kubectl --context "$CTX" "$@"; }
+# tm CMD...: run a command in the Toolkit Manager container, in its checkout
+tm() {
+  docker start "$TM" >/dev/null
+  docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig -e AWS_PROFILE -e AWS_REGION -e HF_TOKEN \
+    -w /work/enterprise-ai-solutions "$TM" "$@"
+}
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
 login() {
@@ -73,9 +84,7 @@ up() {
 install() {
   login
   say "Rerun the install (about 20 minutes)"
-  docker start "$TM" >/dev/null
-  docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig -e AWS_PROFILE -e AWS_REGION "$TM" \
-    bash -lc 'cd /work/enterprise-ai-solutions && ./es_auto_installer.sh install agent-toolkit --force'
+  tm ./es_auto_installer.sh install agent-toolkit --force
 
   # The postgresql role labels every database consumer's namespace "restricted", but Keycloak's pods
   # need "baseline", the level the keycloak role sets. When the keycloak role does not run after it,
@@ -141,7 +150,8 @@ case "${1:-}" in
   up) up ;;
   install) install ;;
   agent) agent ;;
+  undeploy) login; tm ./model-manager undeploy "${2:?model name}" ;;
   down) down ;;
   status) status ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
