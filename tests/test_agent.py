@@ -2,10 +2,11 @@
 
 import json
 import random
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import Runnable
 
 from booth.agent import service
 from booth.agent.memory import EMPTY, Memory
@@ -16,15 +17,20 @@ from booth.rules import Rules
 from booth.table import Observation, Table
 
 
-class Gateway:
+class Gateway(Runnable):
+    """Stands in for ChatOpenAI behind LiteLLM: records each request and answers like the gateway."""
+
     def __init__(self, reply, model="small-model", finish_reason="stop"):
         self.calls, self.reply, self.model, self.finish_reason = [], reply, model, finish_reason
-        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
-    def _create(self, **kw):
-        self.calls.append(kw)
-        choice = SimpleNamespace(message=SimpleNamespace(content=self.reply), finish_reason=self.finish_reason)
-        return SimpleNamespace(choices=[choice], model=self.model)
+    def invoke(self, input, config=None, **kwargs):
+        messages = input.to_messages()
+        self.calls.append({"messages": [{"role": m.type, "content": m.content} for m in messages], **kwargs})
+        return AIMessage(self.reply, response_metadata={
+            "finish_reason": self.finish_reason, "model_name": "hybrid-router",
+            "headers": {"x-litellm-model-name": f"openai/{self.model}",
+                        "x-litellm-applied-guardrails": "content_safety",
+                        "x-litellm-response-duration-ms": "1234.5"}})
 
 
 def agent_turn_state(ace=("Ts", "6d"), up="Th", seen_extra=()):
@@ -39,7 +45,7 @@ def agent_turn_state(ace=("Ts", "6d"), up="Th", seen_extra=()):
 
 def player(gw=None, memory=None):
     a = AgentPlayer(memory or Memory("day"), "s1", use_llm=False, rng=random.Random(1))
-    a.client = gw
+    a.llm = gw
     return a
 
 
@@ -57,6 +63,7 @@ def test_index_play_is_a_hard_spot_routed_to_the_reasoning_tier():
                  model="large-model")
     d = player(gw).play(t.public_state())
     assert d.deviation and d.hard_spot and d.action == "stand" and d.model == "large-model"
+    assert d.guardrails == ["content_safety"] and d.llm_ms == 1234
     assert HARD_SPOT in gw.calls[0]["messages"][-1]["content"]
     meta = gw.calls[0]["extra_body"]["metadata"]
     assert meta["session_id"] == "blackjack-booth-s1" and meta["trace_name"] == "round-1"
@@ -85,6 +92,21 @@ def test_the_math_makes_the_call_and_the_llm_only_talks():
     assert '"one more"' in system and "a leave -0.5" in system
     assert "Your hand: Ts 6d (16)" in user and "Your call: leave." in user
     assert "against you so far: 0 beat" in user
+
+
+def test_the_llm_alone_makes_the_call_and_the_agent_records_it_against_the_math():
+    t = agent_turn_state()  # 16 against a 10: the math says leave
+    gw = Gateway(json.dumps({"call": "one more", "table_talk": "Feeling lucky."}))
+    d = player(gw).play(t.public_state(), decider="llm")
+    assert d.decider == "llm" and d.action == "hit" and d.overrode_math
+    user = gw.calls[0]["messages"][-1]["content"]
+    assert "Your options: one more, stay, leave." in user and "Your call:" not in user
+
+
+def test_an_illegal_call_from_the_llm_falls_back_to_the_math():
+    t = agent_turn_state()
+    d = player(Gateway(json.dumps({"call": "double", "table_talk": "Double!"}))).play(t.public_state(), decider="llm")
+    assert d.action == "leave" and not d.overrode_math and "not legal" in d.note
 
 
 def test_guardrail_block_and_empty_answer_fall_back_to_a_stock_line():

@@ -18,6 +18,8 @@ Environment:
 ``AGENT_MEMORY_SCOPE``                   Memory scope for every session, for example an event name.
                                          Otherwise each request's ``scope`` (the booth's local date).
 ``AGENT_TOKEN``                          If set, requests must send ``Authorization: Bearer <token>``.
+``POD_NAME``, ``NODE_NAME``              Where the agent runs (Kubernetes downward API), reported in each decision.
+``AGENT_PLATFORM``                       The hardware, reported in each decision, for example ``AWS m8i · Intel Xeon 6``.
 """
 
 from __future__ import annotations
@@ -56,6 +58,7 @@ def _agent(session: str, scope: str | None) -> AgentPlayer:
 class StateIn(BaseModel):
     state: dict[str, Any]
     scope: str | None = None  # the booth's local date
+    decider: str = "agent"    # "agent": the decide tool makes the call; "llm": the model does
 
 
 @app.get("/healthz")
@@ -67,7 +70,7 @@ def healthz() -> dict[str, str]:
 def play(session: str, body: StateIn) -> dict[str, Any]:
     if not body.state.get("legal"):
         raise HTTPException(422, "it is not the agent's turn")
-    return _agent(session, body.scope).play(body.state).to_dict()
+    return _agent(session, body.scope).play(body.state, body.decider).to_dict()
 
 
 @app.post("/sessions/{session}/rounds", dependencies=[Depends(_check_token)])

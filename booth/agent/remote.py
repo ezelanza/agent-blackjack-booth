@@ -7,6 +7,7 @@ decision, so a round never stalls on the network.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import json
 import ssl
@@ -31,18 +32,20 @@ class RemoteAgent:
         self.scope = datetime.date.today().isoformat()  # booth's local date = one booth day
         self.fallback = AgentPlayer(Memory(self.scope), session, use_llm=False)
 
-    def _post(self, path: str, state: dict[str, Any]) -> dict[str, Any]:
+    def _post(self, path: str, state: dict[str, Any], **extra: Any) -> dict[str, Any]:
         req = urllib.request.Request(
-            self.base + path, data=json.dumps({"state": state, "scope": self.scope}).encode(), method="POST",
+            self.base + path, data=json.dumps({"state": state, "scope": self.scope, **extra}).encode(), method="POST",
             headers={"Content-Type": "application/json",
                      **({"Authorization": f"Bearer {self.token}"} if self.token else {})})
         with urllib.request.urlopen(req, timeout=self.timeout_s, context=self.ssl) as resp:
             return json.loads(resp.read())
 
-    def _decide(self, path: str, state: dict[str, Any], local) -> Decision:
+    def _decide(self, path: str, state: dict[str, Any], local, decider: str) -> Decision:
         started = time.monotonic()
         try:
-            d = Decision(**self._post(path, state))
+            answer = self._post(path, state, decider=decider)
+            known = {f.name for f in dataclasses.fields(Decision)}  # older or newer services may differ
+            d = Decision(**{k: v for k, v in answer.items() if k in known})
             d.served_by = f"agent service at {self.host}"
         except Exception as exc:  # booth must keep playing: fall back to the math
             d = local(state)
@@ -62,8 +65,8 @@ class RemoteAgent:
             ok, error = False, f"{type(exc).__name__}: {exc}"
         return {"ok": ok, "host": self.host, "latency_ms": round((time.monotonic() - started) * 1000), "error": error}
 
-    def play(self, state: dict[str, Any]) -> Decision:
-        return self._decide("/play", state, self.fallback.play)
+    def play(self, state: dict[str, Any], decider: str = "agent") -> Decision:
+        return self._decide("/play", state, self.fallback.play, decider)
 
     def record_round(self, state: dict[str, Any]) -> None:
         self.fallback.record_round(state)

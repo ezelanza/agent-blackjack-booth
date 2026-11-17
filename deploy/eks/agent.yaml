@@ -25,7 +25,7 @@ spec:
     spec:
       containers:
         - name: blackjack-agent
-          image: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/blackjack-agent:0.1.2
+          image: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/blackjack-agent:0.2.0
           ports:
             - containerPort: 8080
           env:
@@ -43,6 +43,12 @@ spec:
               valueFrom: {secretKeyRef: {name: blackjack-agent, key: REDIS_URL}}
             - name: AGENT_TOKEN
               valueFrom: {secretKeyRef: {name: blackjack-agent, key: AGENT_TOKEN}}
+            - name: POD_NAME          # where the agent runs, reported in each decision
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            - name: AGENT_PLATFORM    # both node groups are m8i
+              value: "AWS m8i · Intel® Xeon® 6 processors"
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}
           resources:

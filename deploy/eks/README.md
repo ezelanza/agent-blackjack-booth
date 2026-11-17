@@ -10,7 +10,7 @@ Intel® Agent Toolkit and the booth's agent on an EKS cluster with Intel® Xeon�
 | `agent.yaml` | kubectl: the booth's agent service, served at `agent.blackjack.example.com` on the toolkit's gateway |
 | `platform.yaml` | kubectl: the default EFS StorageClass, a gp3 StorageClass for databases, and the CoreDNS rule for the platform hostnames |
 | `toolkit-manager.Dockerfile` | Ubuntu 24.04 image to run Toolkit Manager from a Mac. Toolkit Manager supports Ubuntu and RHEL only. |
-| `cluster.sh` | Start, stop, and check the cluster: `up`, `down`, `status` |
+| `cluster.sh` | Start, stop, and check the cluster: `up`, `down`, `status`, `install`; build and deploy the agent: `agent` |
 | `demo.sh` | Run the demo from a Mac: tunnels to the cluster, the booth, and a browser window with the game, LiteLLM, and Langfuse |
 | `litellm_calls.py` | The agent's recent calls through LiteLLM, for `demo.sh calls` |
 
@@ -175,8 +175,8 @@ Reinstall the whole layer, not only `litellm`. `install litellm` also runs the P
 REG=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.us-east-1.amazonaws.com
 aws ecr create-repository --repository-name blackjack-agent --image-scanning-configuration scanOnPush=true
 aws ecr get-login-password | docker login --username AWS --password-stdin $REG
-docker build --platform linux/amd64 -f deploy/agent.Dockerfile -t $REG/blackjack-agent:0.1.2 .
-docker push $REG/blackjack-agent:0.1.2
+docker build --platform linux/amd64 -f deploy/agent.Dockerfile -t $REG/blackjack-agent:0.2.0 .
+docker push $REG/blackjack-agent:0.2.0
 ```
 
 Create a gateway key for the agent, limited to `hybrid-router`:
@@ -201,7 +201,7 @@ kubectl create secret generic blackjack-agent -n blackjack-booth \
 echo "$AGENT_TOKEN"
 ```
 
-Deploy the agent and check it:
+Deploy the agent and check it. After a code change, `deploy/eks/cluster.sh agent` builds, pushes, and deploys the image named in `agent.yaml` in one step:
 
 ```bash
 sed "s/ACCOUNT_ID/$(aws sts get-caller-identity --query Account --output text)/" deploy/eks/agent.yaml | kubectl apply -f -

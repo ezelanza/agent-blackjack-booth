@@ -64,12 +64,23 @@ The deck is a single deck, so every card is unique. A card read twice before a s
 
 ## How the agent plays
 
+The agent is built with [LangChain](https://python.langchain.com) (`agent/player.py`). On each of its turns it runs three tools and one model call:
+
+| Step | LangChain piece | What it does |
+|---|---|---|
+| `count_cards` | tool | Hi-Lo running and true count from every card seen since the shuffle |
+| `decide` | tool | Basic strategy, or the index play when the count changes the decision (`strategy.py`) |
+| `visitor_notes` | tool | What the agent remembers about each visitor, from the toolkit's Redis |
+| `talk` | chain: prompt, then `ChatOpenAI` on the toolkit's gateway | Ace's line of table talk, as JSON |
+
 Each decision has two layers:
 
 - **Math** (`strategy.py`): a Hi-Lo count of every card seen since the shuffle; basic strategy for these rules; when to leave (hard 14 to 16 against a 10, and hard 12 to 17 against an ace, on the first two cards); and index plays, where the true count changes the decision. For example, the agent stays on 16 against a 10 once the true count is 0 or higher, and leaves 15 against a 9 at +2.
 - **LLM player** (`agent/player.py`): receives the table, the count, the call the math made, what it knows about each visitor, and its own recent rounds, and writes Ace's line of table talk. The TV shows the math's reason for each call after the round.
 
 The math makes every call (one more, stay, or leave), because it is the optimal play. The model only speaks: it never changes the call.
+
+To compare, **Who decides** on `/play` switches the call to the model alone. The model then gets the same table and count, but not the `decide` tool's answer, and returns its own call. The agent still runs `decide`, and the page counts the calls that went against the math in each mode. A call that is not legal falls back to the math.
 
 If the model is unreachable, slower than the timeout, blocked by a guardrail, or returns no line, Ace says a stock line; the call is the same. If the booth cannot reach the agent service, the booth plays the math itself (`agent/remote.py`). Either way, a round never stalls.
 
@@ -138,8 +149,8 @@ flowchart TB
 | Feature | What the agent does with it |
 |---|---|
 | GenAI Gateway | Calls every model through one OpenAI-compatible endpoint, with its own key limited to the `hybrid-router` model. |
-| Hybrid Router | Calls the virtual model `hybrid-router`. In a hard spot (an index play, or the math says leave) the prompt asks the model to think carefully and weigh the options, which the router classifies as its `REASONING` tier and sends to the large model. Routine plays go to smaller models. The round review shows which model answered each decision. |
-| Guardrails | The gateway screens every request with the guard model, including visitor names. A blocked request returns `finish_reason: content_filter`; the agent plays the math, and the review shows `request blocked by the toolkit guardrail`. |
+| Hybrid Router | Calls the virtual model `hybrid-router`. In a hard spot (an index play, or the math says leave) the prompt asks the model to think carefully and weigh the options, which the router sends to the larger model. Routine plays go to smaller models. The gateway reports the model it chose in the `x-litellm-model-name` header; `/play` shows it for each call. |
+| Guardrails | The gateway screens every request with the guard model, including visitor names. It lists the checks in the `x-litellm-applied-guardrails` header; `/play` shows them for each call. A blocked request returns `finish_reason: content_filter`; Ace says a stock line, and the review shows `request blocked by the toolkit guardrail`. |
 | Redis | Visitor profiles and the agent's own rounds, for one booth day. |
 | Langfuse | Each request carries LiteLLM `metadata`: `session_id` per booth session, `trace_name` per round, and a tag per decision type. |
 
@@ -218,8 +229,8 @@ On a machine with `kubectl` access to the cluster:
 1. Build the agent image from the repository root and push it to a registry the cluster can pull from:
 
    ```bash
-   docker build -f deploy/agent.Dockerfile -t <registry>/blackjack-agent:0.1.2 .
-   docker push <registry>/blackjack-agent:0.1.2
+   docker build -f deploy/agent.Dockerfile -t <registry>/blackjack-agent:0.2.0 .
+   docker push <registry>/blackjack-agent:0.2.0
    ```
 
 2. Read the gateway's master key and list the models it serves:

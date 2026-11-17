@@ -53,7 +53,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Expected: `51 passed`.
+Expected: `53 passed`.
 
 ## 5. Watch a simulated game
 
@@ -65,7 +65,8 @@ The page also has:
 
 - **Scoreboard**: each visitor's wins, ties, and losses against the agent, and the agent's total. **Reset scores** starts again from zero.
 - **Players**: visitor names. Edit them and click **Save names**. The agent's name is set in `booth-data/config.yaml`.
-- **Agent platform**: the agent service's address, who made the last call and how long it took, and whether a model wrote the table talk. **Check agent** asks the service's `/healthz`.
+- **Who decides**: **The agent** (its `decide` tool makes the call; the model only talks) or **The LLM alone** (the model makes the call). The table counts each mode's calls that went against the math.
+- **Agent platform**: the agent's pod and node, who made the last call and how long it took, the model the gateway's router picked and its time, and the guardrails that checked the request. **Check agent** asks the service's `/healthz`.
 - **Pause** and **Resume** in the header.
 
 Names and scores are kept until the booth restarts.

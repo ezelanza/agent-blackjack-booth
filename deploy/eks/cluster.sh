@@ -5,10 +5,12 @@
 #   deploy/eks/cluster.sh down     stop the nodes; the control plane, storage, and load balancer stay
 #   deploy/eks/cluster.sh status   nodes, and the services the booth needs
 #   deploy/eks/cluster.sh install  rerun the install only, after a settings change, with the nodes running
+#   deploy/eks/cluster.sh agent    build the agent image, push it to ECR, and deploy it (after a code change)
 #
 # "up" takes about 30 minutes, most of it the install rerun. Every step is safe to repeat,
 # so if a step fails, fix the cause and run "up" again.
 set -euo pipefail
+cd "$(dirname "$0")/../.."
 export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}
 export AWS_REGION=${AWS_REGION:-us-east-1}
 CLUSTER=${CLUSTER:-blackjack-booth}
@@ -93,6 +95,23 @@ install() {
   echo "Next, on this Mac: deploy/eks/demo.sh start"
 }
 
+# The agent: build for the x86 nodes, push to ECR, apply deploy/eks/agent.yaml (its image tag).
+agent() {
+  login
+  local account reg image
+  account=$(aws sts get-caller-identity --query Account --output text)
+  reg="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+  image=$(sed -n 's/^ *image: ACCOUNT_ID\.dkr\.ecr\.[^/]*\///p' deploy/eks/agent.yaml)
+  say "Build and push $image"
+  aws ecr get-login-password | docker login --username AWS --password-stdin "$reg"
+  docker build --platform linux/amd64 -f deploy/agent.Dockerfile -t "$reg/$image" .
+  docker push "$reg/$image"
+  say "Deploy"
+  sed "s/ACCOUNT_ID/$account/" deploy/eks/agent.yaml | k apply -f -
+  k rollout status deployment/blackjack-agent -n blackjack-booth --timeout=10m
+  k get pods -n blackjack-booth -o wide
+}
+
 down() {
   login
   say "Stop the nodes (they drain for about 15 minutes)"
@@ -121,7 +140,8 @@ status() {
 case "${1:-}" in
   up) up ;;
   install) install ;;
+  agent) agent ;;
   down) down ;;
   status) status ;;
-  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
