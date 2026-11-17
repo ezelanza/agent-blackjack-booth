@@ -4,6 +4,7 @@
 #   deploy/eks/cluster.sh up       start the nodes, repair what a stop breaks, rerun the install, check
 #   deploy/eks/cluster.sh down     stop the nodes; the control plane, storage, and load balancer stay
 #   deploy/eks/cluster.sh status   nodes, and the services the booth needs
+#   deploy/eks/cluster.sh install  rerun the install only, after a settings change, with the nodes running
 #
 # "up" takes about 30 minutes, most of it the install rerun. Every step is safe to repeat,
 # so if a step fails, fix the cause and run "up" again.
@@ -62,8 +63,13 @@ up() {
   k rollout status deployment/istiod -n istio-system --timeout=10m
   k rollout status daemonset/ztunnel -n istio-system --timeout=10m
 
-  # The whole layer, never one component: a component alone can leave other namespaces wrong
-  # (see "Keycloak" below). The rerun also writes NRI CPU policies for the new node names.
+  install
+}
+
+# The whole layer, never one component: a component alone can leave other namespaces wrong
+# (see "Keycloak" below). The rerun also writes NRI CPU policies for the new node names.
+install() {
+  login
   say "Rerun the install (about 20 minutes)"
   docker start "$TM" >/dev/null
   docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig -e AWS_PROFILE -e AWS_REGION "$TM" \
@@ -114,7 +120,8 @@ status() {
 
 case "${1:-}" in
   up) up ;;
+  install) install ;;
   down) down ;;
   status) status ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

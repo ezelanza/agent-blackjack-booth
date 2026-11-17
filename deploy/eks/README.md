@@ -110,6 +110,7 @@ Set these values in `env/local/` before installing. Leave everything else at its
 | `global_config.yaml` | `existing_kubernetes: "/work/eks-kubeconfig"` | Install onto EKS; skip building a cluster |
 | `global_config.yaml` | `storage_backend: custom` and `storage_custom_storageclass: "efs-sc"` | Use the default EFS class |
 | `global_config.yaml` | `postgresql_storage_class: "gp3"` | PostgreSQL must own its data directory |
+| `global_config.yaml` | `seaweedfs_max_volumes: 10` | EFS reports 8 EiB free, so SeaweedFS's derived volume count comes out as 1, and Langfuse and Loki cannot store anything. 10 = 10Gi / 1024 MB. Needs a Toolkit Manager version with this setting. |
 | `global_config.yaml` | `metallb_enabled: false` | The AWS Load Balancer Controller provides `LoadBalancer` Services |
 | `global_config.yaml` | `base_domain_name: "blackjack.example.com"` | Hostname for the gateway |
 | `config.inference.yaml` | `langfuse_pin_issuer_host: false` | The AWS gateway address is a DNS name, not an IP; CoreDNS resolves the platform hosts instead |
@@ -218,6 +219,7 @@ The response is `{"status":"ok"}`. The agent is served at `https://agent.blackja
 deploy/eks/cluster.sh down     # stop the nodes, about 15 minutes to drain
 deploy/eks/cluster.sh up       # start them again, about 30 minutes
 deploy/eks/cluster.sh status   # nodes, and the services the booth needs
+deploy/eks/cluster.sh install  # rerun the install only, after a settings change, with the nodes running
 ```
 
 `down` stops the Toolkit Manager container and scales both node groups to 0. The control plane, load balancer, and storage stay, at about $3 per day.
