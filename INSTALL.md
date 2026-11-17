@@ -123,14 +123,7 @@ Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and 
 
 ## 9. Connect the agent
 
-The agent runs outside this container, for example on Agent Toolkit (see **Deploy the agent to Agent Toolkit** in [README.md](README.md)). Put its address and token in a `.env` file next to `booth.sh`:
-
-```
-AGENT_URL=https://api.example.com/blackjack-agent
-AGENT_TOKEN=<token>
-```
-
-Then run `./booth.sh restart`. If the agent cannot be reached, the booth plays the agent's math for that decision, and the round review on the TV shows `agent service unavailable`.
+The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [README.md](README.md#2-deploy-the-agent), part 2. If the agent cannot be reached, the booth plays the agent's math for that decision, and the round review on the TV shows `agent service unavailable`.
 
 To check the connection, open <http://localhost:8000/dealer> and click **Check agent**. Expected: `Health: ✔ up`. After the agent's next turn, the last decision shows `✔ agent service at <host>`, and `Table talk: ✔ written by <model>` when the model answered in time.
 
