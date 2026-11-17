@@ -10,6 +10,9 @@ Intel® Agent Toolkit and the booth's agent on an EKS cluster with Intel® Xeon�
 | `agent.yaml` | kubectl: the booth's agent service, served at `agent.blackjack.example.com` on the toolkit's gateway |
 | `platform.yaml` | kubectl: the default EFS StorageClass, a gp3 StorageClass for databases, and the CoreDNS rule for the platform hostnames |
 | `toolkit-manager.Dockerfile` | Ubuntu 24.04 image to run Toolkit Manager from a Mac. Toolkit Manager supports Ubuntu and RHEL only. |
+| `cluster.sh` | Start, stop, and check the cluster: `up`, `down`, `status` |
+| `demo.sh` | Run the demo from a Mac: tunnels to the cluster, the booth, and a browser window with the game, LiteLLM, and Langfuse |
+| `litellm_calls.py` | The agent's recent calls through LiteLLM, for `demo.sh calls` |
 
 The examples use account `902415107800`, region `us-east-1`, and the domain `blackjack.example.com`. Each command block says where it runs: **Mac** or **container**.
 
@@ -160,8 +163,10 @@ litellm_allowed_namespaces:
 ```
 
 ```bash
-./es_auto_installer.sh install litellm
+./es_auto_installer.sh install agent-toolkit
 ```
+
+Reinstall the whole layer, not only `litellm`. `install litellm` also runs the PostgreSQL role, which sets the `restricted` pod security level on every database consumer's namespace, Keycloak's included. Keycloak's pods need `baseline`, the level its own role sets, and only a full install runs that role again. Without it, Keycloak does not start after the next restart, and every login fails. `cluster.sh up` checks for this.
 
 **Mac**, from the repository root. Build the agent image for the x86 nodes and push it to ECR:
 
@@ -207,45 +212,77 @@ The response is `{"status":"ok"}`. The agent is served at `https://agent.blackja
 
 ## Stop and start
 
-**Stop** (about 15 minutes to drain). The control plane, load balancer, and storage stay, at about $3 per day:
+**Mac**, from the repository root:
 
 ```bash
-docker stop toolkit-manager
-for ng in xeon gateway; do eksctl scale nodegroup --cluster blackjack-booth --name $ng --nodes 0 --nodes-min 0; done
+deploy/eks/cluster.sh down     # stop the nodes, about 15 minutes to drain
+deploy/eks/cluster.sh up       # start them again, about 30 minutes
+deploy/eks/cluster.sh status   # nodes, and the services the booth needs
 ```
 
-**Start.** Nodes come back with new names, so label and taint the gateway node again:
+`down` stops the Toolkit Manager container and scales both node groups to 0. The control plane, load balancer, and storage stay, at about $3 per day.
 
-```bash
-eksctl scale nodegroup --cluster blackjack-booth --name gateway --nodes 1
-eksctl scale nodegroup --cluster blackjack-booth --name xeon --nodes 2
-GW=$(kubectl get nodes -l workload-class=platform -o jsonpath='{.items[0].metadata.name}')
-kubectl label node $GW node-role.kubernetes.io/control-plane="" && kubectl taint node $GW node-role.kubernetes.io/control-plane=:NoSchedule
-```
+`up` signs in to AWS if needed, then repeats every step a stop needs. Each step is safe to repeat, so if one fails, fix the cause and run `up` again. `status` then reports `ok` for `blackjack-booth`, `litellm`, `llm-inference`, `keycloak`, `langfuse`, and `istio-system`.
 
-The NRI plugin starts on the gateway node before the taint is set, and it crash-loops there, because the node has 8 vCPUs and the default policy reserves 16. The taint does not evict running pods, so delete it once. The DaemonSet does not schedule it there again:
+The steps `up` runs:
 
-```bash
-kubectl delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons --field-selector spec.nodeName=$GW
-```
-
-Istio certificates last one hour, so after a stop longer than that they have expired. cert-manager, which renews them, runs in the mesh and cannot start until they are valid. Take it out of the mesh, let it renew the certificates, and restart `istiod`. The next install puts the label back.
-
-```bash
-kubectl label namespace cert-manager istio.io/dataplane-mode-
-kubectl delete pod -n cert-manager --all
-kubectl wait --for=condition=Ready pod --all -n cert-manager --timeout=5m
-kubectl rollout restart deployment/istiod -n istio-system
-kubectl get pods -n istio-system              # ztunnel 1/1 on every node
-```
-
-Then rerun `./es_auto_installer.sh install agent-toolkit` in the container (`docker start -ai toolkit-manager`). The rerun also writes NRI CPU policies for the new node names; until then the model nodes run on the `default` policy.
+1. **Start the nodes.** The two node groups scale back to 1 gateway node and 2 model nodes.
+2. **Label and taint the gateway node.** Nodes come back with new names. Envoy Gateway runs only on a node labeled `control-plane`. The taint keeps the models off the gateway node.
+3. **Delete the NRI pod on the gateway node.** The NRI plugin starts there before the taint is set, and it crash-loops, because the node has 8 vCPUs and the default policy reserves 16. The taint does not evict running pods, and the DaemonSet does not schedule it there again.
+4. **Renew the Istio certificates.** They last one hour, so they expire while the nodes are off. cert-manager, which renews them, runs in the mesh and cannot start until they are valid. `up` takes it out of the mesh, lets it renew the certificates, and restarts `istiod`.
+5. **Rerun `install agent-toolkit`** in the Toolkit Manager container, with `--force`. It puts cert-manager back in the mesh and writes NRI CPU policies for the new node names. Until then the model nodes run on the `default` policy.
+6. **Check Keycloak's pod security level.** If it is not `baseline`, `up` sets it and restarts Keycloak (see step 5 of the deployment).
+7. **Wait for the agent**, then print `status`.
 
 **Delete everything.** First delete the EFS mount targets, the file system, and the `blackjack-booth-efs` security group, then:
 
 ```bash
 eksctl delete cluster -f deploy/eks/cluster.yaml
 ```
+
+## Run the demo from a Mac
+
+The Intel network blocks the cluster's load balancer, so the Mac reaches the cluster through `kubectl` tunnels. **Mac**, from the repository root:
+
+```bash
+deploy/eks/demo.sh trust-ca   # once: trust the cluster's certificate in the macOS keychain
+deploy/eks/demo.sh start
+```
+
+`start` signs in to AWS if needed and opens three tunnels. Each tunnel restarts on its own if it drops:
+
+| Local port | Goes to | Used by |
+|---|---|---|
+| 18081 | The agent | The booth (`AGENT_URL=http://host.docker.internal:18081` in `.env`) |
+| 8443 | The toolkit's gateway | The LiteLLM, Keycloak, and Langfuse web pages |
+| 4000 | LiteLLM's API | `demo.sh calls` |
+
+Then it starts the booth, checks that the booth reaches the agent, and opens a Chrome window with three tabs:
+
+| Tab | What it shows |
+|---|---|
+| `http://localhost:8000/play` | The game |
+| `https://litellm-ui.blackjack.example.com/ui/` | LiteLLM. **Logs** lists each of the agent's calls under the key `blackjack-booth-agent`. |
+| `https://langfuse.blackjack.example.com/` | Langfuse traces |
+
+The window uses its own Chrome profile with no proxy, and it sends `*.blackjack.example.com` to the gateway tunnel. No `/etc/hosts` entries or `sudo` are needed. Other browsers and windows do not reach these pages.
+
+LiteLLM and Langfuse sign in through Keycloak as `platform-admin`. The first password is in the secret `platform-bootstrap-admin` in namespace `keycloak`, and Keycloak asks for a new one at the first sign-in:
+
+```bash
+kubectl get secret -n keycloak platform-bootstrap-admin -o jsonpath='{.data.value}' | base64 -d
+```
+
+Other commands:
+
+```bash
+deploy/eks/demo.sh status    # tunnels, booth, and agent
+deploy/eks/demo.sh calls     # the agent's recent calls in LiteLLM
+deploy/eks/demo.sh browser   # reopen the browser window
+deploy/eks/demo.sh stop      # close the tunnels; ./booth.sh stop stops the booth
+```
+
+After a reboot or a long sleep, run `deploy/eks/demo.sh start` again. The AWS sign-in lasts as long as the SSO session, usually 8 to 12 hours. `start` opens the sign-in page when it has expired.
 
 ## What differs from an on-premises install
 

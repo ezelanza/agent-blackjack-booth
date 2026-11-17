@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Start, stop, and check the booth's EKS cluster. Runs on the Mac.
+#
+#   deploy/eks/cluster.sh up       start the nodes, repair what a stop breaks, rerun the install, check
+#   deploy/eks/cluster.sh down     stop the nodes; the control plane, storage, and load balancer stay
+#   deploy/eks/cluster.sh status   nodes, and the services the booth needs
+#
+# "up" takes about 30 minutes, most of it the install rerun. Every step is safe to repeat,
+# so if a step fails, fix the cause and run "up" again.
+set -euo pipefail
+export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}
+export AWS_REGION=${AWS_REGION:-us-east-1}
+CLUSTER=${CLUSTER:-blackjack-booth}
+CTX=${KUBE_CONTEXT:-ezequiel.lanza@intel.com@blackjack-booth.us-east-1.eksctl.io}
+TM=${TM_CONTAINER:-toolkit-manager}
+
+k() { kubectl --context "$CTX" "$@"; }
+say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+
+login() {
+  aws sts get-caller-identity >/dev/null 2>&1 && return
+  say "Sign in to AWS (a browser window opens)"
+  aws sso login
+}
+
+wait_for_nodes() {
+  for _ in $(seq 1 80); do  # up to 20 minutes
+    local ready gw
+    ready=$(k get nodes --no-headers 2>/dev/null | awk '$2 == "Ready"' | wc -l | tr -d ' ')
+    gw=$(k get nodes -l workload-class=platform --no-headers 2>/dev/null | awk '$2 == "Ready"' | wc -l | tr -d ' ')
+    echo "  $ready nodes ready (need 3, with the gateway node)"
+    [ "$ready" -ge 3 ] && [ "$gw" -ge 1 ] && return
+    sleep 15
+  done
+  echo "The nodes did not become ready in 20 minutes. Check the node groups in the EKS console." >&2
+  exit 1
+}
+
+up() {
+  login
+  say "Start the nodes"
+  eksctl scale nodegroup --cluster "$CLUSTER" --name gateway --nodes 1 --nodes-min 0
+  eksctl scale nodegroup --cluster "$CLUSTER" --name xeon --nodes 2 --nodes-min 0
+  wait_for_nodes
+
+  # New nodes have new names. Envoy Gateway runs only on a node labeled control-plane, and the
+  # taint keeps model pods and the NRI CPU policy off the small gateway node (README, "Stop and start").
+  say "Label and taint the gateway node"
+  GW=$(k get nodes -l workload-class=platform -o jsonpath='{.items[0].metadata.name}')
+  k label node "$GW" node-role.kubernetes.io/control-plane="" --overwrite
+  k taint node "$GW" node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
+  k delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons \
+    --field-selector spec.nodeName="$GW" --ignore-not-found
+
+  # Istio certificates last one hour, so they expire while the nodes are off. cert-manager renews
+  # them but runs in the mesh, so take it out, let it renew, and restart istiod. The install puts it back.
+  say "Renew the Istio certificates"
+  k label namespace cert-manager istio.io/dataplane-mode- 2>/dev/null || true
+  k delete pod -n cert-manager --all
+  k wait --for=condition=Ready pod --all -n cert-manager --timeout=10m
+  k rollout restart deployment/istiod -n istio-system
+  k rollout status deployment/istiod -n istio-system --timeout=10m
+  k rollout status daemonset/ztunnel -n istio-system --timeout=10m
+
+  # The whole layer, never one component: a component alone can leave other namespaces wrong
+  # (see "Keycloak" below). The rerun also writes NRI CPU policies for the new node names.
+  say "Rerun the install (about 20 minutes)"
+  docker start "$TM" >/dev/null
+  docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig -e AWS_PROFILE -e AWS_REGION "$TM" \
+    bash -lc 'cd /work/enterprise-ai-solutions && ./es_auto_installer.sh install agent-toolkit --force'
+
+  # The postgresql role labels every database consumer's namespace "restricted", but Keycloak's pods
+  # need "baseline", the level the keycloak role sets. When the keycloak role does not run after it,
+  # Keycloak cannot start, and every login fails. Put back the keycloak role's level if needed.
+  say "Keycloak"
+  if [ "$(k get ns keycloak -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')" != baseline ]; then
+    k label namespace keycloak pod-security.kubernetes.io/enforce=baseline --overwrite
+    k rollout restart deployment/keycloak-operator -n keycloak
+    k rollout restart statefulset/keycloak -n keycloak
+  fi
+  k rollout status statefulset/keycloak -n keycloak --timeout=10m
+
+  say "Wait for the agent"
+  k rollout status deployment/blackjack-agent -n blackjack-booth --timeout=10m
+  status
+  echo
+  echo "Next, on this Mac: deploy/eks/demo.sh start"
+}
+
+down() {
+  login
+  say "Stop the nodes (they drain for about 15 minutes)"
+  docker stop "$TM" >/dev/null 2>&1 || true
+  for ng in xeon gateway; do
+    eksctl scale nodegroup --cluster "$CLUSTER" --name "$ng" --nodes 0 --nodes-min 0
+  done
+  echo "Billing for the nodes stops once they are gone. The control plane, EFS, and the load balancer keep running."
+}
+
+status() {
+  login
+  say "Nodes"
+  k get nodes -L workload-class,topology.kubernetes.io/zone
+  say "Services the booth needs"
+  for ns in blackjack-booth litellm llm-inference keycloak langfuse istio-system; do
+    # pods that are neither running and ready nor finished
+    bad=$(k get pods -n "$ns" --no-headers 2>/dev/null | awk '{split($2, r, "/"); if (!($3 == "Completed" || ($3 == "Running" && r[1] == r[2]))) print "    " $1 " " $2 " " $3}')
+    total=$(k get pods -n "$ns" --no-headers 2>/dev/null | wc -l | tr -d ' ')
+    if [ "$total" = 0 ]; then printf '  %-16s no pods\n' "$ns"
+    elif [ -z "$bad" ]; then printf '  %-16s ok (%s pods)\n' "$ns" "$total"
+    else printf '  %-16s NOT READY\n%s\n' "$ns" "$bad"; fi
+  done
+}
+
+case "${1:-}" in
+  up) up ;;
+  down) down ;;
+  status) status ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
