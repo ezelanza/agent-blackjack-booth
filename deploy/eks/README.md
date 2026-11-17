@@ -116,6 +116,7 @@ Set these values in `env/local/` before installing. Leave everything else at its
 | `config.inference.yaml` | `langfuse_pin_issuer_host: false` | The AWS gateway address is a DNS name, not an IP; CoreDNS resolves the platform hosts instead |
 | `config.agent-toolkit.yaml` | `llm_services_autodeploy_models: ["qwen3-4b", "llama-3-1-8b"]` | One model per m8i.8xlarge. Llama 3.1 8B is a general chat model for the hard spots; it is gated (Hugging Face token). |
 | `config.agent-toolkit.yaml` | `hybrid_router_tier_candidates: {SIMPLE: [qwen3-4b], COMPLEX: [llama-3-1-8b]}` | The hybrid router picks between the two |
+| `config.inference.yaml` | `litellm_reconcile: true` | An install leaves a running LiteLLM release as it is by default, so changed settings, such as the router's models, never reach it. `true` upgrades it with the current settings. |
 | `config.agent-toolkit.yaml` | `pgvector_storage_class: "gp3"` | pgvector is PostgreSQL |
 | `models.yaml` | `cpu: 8` on `qwen3-4b`, `cpu: 16` on `llama-3-1-8b` | `cpu: auto` sizes every model to the smallest free node; explicit values place one model per node |
 
