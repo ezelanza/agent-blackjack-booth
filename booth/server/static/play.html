@@ -101,6 +101,14 @@
     .ok { color: var(--ok); } .bad { color: var(--bad); }
     .count { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--muted); margin-top: 14px; }
     .count b { color: var(--text); font-weight: 500; }
+    .deck { margin-top: 24px; border: 1px solid var(--line); background: var(--panel); padding: 18px 24px; }
+    .deck h2 { margin-bottom: 8px; }
+    .verdict { font-family: var(--display); font-size: 18px; margin-bottom: 12px; color: var(--accent); }
+    .bar-row { display: grid; grid-template-columns: 150px 1fr 220px; gap: 14px; align-items: center; margin: 7px 0; font-size: 14px; }
+    .bar { position: relative; height: 10px; background: var(--line-soft); }
+    .bar span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+    .bar i { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
+    .bust { grid-column: 1; font-size: 15px; color: var(--text); }
   </style>
 </head>
 <body>
@@ -121,6 +129,7 @@
       <div class="call" id="call"></div>
       <div class="status"><span id="what"></span><span id="deck"></span></div>
       <div id="alerts"></div>
+      <div class="deck" id="deck-left"></div>
     </div>
 
     <aside>
@@ -147,7 +156,6 @@
           <span class="note" id="health"></span>
           <button class="btn-ghost" onclick="checkAgent()">Check agent</button>
         </div>
-        <div class="count" id="count"></div>
       </section>
     </aside>
   </main>
@@ -193,6 +201,12 @@ function handHtml(h) {
   return `<div class="cards">${cards(h.cards)}</div><div class="total">${total}${out}</div>`;
 }
 
+function bustHtml(v) {
+  const s = v.state, me = s.seats[s.agent_seat].hand;
+  if (!me || me.soft || me.total < 12 || me.total >= 21) return "";
+  return `<div class="bust">If ${esc(v.agent_name)} takes one more: <b>${Math.round(100 * bustChance(me, deckLeft(s)))}%</b> chance to bust</div>`;
+}
+
 // Hard spot or routine, and the model the gateway's router picked for Ace's line.
 function routeHtml(v, answered) {
   const t = v.turn, d = v.link.last;
@@ -212,11 +226,11 @@ function callHtml(v) {
     const c = CALL[v.awaiting.action];
     return { live: true, button: c.button.replace("{a}", a),
       html: `<div class="says">${esc(a)}: ${c.big}<small>${c.say}</small></div>
-             ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${routeHtml(v, true)}` };
+             ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${bustHtml(v)}${routeHtml(v, true)}` };
   }
   if (v.thinking || (s.phase === "playing" && cur && cur.is_agent))
     return { html: `<div class="thinking${v.turn && v.turn.hard_spot ? " hard" : ""}"><div class="spinner"></div>
-                      <div class="waiting">${esc(a)} is deciding on the agent platform…</div></div>${routeHtml(v, false)}` };
+                      <div class="waiting">${esc(a)} is deciding on the agent platform…</div></div>${bustHtml(v)}${routeHtml(v, false)}` };
   if (mode === "pause") return { html: `<div class="waiting">Paused</div>` };
   return { html: `<div class="waiting">The dealer is dealing. The table stops on ${esc(a)}'s turn.</div>` };
 }
@@ -270,9 +284,52 @@ function drawAgent(v) {
   document.getElementById("agent").innerHTML = rows.map(([key, val]) => `<dt>${key}</dt><dd>${val}</dd>`).join("");
   document.getElementById("health").innerHTML = !h ? "" : h.ok
     ? `<span class="ok">Up</span> · ${h.latency_ms} ms · ${esc(h.at)}` : `<span class="bad">Unreachable</span> · ${esc(h.at)}`;
+}
+
+// Every card is dealt face-up from a known deck, so what is left is exact.
+const GROUPS = [
+  { name: "10s and faces", ranks: "TJQK" },
+  { name: "Low cards, 2 to 6", ranks: "23456" },
+  { name: "7, 8, 9", ranks: "789" },
+  { name: "Aces", ranks: "A" },
+];
+const value = (r) => (r === "A" ? 1 : "TJQK".includes(r) ? 10 : Number(r));
+
+function deckLeft(s) {
+  const left = {};
+  for (const r of "A23456789TJQK") left[r] = 4 * s.rules.decks;
+  for (const c of s.cards_seen) left[c[0]] -= 1;
+  return left;
+}
+
+// Chance that one more card takes a hand over 21. A soft hand cannot bust on one card.
+function bustChance(hand, left) {
+  const total = Object.values(left).reduce((a, b) => a + b, 0);
+  if (!hand || hand.soft || !total) return 0;
+  return Object.entries(left).reduce((n, [r, k]) => n + (hand.total + value(r) > 21 ? k : 0), 0) / total;
+}
+
+function drawDeck(v) {
+  const s = v.state, left = deckLeft(s);
+  const total = Object.values(left).reduce((a, b) => a + b, 0);
+  const pct = (x) => Math.round(100 * x) + "%";
+  const rows = GROUPS.map((g) => {
+    const n = [...g.ranks].reduce((a, r) => a + left[r], 0), full = g.ranks.length / 13;
+    const share = total ? n / total : 0;
+    return `<div class="bar-row"><span>${g.name}</span>
+      <span class="bar"><span style="width:${(100 * share).toFixed(0)}%"></span><i style="left:${(100 * full).toFixed(0)}%"></i></span>
+      <span><b>${n}</b> of ${total} · ${pct(share)} <span class="note">(full deck ${pct(full)})</span></span></div>`;
+  }).join("");
+  // Low cards (2 to 6) against high cards (10s, faces, aces): 20 of 52 each in a full deck, like Hi-Lo.
+  const share = (ranks) => (total ? [...ranks].reduce((a, r) => a + left[r], 0) / total : 0);
+  const tilt = share("23456") - share("TJQKA");
+  const verdict = tilt > 0.08 ? "Rich in low cards: one more is safer than usual."
+    : tilt < -0.08 ? "Rich in high cards: staying is safer than usual, and the dealer busts more."
+    : "About a normal mix.";
   const c = v.count;
-  document.getElementById("count").innerHTML = `<span>${esc(v.agent_name)}'s count</span><span>running <b>${signed(c.running)}</b></span>
-    <span>true <b>${signed(c.true)}</b></span><span><b>${c.remaining}</b> cards left</span>`;
+  document.getElementById("deck-left").innerHTML = `<h2>What's left in the deck</h2>
+    <div class="verdict">${verdict}</div>${rows}
+    <div class="note">The tick marks a full deck. Hi-Lo count: running ${signed(c.running)}, true ${signed(c.true)}.</div>`;
 }
 
 connect((v) => {
@@ -300,6 +357,7 @@ connect((v) => {
   drawScore(s);
   drawPlayers(s);
   drawAgent(v);
+  drawDeck(v);
 });
 </script>
 </body>
