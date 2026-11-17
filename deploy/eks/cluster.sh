@@ -15,7 +15,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}
-export AWS_REGION=${AWS_REGION:-us-east-1}
+export AWS_REGION=${CLUSTER_REGION:-us-east-1}   # the cluster's region, whatever the shell sets
 CLUSTER=${CLUSTER:-blackjack-booth}
 CTX=${KUBE_CONTEXT:-ezequiel.lanza@intel.com@blackjack-booth.us-east-1.eksctl.io}
 TM=${TM_CONTAINER:-toolkit-manager}

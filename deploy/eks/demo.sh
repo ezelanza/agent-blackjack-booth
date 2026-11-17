@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}
-export AWS_REGION=${AWS_REGION:-us-east-1}
+export AWS_REGION=${CLUSTER_REGION:-us-east-1}   # the cluster's region, whatever the shell sets
 CTX=${KUBE_CONTEXT:-ezequiel.lanza@intel.com@blackjack-booth.us-east-1.eksctl.io}
 DOMAIN=${DOMAIN:-blackjack.example.com}
 CA=${CA_FILE:-$HOME/toolkit-manager/enterprise-ai-solutions/env/local/logs/ai-solutions-ca.crt}
