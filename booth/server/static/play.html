@@ -101,13 +101,6 @@
     .ok { color: var(--ok); } .bad { color: var(--bad); }
     .count { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--muted); margin-top: 14px; }
     .count b { color: var(--text); font-weight: 500; }
-    .deck { margin-top: 24px; border: 1px solid var(--line); background: var(--panel); padding: 18px 24px; }
-    .deck h2 { margin-bottom: 8px; }
-    .verdict { font-family: var(--display); font-size: 18px; margin-bottom: 12px; color: var(--accent); }
-    .bar-row { display: grid; grid-template-columns: 150px 1fr 220px; gap: 14px; align-items: center; margin: 7px 0; font-size: 14px; }
-    .bar { position: relative; height: 10px; background: var(--line-soft); }
-    .bar span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
-    .bar i { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
     .bust { grid-column: 1; font-size: 15px; color: var(--text); }
   </style>
 </head>
@@ -129,7 +122,6 @@
       <div class="call" id="call"></div>
       <div class="status"><span id="what"></span><span id="deck"></span></div>
       <div id="alerts"></div>
-      <div class="deck" id="deck-left"></div>
     </div>
 
     <aside>
@@ -156,6 +148,7 @@
           <span class="note" id="health"></span>
           <button class="btn-ghost" onclick="checkAgent()">Check agent</button>
         </div>
+        <div class="count" id="count"></div>
       </section>
     </aside>
   </main>
@@ -214,7 +207,7 @@ function routeHtml(v, answered) {
   const badge = t.hard_spot ? `<span class="badge hard">Hard spot</span> ${esc(t.why)}: the agent asks for a careful line, so the router picks a larger model`
                             : `<span class="badge">Routine</span> the router picks a small, fast model`;
   const model = answered && d && d.round === t.round
-    ? (d.source === "llm" ? ` · <b>${esc(d.model)}</b>${d.llm_ms ? " · " + (d.llm_ms / 1000).toFixed(1) + " s" : ""}` : ` · stock line: ${esc(d.note || "")}`)
+    ? (d.source === "llm" ? ` · <b>${esc(d.model)}</b>` : ` · stock line: ${esc(d.note || "")}`)
     : " · waiting for the model…";
   return `<div class="route">${badge}${model}</div>`;
 }
@@ -265,15 +258,14 @@ function drawAgent(v) {
   } else {
     rows.push(["Service", esc(k.host)]);
     if (d) {
-      const secs = (ms) => (ms / 1000).toFixed(1) + " s";
       dot.className = `dot ${d.remote_ok ? "ok" : "bad"}`;
-      text.textContent = d.remote_ok ? `Agent platform · last call ${secs(d.latency_ms)}` : "Agent platform not answering";
+      text.textContent = d.remote_ok ? "Agent platform · up" : "Agent platform not answering";
       if (d.agent_pod) rows.push(["Agent pod", esc(d.agent_pod)]);
       if (d.agent_node) rows.push(["Node", esc(d.agent_node) + (d.agent_platform ? `<br><span class="note">${esc(d.agent_platform)}</span>` : "")]);
-      rows.push(["Last call", `Round ${d.round} · ${CALL[d.action].big} · ${secs(d.latency_ms)}`]);
+      rows.push(["Last call", `Round ${d.round} · ${CALL[d.action].big}`]);
       rows.push(["Decided by", d.remote_ok ? `<span class="ok">the agent's decide tool</span>` : `<span class="bad">${esc(d.served_by)}</span>`]);
       rows.push(["Model", d.source === "llm"
-        ? `<span class="ok">${esc(d.model || "the model")}</span>${d.route && d.route !== d.model ? ` <span class="note">picked by ${esc(d.route)}</span>` : ""}${d.llm_ms ? ` · ${secs(d.llm_ms)}` : ""}`
+        ? `<span class="ok">${esc(d.model || "the model")}</span>${d.route && d.route !== d.model ? ` <span class="note">picked by ${esc(d.route)}</span>` : ""}`
         : `<span class="bad">not used${d.note ? ": " + esc(d.note) : ""}</span>`]);
       if (d.guardrails && d.guardrails.length) rows.push(["Guardrail", `<span class="ok">checked: ${d.guardrails.map(esc).join(", ")}</span>`]);
     } else if (h) {
@@ -283,16 +275,13 @@ function drawAgent(v) {
   }
   document.getElementById("agent").innerHTML = rows.map(([key, val]) => `<dt>${key}</dt><dd>${val}</dd>`).join("");
   document.getElementById("health").innerHTML = !h ? "" : h.ok
-    ? `<span class="ok">Up</span> · ${h.latency_ms} ms · ${esc(h.at)}` : `<span class="bad">Unreachable</span> · ${esc(h.at)}`;
+    ? `<span class="ok">Up</span> · ${esc(h.at)}` : `<span class="bad">Unreachable</span> · ${esc(h.at)}`;
+  const c = v.count;
+  document.getElementById("count").innerHTML = `<span>${esc(v.agent_name)}'s count</span><span>running <b>${signed(c.running)}</b></span>
+    <span>true <b>${signed(c.true)}</b></span><span><b>${c.remaining}</b> cards left</span>`;
 }
 
 // Every card is dealt face-up from a known deck, so what is left is exact.
-const GROUPS = [
-  { name: "10s and faces", ranks: "TJQK" },
-  { name: "Low cards, 2 to 6", ranks: "23456" },
-  { name: "7, 8, 9", ranks: "789" },
-  { name: "Aces", ranks: "A" },
-];
 const value = (r) => (r === "A" ? 1 : "TJQK".includes(r) ? 10 : Number(r));
 
 function deckLeft(s) {
@@ -309,28 +298,6 @@ function bustChance(hand, left) {
   return Object.entries(left).reduce((n, [r, k]) => n + (hand.total + value(r) > 21 ? k : 0), 0) / total;
 }
 
-function drawDeck(v) {
-  const s = v.state, left = deckLeft(s);
-  const total = Object.values(left).reduce((a, b) => a + b, 0);
-  const pct = (x) => Math.round(100 * x) + "%";
-  const rows = GROUPS.map((g) => {
-    const n = [...g.ranks].reduce((a, r) => a + left[r], 0), full = g.ranks.length / 13;
-    const share = total ? n / total : 0;
-    return `<div class="bar-row"><span>${g.name}</span>
-      <span class="bar"><span style="width:${(100 * share).toFixed(0)}%"></span><i style="left:${(100 * full).toFixed(0)}%"></i></span>
-      <span><b>${n}</b> of ${total} · ${pct(share)} <span class="note">(full deck ${pct(full)})</span></span></div>`;
-  }).join("");
-  // Low cards (2 to 6) against high cards (10s, faces, aces): 20 of 52 each in a full deck, like Hi-Lo.
-  const share = (ranks) => (total ? [...ranks].reduce((a, r) => a + left[r], 0) / total : 0);
-  const tilt = share("23456") - share("TJQKA");
-  const verdict = tilt > 0.08 ? "Rich in low cards: one more is safer than usual."
-    : tilt < -0.08 ? "Rich in high cards: staying is safer than usual, and the dealer busts more."
-    : "About a normal mix.";
-  const c = v.count;
-  document.getElementById("deck-left").innerHTML = `<h2>What's left in the deck</h2>
-    <div class="verdict">${verdict}</div>${rows}
-    <div class="note">The tick marks a full deck. Hi-Lo count: running ${signed(c.running)}, true ${signed(c.true)}.</div>`;
-}
 
 connect((v) => {
   const s = v.state;
@@ -357,7 +324,6 @@ connect((v) => {
   drawScore(s);
   drawPlayers(s);
   drawAgent(v);
-  drawDeck(v);
 });
 </script>
 </body>
