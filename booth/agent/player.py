@@ -93,6 +93,21 @@ def count_cards(cards_seen: list[str], decks: int = 1) -> dict:
     return {"running": running, "true": running / (max(remaining, 1) / 52), "remaining": remaining}
 
 
+def hard_spot_why(hand: dict, dealer_up: str, math: dict) -> str | None:
+    """Why the agent's turn is a hard spot, or None for a routine one. On a hard spot the agent
+    asks for a careful line, so the gateway's router sends it to the larger model. About 1 turn
+    in 4 is a hard spot: the count changes the play, the math says leave, or a stiff hand
+    (hard 12 to 16) faces a strong dealer card (7 to ace)."""
+    if math["deviation"]:
+        return "the count changes the play"
+    if math["action"] == LEAVE:
+        return "the math says leave"
+    if not hand["soft"] and 12 <= hand["total"] <= 16 and dealer_up[0] in "789TJQKA":
+        rank = {"T": "10", "A": "ace"}.get(dealer_up[0], dealer_up[0])
+        return f"a stiff {hand['total']} against the dealer's {rank}"
+    return None
+
+
 @tool
 def decide(hand: list[str], dealer_up: str, true_count: float, can_leave: bool) -> dict:
     """Basic strategy for the hand, or the index play when the true count changes the decision."""
@@ -174,7 +189,8 @@ class AgentPlayer:
         action = math["action"] if math["action"] in legal else STAND
         d = Decision(action, "", math["reason"], "math", math["reason"],
                      count["running"], count["true"], count["remaining"],
-                     deviation=math["deviation"], hard_spot=bool(math["deviation"]) or action == LEAVE,
+                     deviation=math["deviation"],
+                     hard_spot=hard_spot_why(hand, state["dealer"]["cards"][0], math) is not None,
                      route=self.model,
                      agent_pod=os.getenv("POD_NAME") or os.getenv("HOSTNAME"),
                      agent_node=os.getenv("NODE_NAME"), agent_platform=os.getenv("AGENT_PLATFORM"))

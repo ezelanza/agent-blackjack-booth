@@ -1,5 +1,5 @@
 # Agent service image. Build from the repository root:
-#   docker build -f deploy/agent.Dockerfile -t <registry>/blackjack-agent:0.2.0 .
+#   docker build -f deploy/agent.Dockerfile -t <registry>/blackjack-agent:0.2.1 .
 FROM python:3.12-slim
 WORKDIR /app
 COPY pyproject.toml README.md ./

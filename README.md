@@ -123,7 +123,7 @@ Ace is a [LangChain](https://python.langchain.com) agent (`booth/agent/player.py
 
 The `decide` tool makes every call. The model only writes Ace's line, and never changes the call. If the model is slow or blocked, Ace says a stock line; if the booth cannot reach the agent, the booth plays the math itself.
 
-A turn is a **hard spot** when the count changes the play or the math says leave. Then the agent asks for a careful line, and the toolkit's router sends the request to the larger model. `/play` shows hard spot or routine while Ace decides, then the model that answered.
+A turn is a **hard spot** when the count changes the play, the math says leave, or Ace has a stiff hand (hard 12 to 16) against a dealer 7 through ace. That is about 1 of Ace's turns in 4. Then the agent asks for a careful line, and the toolkit's router sends the request to the larger model. `/play` shows hard spot or routine while Ace decides, then the model that answered.
 
 | Agent Toolkit | What the agent uses it for | Shown on `/play` |
 |---|---|---|

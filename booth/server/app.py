@@ -32,7 +32,7 @@ from fastapi.responses import FileResponse, Response
 from ..agent.memory import Memory
 from ..agent.player import AgentPlayer
 from ..agent.remote import RemoteAgent
-from ..agent.player import count_from, decide
+from ..agent.player import count_from, decide, hard_spot_why
 from ..rules import Rules
 from ..config import load_config
 from ..sim import VirtualTable, Visitor
@@ -136,14 +136,12 @@ class Booth:
 
     @staticmethod
     def spot(state: dict[str, Any]) -> dict[str, Any]:
-        """Is the agent's turn a hard spot? The same test the agent makes before it asks its model:
-        the count changes the play (an index play), or the math says leave."""
+        """Is the agent's turn a hard spot? The same test the agent makes before it asks its model."""
         hand = state["seats"][state["current"]]["hand"]
         _, tc, _ = count_from(state)
         m = decide.invoke({"hand": hand["cards"], "dealer_up": state["dealer"]["cards"][0],
                            "true_count": tc, "can_leave": "leave" in state["legal"]})
-        why = ("the count changes the play" if m["deviation"]
-               else "the math says leave" if m["action"] == "leave" else None)
+        why = hard_spot_why(hand, state["dealer"]["cards"][0], m)
         return {"round": state["round"], "hard_spot": bool(why), "why": why}
 
     async def run_agent(self) -> None:

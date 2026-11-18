@@ -76,6 +76,20 @@ def test_routine_play_is_not_a_hard_spot():
     assert not d.hard_spot and HARD_SPOT not in gw.calls[0]["messages"][-1]["content"]
 
 
+def test_stiff_hand_against_a_strong_dealer_card_is_a_hard_spot():
+    t = agent_turn_state(ace=("Ts", "3d"), up="8h")
+    gw = Gateway(json.dumps({"table_talk": "Thirteen against an eight. One more."}))
+    d = player(gw).play(t.public_state())
+    assert not d.deviation and d.action == "hit" and d.hard_spot
+    assert HARD_SPOT in gw.calls[0]["messages"][-1]["content"]
+
+
+def test_stiff_hand_against_a_weak_dealer_card_is_routine():
+    t = agent_turn_state(ace=("Ts", "3d"), up="5h")
+    d = player().play(t.public_state())
+    assert not d.hard_spot
+
+
 def test_the_math_says_leave_on_16_against_a_10():
     t = agent_turn_state()
     d = player().play(t.public_state())

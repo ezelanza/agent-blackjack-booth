@@ -176,8 +176,8 @@ Reinstall the whole layer, not only `litellm`. `install litellm` also runs the P
 REG=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.us-east-1.amazonaws.com
 aws ecr create-repository --repository-name blackjack-agent --image-scanning-configuration scanOnPush=true
 aws ecr get-login-password | docker login --username AWS --password-stdin $REG
-docker build --platform linux/amd64 -f deploy/agent.Dockerfile -t $REG/blackjack-agent:0.2.0 .
-docker push $REG/blackjack-agent:0.2.0
+docker build --platform linux/amd64 -f deploy/agent.Dockerfile -t $REG/blackjack-agent:0.2.1 .
+docker push $REG/blackjack-agent:0.2.1
 ```
 
 Create a gateway key for the agent, limited to `hybrid-router`:
