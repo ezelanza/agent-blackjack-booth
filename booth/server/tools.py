@@ -134,10 +134,11 @@ async def detect_state(request: Request):
     booth = _booth(request)
     cam = booth.camera()
     with cam.lock:
-        detections, zones, now = list(cam.detections), list(cam.zones), cam.reading
+        detections, zones, now, frame = list(cam.detections), list(cam.zones), cam.reading, cam.frame
     return {
         "models": cam.models,
         "camera": _camera_status(cam),
+        "picture": f"{frame.shape[1]}×{frame.shape[0]}" if frame is not None else None,
         "seats": _seats(booth),
         "confidence": cam.settings.confidence,
         "now": _reading(now),

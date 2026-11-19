@@ -58,7 +58,7 @@ function render(d) {
   const ready = (v) => v === "ok" || v.startsWith("none");
   $("models").innerHTML = Object.entries(d.models).map(([k, v]) =>
     `<div>${k === "cards" ? "Cards" : "Turn marker"}: <span class="${v === "ok" ? "ok" : ready(v) ? "warn" : "bad"}">${esc(v)}</span></div>`).join("")
-    + `<div>Camera: <span class="${d.camera === "ok" ? "ok" : "bad"}">${esc(d.camera)}</span></div>`;
+    + `<div>Camera: <span class="${d.camera === "ok" ? "ok" : "bad"}">${esc(d.camera)}${d.picture ? " · " + esc(d.picture) : ""}</span></div>`;
   $("load").hidden = Object.values(d.models).every(ready);
   if (!sliding) { $("conf").value = d.confidence; $("confval").textContent = d.confidence.toFixed(2); }
 

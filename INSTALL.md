@@ -88,10 +88,10 @@ Leave room in each seat zone for the turn marker, in front of the cards.
 
 The card model and the detector libraries come with the container. The build downloads the model from Hugging Face ([shrimantasatpati/yolov11_playing_cards_detection](https://huggingface.co/shrimantasatpati/yolov11_playing_cards_detection), MIT license), and the first start copies it to `booth-data/models/`.
 
-1. Open <http://localhost:8000/detect> and click **Load detectors**. Expected: **Cards: ok**.
-2. Hold cards in a seat zone. Each card shows on the picture with its name and confidence, and under **What the game reads** for that seat.
+1. Open <http://localhost:8000/detect> and click **Load detectors**. Expected: **Cards: ok**, and **Camera: ok** with the picture size, for example `1920×1080`. If it shows `640×480`, the camera does not give a larger picture, and overlapped cards are hard to read.
+2. Hold cards in a seat zone, overlapped the way the dealer deals them. Each card shows on the picture with its name and confidence, and under **What the game reads** for that seat.
 
-Cards the model is unsure of are listed in grey as ignored. Lower the **Confidence threshold** slider to see whether they count.
+The booth reads each zone on its own, at the camera's full resolution, so every card in a hand keeps enough pixels to be read. Cards outside the zones are not read. Cards the model is unsure of are listed in grey as ignored. Lower the **Confidence threshold** slider to see whether they count.
 
 ## 8. Teach the models your cards and turn marker
 

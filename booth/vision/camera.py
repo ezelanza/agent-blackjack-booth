@@ -34,6 +34,9 @@ class VisionSettings:
 
     source: int | str = 0                 # camera index, stream URL, or a video file (loops)
     fps: float = 6
+    width: int = 1920                     # asked of a USB camera; it gives its nearest size
+    height: int = 1080
+    read_by_zone: bool = True             # run the card model on each zone, not the whole frame
     cards_model: str | None = None
     marker_model: str | None = None       # None: no turn marker
     confidence: float = 0.5               # boxes below this are ignored
@@ -45,6 +48,8 @@ class VisionSettings:
     def from_config(cls, v: dict[str, Any]) -> "VisionSettings":
         cam = v.get("camera", {})
         return cls(source=cam.get("source", 0), fps=cam.get("fps", 6),
+                   width=cam.get("width", 1920), height=cam.get("height", 1080),
+                   read_by_zone=v.get("read_by_zone", True),
                    cards_model=v.get("cards_model"), marker_model=v.get("marker_model"),
                    confidence=v.get("confidence", 0.5), device=v.get("device"),
                    zones_file=v.get("zones_file", "zones.yaml"),
@@ -116,7 +121,7 @@ class OverheadCamera(threading.Thread):
     def run(self) -> None:
         import cv2
 
-        video = _Video(self.settings.source, cv2)
+        video = _Video(self.settings.source, cv2, (self.settings.width, self.settings.height))
         period = 1.0 / self.settings.fps
         while True:
             started = time.monotonic()
@@ -131,9 +136,14 @@ class OverheadCamera(threading.Thread):
 
     def _process(self, frame) -> None:
         detections = []
-        for detector in (self.cards, self.marker):
-            if detector:
-                detections += detector.detect(frame)
+        if self.cards and self.settings.read_by_zone and self.zones:
+            for region in _regions(self.zones):  # each zone at the camera's full resolution
+                detections += self.cards.detect(frame, region)
+            detections = _one_per_place(detections)  # zones that overlap find the same box twice
+        elif self.cards:
+            detections += self.cards.detect(frame)
+        if self.marker:
+            detections += self.marker.detect(frame)
         with self.lock:
             self.frame, self.detections = frame, detections
             if not self.cards and not self.marker:
@@ -165,13 +175,40 @@ class OverheadCamera(threading.Thread):
         return buf.tobytes() if ok else None
 
 
+def _one_per_place(detections: list[Detection], near: float = 0.01) -> list[Detection]:
+    """Keep the strongest of boxes with the same label at the same place."""
+    kept: list[Detection] = []
+    for d in sorted(detections, key=lambda d: -d.conf):
+        if not any(k.label == d.label and abs(k.x - d.x) < near and abs(k.y - d.y) < near for k in kept):
+            kept.append(d)
+    return kept
+
+
+def _regions(zones: list[Zone], margin: float = 0.03) -> list[tuple[float, float, float, float]]:
+    """Each zone's bounding box, a little larger so a card on the zone's edge is read whole."""
+    out = []
+    for z in zones:
+        xs, ys = [p[0] for p in z.points], [p[1] for p in z.points]
+        out.append((max(0.0, min(xs) - margin), max(0.0, min(ys) - margin),
+                    min(1.0, max(xs) + margin), min(1.0, max(ys) + margin)))
+    return out
+
+
 class _Video:
     """An OpenCV capture that reconnects when it fails, and loops video files."""
 
-    def __init__(self, source: int | str, cv2):
-        self.source, self.cv2 = source, cv2
+    def __init__(self, source: int | str, cv2, size: tuple[int, int] = (1920, 1080)):
+        self.source, self.cv2, self.size = source, cv2, size
         self.is_file = isinstance(source, str) and "://" not in source
-        self.cap = cv2.VideoCapture(source)
+        self.cap = self._open()
+
+    def _open(self):
+        cap = self.cv2.VideoCapture(self.source)
+        if isinstance(self.source, int):  # a USB camera: ask for a large picture, compressed so USB keeps up
+            cap.set(self.cv2.CAP_PROP_FOURCC, self.cv2.VideoWriter_fourcc(*"MJPG"))
+            cap.set(self.cv2.CAP_PROP_FRAME_WIDTH, self.size[0])
+            cap.set(self.cv2.CAP_PROP_FRAME_HEIGHT, self.size[1])
+        return cap
 
     def read(self):
         ok, frame = self.cap.read()
@@ -180,7 +217,7 @@ class _Video:
             ok, frame = self.cap.read()
         if not ok:
             self.cap.release()
-            self.cap = self.cv2.VideoCapture(self.source)
+            self.cap = self._open()
             return None
         return frame
 

@@ -35,14 +35,25 @@ class Detector:
         self.model = YOLO(model_path, task="detect")
         self.device = device
 
-    def detect(self, frame) -> list[Detection]:
+    def detect(self, frame, region: tuple[float, float, float, float] | None = None) -> list[Detection]:
+        """Boxes in the frame, or only in ``region`` (x1, y1, x2, y2 as fractions of the frame).
+
+        The model shrinks what it is given to 640 pixels wide, so a small region keeps more
+        of the camera's pixels on each card than the whole frame does.
+        """
         height, width = frame.shape[:2]
+        ox, oy = 0, 0
+        if region:
+            ox, oy = int(region[0] * width), int(region[1] * height)
+            frame = frame[oy:int(region[3] * height), ox:int(region[2] * width)]
+            if frame.size == 0:
+                return []
         extra = {"device": self.device} if self.device else {}
         result = self.model.predict(frame, conf=FLOOR, verbose=False, **extra)[0]
         boxes = result.boxes
         return [
             Detection(label=result.names[int(cls)],
-                      x=(x1 + x2) / 2 / width, y=(y1 + y2) / 2 / height,
-                      box=(x1, y1, x2, y2), conf=conf)
+                      x=(ox + (x1 + x2) / 2) / width, y=(oy + (y1 + y2) / 2) / height,
+                      box=(ox + x1, oy + y1, ox + x2, oy + y2), conf=conf)
             for (x1, y1, x2, y2), cls, conf in zip(boxes.xyxy.tolist(), boxes.cls.tolist(), boxes.conf.tolist())
         ]

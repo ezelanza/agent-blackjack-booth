@@ -56,7 +56,7 @@ def test_weak_boxes_are_kept_for_display_but_not_read():
     from booth.vision.camera import OverheadCamera, VisionSettings
 
     class Fake:
-        def detect(self, frame):
+        def detect(self, frame, region=None):
             return [Detection("8S", 0.2, 0.7, conf=0.74), Detection("5C", 0.15, 0.7, conf=0.38)]
 
     cam = OverheadCamera(VisionSettings(zones={"seat0": [0.0, 0.5, 0.5, 1.0]}, confidence=0.5))
