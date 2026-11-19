@@ -75,11 +75,17 @@ chmod 600 .env
 echo "AGENT_URL=https://$HOST, AGENT_HOST_IP=$IP, and the token"
 
 say "5/6 Trust the cluster's certificate"
-mkdir -p booth-data
-cp "$CA" booth-data/gateway.pem
-[ -f booth-data/config.yaml ] || cp config.example.yaml booth-data/config.yaml
-sed -e 's/^\(  ca_bundle:\) *[^#]*/\1 gateway.pem            /' booth-data/config.yaml > booth-data/config.yaml.new
-mv booth-data/config.yaml.new booth-data/config.yaml
+# On Linux the container creates booth-data as root, so writing there may need sudo.
+mkdir -p booth-data 2>/dev/null || sudo mkdir -p booth-data
+SUDO=
+if ! [ -w booth-data ] || { [ -e booth-data/config.yaml ] && ! [ -w booth-data/config.yaml ]; }; then
+  echo "booth-data belongs to root (the container created it), so this step uses sudo."
+  SUDO=sudo
+fi
+$SUDO cp "$CA" booth-data/gateway.pem
+[ -f booth-data/config.yaml ] || $SUDO cp config.example.yaml booth-data/config.yaml
+sed -e 's/^\(  ca_bundle:\) *[^#]*/\1 gateway.pem            /' booth-data/config.yaml | $SUDO tee booth-data/config.yaml.new >/dev/null
+$SUDO mv booth-data/config.yaml.new booth-data/config.yaml
 grep -n '^  ca_bundle:' booth-data/config.yaml
 
 say "6/6 Restart the booth and test the link"
