@@ -18,7 +18,7 @@ loss, so leaving a hand that will probably lose is a real choice.
 A **count play** earns ``count_bonus`` more: a call that differs from basic
 strategy because of the true count, and matches the index play for that count
 (see ``strategy.py``). It rewards the decision, so it counts whatever the hand's
-result. The count is on the TV, so every player can earn it.
+result. The count is on the TV (``/play``), so every player can earn it.
 
 Each round, every visitor's points are compared with the agent's: the higher
 score wins that round.

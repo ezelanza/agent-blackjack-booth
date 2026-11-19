@@ -170,8 +170,10 @@ let mode = "hold", seatsKey = "", simulated = null;
 // Simulation off: the cards the overhead camera reads at the real table.
 async function toggleSim() {
   const msg = document.getElementById("mode-msg");
+  msg.dataset.busy = "1";
   msg.textContent = simulated ? "Starting the camera…" : "";
   const r = await post(`/api/mode/${simulated ? "camera" : "simulated"}`);
+  delete msg.dataset.busy;
   msg.textContent = r.ok ? "" : (await r.json()).detail;
   if (r.ok && !simulated) post("/api/sim/hold");
 }
@@ -321,6 +323,8 @@ connect((v) => {
   mode = v.sim_paused ? "pause" : v.hold_for_agent ? "hold" : "auto";
   if (simulated === null && v.simulated) post("/api/sim/hold");  // opened in simulation: stop on the agent's turn
   simulated = v.simulated;
+  const why = document.getElementById("mode-msg");  // why the booth is not on the real table
+  if (!why.dataset.busy) why.textContent = simulated && v.camera_error ? `Real table not available: ${v.camera_error}` : "";
   document.getElementById("sim").textContent = `Simulation: ${simulated ? "on" : "off"}`;
   document.getElementById("pause").style.display = simulated ? "" : "none";
   document.getElementById("round").textContent = `Round ${s.round}`;

@@ -19,7 +19,7 @@ agent:
   min_think_seconds: 1.5 # pause before the agent's call appears
 
 vision:
-  mode: simulated        # simulated: virtual table, no cameras; camera: the overhead camera
+  mode: camera           # camera: the real table, read by the overhead camera; simulated: a virtual table. /play switches
   cards_model: models/cards_openvino_model     # 52 card classes, from scripts/export_detector.py
   marker_model: null     # the turn marker, e.g. models/marker_openvino_model; null: no marker, so a stay is seen only when the next player acts
   confidence: 0.5
@@ -33,7 +33,7 @@ vision:
     seat1:  [0.35, 0.40, 0.65, 0.95]
     seat2:  [0.68, 0.40, 0.98, 0.95]
 
-simulation:              # used when vision.mode is simulated
+simulation:              # the simulated table: /play's Simulation button, or vision.mode: simulated
   seed: 7
   step_seconds: 0.8      # one physical action (a card, a marker move, cards taken away) per step
   visitors:

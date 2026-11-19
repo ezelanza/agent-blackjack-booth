@@ -5,7 +5,6 @@ Pages:
 - ``/``        Home: links to every page.
 - ``/play``    The game for the TV: the table, Ace's call, the scoreboard, and the agent platform.
                Its Simulation button switches between the real table and the simulated one.
-- ``/tv``      The older TV page: hands, the score against the agent, its count and talk, round review.
 - ``/dealer``  Dealer screen: what to do next and any problem the camera found.
                With a real table it has no inputs; the dealer only follows it. In simulated
                mode it can pause the virtual dealer and deal one action at a time.
@@ -74,8 +73,9 @@ class Booth:
         self.empty_table = None  # photo of the empty table, for teaching the marker on /train
         self.mode = ""
         wanted = cfg["vision"]["mode"]
-        if self.set_mode(wanted) and wanted != "simulated":
-            self.set_mode("simulated")  # the camera cannot read cards yet; set_mode said why
+        if self.set_mode(wanted, wait_s=10) and wanted != "simulated":
+            print(f"Camera mode is not available: {self.camera_error}. Starting on the simulated table.", flush=True)
+            self.set_mode("simulated")
 
     def _agent(self) -> Any:
         """The agent, with its own session for each table."""
@@ -98,14 +98,14 @@ class Booth:
         table = Table(t["players"], t.get("agent_name", "Ace"), t.get("agent_seat"), rules)
         return Game(mode, table, self.camera(), 0.2, self._agent())
 
-    def set_mode(self, mode: str) -> str | None:
+    def set_mode(self, mode: str, wait_s: float = 3) -> str | None:
         """Play on the real table (``camera``) or the simulated one. Returns why not, or None."""
         if mode not in ("camera", "simulated"):
             return f"unknown mode: {mode}"
         if mode == "camera":
             cam = self.camera()
             status = cam.load_detectors()
-            for _ in range(30):  # a camera that was just opened takes a moment for its first picture
+            for _ in range(int(wait_s * 10)):  # a camera that was just opened takes a moment for its first picture
                 if cam.frame is not None:
                     break
                 time.sleep(0.1)
@@ -391,11 +391,6 @@ async def ws(socket: WebSocket):
 @app.get("/")
 async def home_page():
     return FileResponse(STATIC / "home.html")
-
-
-@app.get("/tv")
-async def table_page():
-    return FileResponse(STATIC / "table.html")
 
 
 @app.get("/dealer")

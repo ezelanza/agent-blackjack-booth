@@ -8,7 +8,7 @@ An overhead camera reads the cards, so nobody types during play. Ace is a LangCh
 
 | Part | Where it runs | Guide |
 |---|---|---|
-| 1. Run the booth on a simulated table | Any computer with Docker | [Below](#1-run-the-booth) |
+| 1. Run the booth; it plays on a simulated table until the camera is set up | Any computer with Docker | [Below](#1-run-the-booth) |
 | 2. Deploy the agent on Agent Toolkit | A Kubernetes cluster | [deploy/eks/README.md](deploy/eks/README.md) |
 | 3. Set up the real table: camera, zones, detectors | The booth PC | [INSTALL.md](INSTALL.md), steps 6 to 8 |
 
@@ -30,7 +30,7 @@ The first start builds the container, in a few minutes. Check it:
 ./booth.sh status
 ```
 
-Expected: the `booth` service is `healthy`. Then open <http://localhost:8000/play>. A simulated dealer deals to two simulated visitors and stops on Ace's turn. Ace's call appears in large letters, with a button to carry it out.
+Expected: the `booth` service is `healthy`. Then open <http://localhost:8000/play>. The booth plays on the real table, but without a camera it starts on the simulated one, and the header says why. A simulated dealer deals to two simulated visitors and stops on Ace's turn. Ace's call appears in large letters, with a button to carry it out.
 
 ### 2. Deploy the agent
 
@@ -59,7 +59,9 @@ From a Mac on a network that blocks the cluster's load balancer, `deploy/eks/dem
 
 ### 3. Set up the real table
 
-Follow [INSTALL.md](INSTALL.md) from step 6: draw the camera's zones, test card detection, and teach the detectors your deck and turn marker. Then on `/play`, click **Simulation** to turn it off and play on the real table. To start on the real table, set `vision.mode: camera` in `booth-data/config.yaml` and run `./booth.sh restart`.
+Follow [INSTALL.md](INSTALL.md) from step 6: draw the camera's zones, test card detection, and teach the detectors your deck and turn marker. Then run `./booth.sh restart`. The booth starts on the real table, and **Simulation** in the `/play` header switches to the simulated table and back.
+
+A `booth-data/config.yaml` created before 2026-11-19 has `vision.mode: simulated`. Change it to `camera` to start on the real table.
 
 ### If something goes wrong
 
@@ -79,7 +81,6 @@ Open `http://<booth-pc>:8000`. The home page links to every page, and every othe
 |---|---|
 | `http://<booth-pc>:8000/` | Home: links to every page, and whether the agent platform is up |
 | `http://<booth-pc>:8000/play` | The game, for the TV: the real table or the simulated one (the **Simulation** button), Ace's call, the scoreboard, player names, and the agent platform's status |
-| `http://<booth-pc>:8000/tv` | The TV: hands, the score against Ace, its count and talk, and a review of each round |
 | `http://<booth-pc>:8000/dealer` | The dealer screen: the next step and any misread |
 | `http://<booth-pc>:8000/camera` | What the camera sees, with detections |
 | `http://<booth-pc>:8000/setup`, `/detect`, `/train` | Before the booth opens: zones, detection test, training |
@@ -147,7 +148,7 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `vision.mode` | `simulated` | The table the booth starts on. `camera` reads the real table; without a camera picture or the card model, the booth starts simulated. `/play` switches while it runs |
+| `vision.mode` | `camera` | The table the booth starts on. `camera` reads the real table; without a camera picture or the card model, the booth starts on the simulated table. `simulated` always starts there. `/play` switches while it runs |
 | `table.players` | `Seat 1`, `Seat 2` | Visitor names on the real table; `/play` renames them while it runs |
 | `agent.url` | `null` | The agent service. `AGENT_URL` in `.env` overrides it. |
 | `agent.ca_bundle` | `null` | PEM file to trust the cluster's self-signed certificate |

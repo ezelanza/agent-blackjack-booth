@@ -1,6 +1,6 @@
 # Install the blackjack booth
 
-This guide runs the booth in a container on one computer, plays a simulated game, and marks the table for the camera. You need about 10 minutes, plus a few minutes for the first build.
+This guide runs the booth in a container on one computer, plays a simulated game, and sets up the real table: the camera's zones and the detectors. You need about 10 minutes, plus a few minutes for the first build.
 
 You need:
 
@@ -8,7 +8,7 @@ You need:
 - This folder, `agent-blackjack-booth`.
 - A camera above the table. See [Cameras and the container](#cameras-and-the-container): on macOS and Windows the camera must be a network stream.
 
-The container holds the table side of the booth: the table state, the TV and dealer screens, the camera and detection, and the simulated table. The agent runs elsewhere, and the booth reaches it with `AGENT_URL` (step 9). Until then, the booth plays the agent's math itself.
+The container holds the table side of the booth: the table state, the game and dealer screens, the camera and detection, and the simulated table. The agent runs elsewhere, and the booth reaches it with `AGENT_URL` (step 9). Until then, the booth plays the agent's math itself.
 
 ## 1. Start the booth
 
@@ -57,9 +57,9 @@ Expected: `53 passed`.
 
 ## 5. Watch a simulated game
 
-Open <http://localhost:8000/tv>. A simulated dealer and two simulated visitors play against the agent. Rounds start on their own.
+The booth plays on the real table. Until the camera gives a picture and the card model is ready, it starts on the simulated table, and the `/play` header says why.
 
-To play the dealer for the agent, open <http://localhost:8000/play>. The simulated dealer deals and plays the visitors, and stops on the agent's turn. The agent decides on the agent platform, its call appears in large letters (for example **Ace: One more. I need a card.**), and one button carries it out: **Deal Ace a card**, **Done, Ace stays**, or **Take Ace's cards away**. Then the dealing goes on until the agent's next turn.
+Open <http://localhost:8000/play>, the page for the booth's TV. The simulated dealer deals and plays the visitors, and stops on the agent's turn. The agent decides on the agent platform, its call appears in large letters (for example **Ace: One more. I need a card.**), and one button carries it out: **Deal Ace a card**, **Done, Ace stays**, or **Take Ace's cards away**. Then the dealing goes on until the agent's next turn.
 
 The page also has:
 
@@ -124,7 +124,7 @@ Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and 
 
 ## 9. Connect the agent
 
-The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [README.md](README.md#2-deploy-the-agent), part 2. If the agent cannot be reached, the booth plays the agent's math for that decision, and the round review on the TV shows `agent service unavailable`.
+The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [README.md](README.md#2-deploy-the-agent), part 2. If the agent cannot be reached, the booth plays the agent's math for that decision, and **Decided by** on `/play` shows who decided instead of the agent's decide tool.
 
 To check the connection, open <http://localhost:8000/dealer> and click **Check agent**. Expected: `Health: ✔ up`. After the agent's next turn, the last decision shows `✔ agent service at <host>`, and `Table talk: ✔ written by <model>` when the model answered in time.
 
@@ -145,7 +145,6 @@ Open `http://<booth-pc>:8000`: the home page links to every page, and every othe
 |---|---|
 | Home | `http://<booth-pc>:8000/` |
 | The game | `http://<booth-pc>:8000/play` |
-| TV | `http://<booth-pc>:8000/tv` |
 | Dealer screen | `http://<booth-pc>:8000/dealer` |
 | Camera view | `http://<booth-pc>:8000/camera` |
 | Table setup | `http://<booth-pc>:8000/setup` |
@@ -167,4 +166,4 @@ Replace `<booth-pc>` with the computer's IP address. All devices must be on the 
 
 ## Next steps
 
-Playing with real cards needs two detectors: one for cards, which comes with the container, and one for the turn marker, which you train on `/train`. See **Set up the camera** in [README.md](README.md). Once they are installed, open <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of a seat, and check that each seat shows the right cards and the marker's seat. Then on `/play`, click **Simulation** to turn it off and play on the real table.
+Playing with real cards needs two detectors: one for cards, which comes with the container, and one for the turn marker, which you train on `/train`. See **Set up the camera** in [README.md](README.md). Once they are installed, open <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of a seat, and check that each seat shows the right cards and the marker's seat. Then run `./booth.sh restart`: the booth starts on the real table. A `booth-data/config.yaml` created before 2026-11-19 has `vision.mode: simulated`; change it to `camera` first.

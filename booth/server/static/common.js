@@ -33,8 +33,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>${BASE_CSS}</style>`);
 // Every page of the booth, for the home page (/) and the ☰ Menu on every other page.
 const BOOTH_PAGES = [
   { title: "At the booth", pages: [
-    { name: "Play", url: "/play", what: "The game: Ace's call, the scoreboard, player names, and the agent platform" },
-    { name: "TV", url: "/tv", what: "Hands, the score against Ace, its count and talk, and a review of each round" },
+    { name: "Play", url: "/play", what: "The game, for the TV: Ace's call, the scoreboard, player names, and the agent platform" },
     { name: "Dealer", url: "/dealer", what: "The dealer's next step and any misread card" },
     { name: "Camera", url: "/camera", what: "What the overhead camera sees, with detections" },
   ] },
