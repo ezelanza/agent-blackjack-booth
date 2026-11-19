@@ -61,8 +61,6 @@ From a Mac on a network that blocks the cluster's load balancer, `deploy/eks/dem
 
 Follow [INSTALL.md](INSTALL.md) from step 6: draw the camera's zones, test card detection, and teach the detectors your deck and turn marker. Then run `./booth.sh restart`. The booth starts on the real table, and **Simulation** in the `/play` header switches to the simulated table and back.
 
-A `booth-data/config.yaml` created before 2026-11-19 has `vision.mode: simulated`. Change it to `camera` to start on the real table.
-
 ### If something goes wrong
 
 | Problem | Fix |

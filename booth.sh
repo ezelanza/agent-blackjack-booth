@@ -27,6 +27,15 @@ compose() {
   docker compose $files "$@"
 }
 
+# Once: a config.yaml from before 2026-11-19 starts on the simulated table. Start on the real one;
+# the Simulation button on /play still switches. After this, a mode you set yourself is kept.
+real_table_default() {
+  cfg=booth-data/config.yaml
+  [ -f "$cfg" ] && [ ! -f booth-data/.real-table-default ] || return 0
+  sed -i.bak 's/^  mode: simulated /  mode: camera    /' "$cfg" && rm -f "$cfg.bak"
+  touch booth-data/.real-table-default
+}
+
 started() {
   camera="${CAMERA_DEVICE:-$(ls /dev/video* 2>/dev/null | head -n 1)}"
   echo
@@ -39,10 +48,10 @@ started() {
 }
 
 case "${1:-}" in
-  start)   compose up -d --build; started ;;
+  start)   real_table_default; compose up -d --build; started ;;
   stop)    compose down ;;
-  restart) compose down; compose up -d; started ;;
-  update)  git pull; compose up -d --build; started ;;
+  restart) real_table_default; compose down; compose up -d; started ;;
+  update)  git pull; exec "$0" start ;;  # the new booth.sh does the rest
   logs)    compose logs -f booth ;;
   status)  compose ps ;;
   run)     shift; compose exec booth "$@" ;;
