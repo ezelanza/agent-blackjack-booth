@@ -1,0 +1,100 @@
+#!/bin/sh
+# Connect the booth on this computer to the agent on the EKS cluster, then test it.
+#
+#   scripts/connect_agent.sh [load-balancer]
+#
+# Run it from the repository on the booth PC, on a network that allows outbound
+# HTTPS (not the Intel network). It asks for the agent's token once, checks it,
+# writes .env and booth-data/config.yaml, restarts the booth, and tests the link.
+# Run it again any time; it keeps a token that still works.
+#
+# load-balancer  the gateway's load balancer, a DNS name or an IP. Default: the
+#                one in deploy/eks/README.md, step 4. AGENT_LB also sets it.
+set -e
+cd "$(dirname "$0")/.."
+
+HOST=agent.blackjack.example.com
+LB=${1:-${AGENT_LB:-k8s-envoygat-envoyenv-a704bcf08d-5161e836280d3cd6.elb.us-east-1.amazonaws.com}}
+CA=deploy/eks/gateway-ca.pem
+say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+fail() { printf '\n\033[31mStopped: %s\033[0m\n' "$*"; exit 1; }
+
+say "1/6 Find the load balancer"
+case "$LB" in
+  *[!0-9.]*) IP=$(getent ahostsv4 "$LB" 2>/dev/null | awk 'NR == 1 {print $1}') ;;
+  *)         IP=$LB ;;
+esac
+[ -n "$IP" ] || fail "cannot resolve $LB. Check the internet connection, or pass the load balancer's IP."
+echo "$HOST -> $IP"
+
+# Every request goes to $IP with the agent's name, and trusts the cluster's root CA.
+agent_curl() { curl -s --max-time 15 --cacert "$CA" --resolve "$HOST:443:$IP" "$@"; }
+
+say "2/6 Reach the agent"
+answer=$(agent_curl "https://$HOST/healthz") || fail "no answer from $IP on port 443. This network blocks the load balancer, or the cluster is down (deploy/eks/cluster.sh status on the Mac)."
+case "$answer" in
+  *'"ok"'*) echo "The agent is up: $answer" ;;
+  *Jwt*)    fail "the gateway asks for a Keycloak login on the agent's route. Apply the agent's SecurityPolicy in deploy/eks/agent.yaml (deploy/eks/cluster.sh agent on the Mac)." ;;
+  *)        fail "unexpected answer from the agent: $answer" ;;
+esac
+
+# 422: the token works (the empty state is not the agent's turn). 401: it does not.
+token_works() {
+  code=$(agent_curl -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+    -H "Authorization: Bearer $1" -d '{"state":{}}' "https://$HOST/sessions/connect-check/play")
+  [ "$code" = 422 ]
+}
+
+say "3/6 The agent's token"
+TOKEN=$(sed -n 's/^AGENT_TOKEN=//p' .env 2>/dev/null | tail -n 1)
+if [ -n "$TOKEN" ] && token_works "$TOKEN"; then
+  echo "The token in .env works."
+else
+  echo "On the Mac, show it with: cat ~/.blackjack-agent-token"
+  while :; do
+    printf 'Type the token: '
+    read -r TOKEN
+    TOKEN=$(printf '%s' "$TOKEN" | tr -d '[:space:]')
+    token_works "$TOKEN" && break
+    echo "The agent refused it (${#TOKEN} characters typed). Try again, or Ctrl+C to stop."
+  done
+  echo "The token works."
+fi
+
+say "4/6 Write .env"
+touch .env
+grep -v -e '^AGENT_URL=' -e '^AGENT_TOKEN=' -e '^AGENT_HOST=' -e '^AGENT_HOST_IP=' .env > .env.new || true
+cat >> .env.new <<EOF
+AGENT_URL=https://$HOST
+AGENT_TOKEN=$TOKEN
+AGENT_HOST=$HOST
+AGENT_HOST_IP=$IP
+EOF
+mv .env.new .env
+chmod 600 .env
+echo "AGENT_URL=https://$HOST, AGENT_HOST_IP=$IP, and the token"
+
+say "5/6 Trust the cluster's certificate"
+mkdir -p booth-data
+cp "$CA" booth-data/gateway.pem
+[ -f booth-data/config.yaml ] || cp config.example.yaml booth-data/config.yaml
+sed -e 's/^\(  ca_bundle:\) *[^#]*/\1 gateway.pem            /' booth-data/config.yaml > booth-data/config.yaml.new
+mv booth-data/config.yaml.new booth-data/config.yaml
+grep -n '^  ca_bundle:' booth-data/config.yaml
+
+say "6/6 Restart the booth and test the link"
+./booth.sh restart
+printf 'Waiting for the booth'
+for _ in $(seq 1 60); do
+  curl -s -o /dev/null http://localhost:8000/api/state && break
+  printf .; sleep 2
+done
+echo
+check=$(curl -s -X POST http://localhost:8000/api/agent/check) || fail "the booth did not start. Read ./booth.sh logs."
+case "$check" in
+  *'"ok":true'*'"host":null'*) fail "the booth is playing the math itself, so it did not read AGENT_URL. Check .env, then ./booth.sh restart." ;;
+  *'"ok":true'*) printf '\n\033[32mConnected.\033[0m %s\n' "$check"
+                 echo "Open http://localhost:8000/play. After Ace's next turn, Agent platform shows a green dot."
+                 echo "The first model call after a cluster restart can take about 80 seconds." ;;
+  *) fail "the booth cannot reach the agent: $check" ;;
+esac

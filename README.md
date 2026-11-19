@@ -36,31 +36,22 @@ Expected: the `booth` service is `healthy`. Then open <http://localhost:8000/pla
 
 Follow [deploy/eks/README.md](deploy/eks/README.md). It creates an AWS EKS cluster, installs Agent Toolkit with Toolkit Manager, and deploys the agent. On a cluster that already runs Agent Toolkit, follow its step 5 only, with your own image registry.
 
-Then connect the booth to the agent. The guide's examples use the domain `blackjack.example.com`:
+Then connect the booth to the agent, on a network that allows outbound HTTPS to the cluster's load balancer:
 
-1. Map the agent's name to the cluster's load balancer, and save the cluster's certificate in `booth-data`:
+```bash
+scripts/connect_agent.sh
+```
 
-   ```bash
-   echo "<load-balancer-ip> agent.blackjack.example.com" | sudo tee -a /etc/hosts
-   openssl s_client -connect agent.blackjack.example.com:443 -servername agent.blackjack.example.com </dev/null 2>/dev/null \
-     | openssl x509 > booth-data/gateway.pem
-   ```
+The script asks for the agent's token (printed in the guide's step 5) and checks it with the agent. It then writes the agent's address, token, and load balancer IP to `.env`, trusts the cluster's root CA (`deploy/eks/gateway-ca.pem`), restarts the booth, and tests the link. It stops with the reason at the first step that fails. For another cluster, pass its load balancer: `scripts/connect_agent.sh <dns-name-or-ip>`, and replace `deploy/eks/gateway-ca.pem` with that cluster's `env/local/logs/ai-solutions-ca.crt`.
 
-   `deploy/eks/README.md`, step 4, shows how to find the load balancer's IP.
+What it sets:
 
-2. In `booth-data/config.yaml`, set `agent.ca_bundle: gateway.pem`.
-3. Put the agent's address and token in a `.env` file next to `booth.sh`:
-
-   ```
-   AGENT_URL=https://agent.blackjack.example.com
-   AGENT_TOKEN=<token printed in step 5>
-   ```
-
-4. Restart the booth:
-
-   ```bash
-   ./booth.sh restart
-   ```
+| Setting | Value | Why |
+|---|---|---|
+| `AGENT_URL` in `.env` | `https://agent.blackjack.example.com` | The agent's route on the gateway |
+| `AGENT_TOKEN` in `.env` | The agent's token | The agent refuses requests without it |
+| `AGENT_HOST_IP` in `.env` | The load balancer's IP | `booth.sh` then adds `docker-compose.agent.yml`, which maps the agent's name inside the container. A container does not read the computer's `/etc/hosts`. |
+| `agent.ca_bundle` in `booth-data/config.yaml` | `gateway.pem` | The gateway's certificate is signed by the cluster's own root CA |
 
 Check it: on `/play`, after Ace's next turn, **Agent platform** shows a green dot and **Decided by: the agent's decide tool**, the agent's pod, and the model that wrote Ace's line.
 
@@ -171,6 +162,7 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 | `booth/server/` | The booth server and its pages |
 | `booth/sim.py` | The simulated table |
 | `booth.sh`, `Dockerfile`, `docker-compose*.yml` | The booth container |
+| `scripts/connect_agent.sh` | Connects the booth to the agent on the cluster and tests the link |
 | `deploy/` | The agent's image (`agent.Dockerfile`), and a manifest for a cluster with an ingress (`blackjack-agent.yaml`) |
 | `deploy/eks/` | AWS EKS: the cluster, the toolkit settings, the agent's manifest, and the `cluster.sh` and `demo.sh` scripts |
 | `tests/` | Rules, table, simulation, the agent, and its service. Run `pytest`. |

@@ -10,6 +10,7 @@
 #   ./booth.sh run ...   run a command in the booth, e.g. ./booth.sh run python scripts/check_camera.py
 #
 # The camera: the first /dev/video* device. CAMERA_DEVICE=/dev/video2 picks another.
+# The agent: scripts/connect_agent.sh writes AGENT_URL, AGENT_TOKEN, and AGENT_HOST_IP to .env.
 set -e
 cd "$(dirname "$0")"
 
@@ -19,6 +20,9 @@ compose() {
   if [ -n "$camera" ]; then
     files="$files -f docker-compose.camera.yml"
     export CAMERA_DEVICE="$camera"
+  fi
+  if grep -q '^AGENT_HOST_IP=.' .env 2>/dev/null; then
+    files="$files -f docker-compose.agent.yml"
   fi
   docker compose $files "$@"
 }

@@ -1,0 +1,7 @@
+# The agent's name on the cluster's load balancer, inside the container.
+# booth.sh adds this file when .env sets AGENT_HOST_IP (scripts/connect_agent.sh
+# writes it). A container does not read this computer's /etc/hosts.
+services:
+  booth:
+    extra_hosts:
+      - "${AGENT_HOST:-agent.blackjack.example.com}:${AGENT_HOST_IP}"

@@ -210,7 +210,7 @@ kubectl rollout status deploy/blackjack-agent -n blackjack-booth
 kubectl run bj-check -n blackjack-booth --rm -i --restart=Never --image=curlimages/curl -- curl -s http://blackjack-agent/healthz
 ```
 
-The response is `{"status":"ok"}`. The agent is served at `https://agent.blackjack.example.com` on the gateway.
+The response is `{"status":"ok"}`. The agent is served at `https://agent.blackjack.example.com` on the gateway. The booth PC connects to it with `scripts/connect_agent.sh` (the repository's README, part 2). `gateway-ca.pem` in this folder is this cluster's root CA, from `env/local/logs/ai-solutions-ca.crt`. Replace it after a new install.
 
 ## Stop and start
 
