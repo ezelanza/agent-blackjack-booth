@@ -26,6 +26,7 @@ The first start builds the container: it downloads about 2.5 GB and takes a few 
 | Start | `./booth.sh start` |
 | Stop | `./booth.sh stop` |
 | Restart, after editing `booth-data/config.yaml` or plugging in the camera | `./booth.sh restart` |
+| Open the game, LiteLLM, and Langfuse in one browser window (start and restart do it on Ubuntu) | `./booth.sh screens` |
 | Get the latest version | `./booth.sh update` |
 | See the log | `./booth.sh logs` |
 | Check it is running | `./booth.sh status` (shows `healthy` after about 30 seconds) |
@@ -125,6 +126,8 @@ Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and 
 ## 9. Connect the agent
 
 The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [README.md](README.md#2-deploy-the-agent), part 2. If the agent cannot be reached, the booth plays the agent's math for that decision, and **Decided by** on `/play` shows who decided instead of the agent's decide tool.
+
+Once it is connected, `./booth.sh start` and `restart` open one Chrome window with the game, LiteLLM, and Langfuse. Sign in to LiteLLM and Langfuse as `platform-admin` the first time; the window keeps the login.
 
 To check the connection, open <http://localhost:8000/dealer> and click **Check agent**. Expected: `Health: ✔ up`. After the agent's next turn, the last decision shows `✔ agent service at <host>`, and `Table talk: ✔ written by <model>` when the model answered in time.
 

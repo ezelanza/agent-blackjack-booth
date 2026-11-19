@@ -55,6 +55,8 @@ What it sets:
 
 Check it: on `/play`, after Ace's next turn, **Agent platform** shows a green dot and **Decided by: the agent's decide tool**, the agent's pod, and the model that wrote Ace's line.
 
+On the booth PC (Ubuntu, with Chrome or Chromium), `./booth.sh start` opens the game, LiteLLM, and Langfuse in one browser window, once `scripts/connect_agent.sh` has run. `./booth.sh screens` opens it again.
+
 From a Mac on a network that blocks the cluster's load balancer, `deploy/eks/demo.sh start` opens tunnels to the cluster, starts the booth, and opens the game, LiteLLM, and Langfuse in one browser window.
 
 ### 3. Set up the real table

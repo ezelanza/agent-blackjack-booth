@@ -8,6 +8,7 @@
 #   ./booth.sh logs      follow the log (Ctrl+C stops following, not the booth)
 #   ./booth.sh status    is it running?
 #   ./booth.sh run ...   run a command in the booth, e.g. ./booth.sh run python scripts/check_camera.py
+#   ./booth.sh screens   open the game, LiteLLM, and Langfuse in one browser window (start does it)
 #
 # The camera: the first /dev/video* device. CAMERA_DEVICE=/dev/video2 picks another.
 # The agent: scripts/connect_agent.sh writes AGENT_URL, AGENT_TOKEN, and AGENT_HOST_IP to .env.
@@ -45,6 +46,10 @@ started() {
   else
     echo "Camera: none found. The simulated table works; for a real table, plug in the USB camera and run ./booth.sh restart."
   fi
+  # On the booth's own screen (Linux with a desktop), open the game, LiteLLM, and Langfuse.
+  if [ "$(uname)" = Linux ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
+    scripts/open_screens.sh || true
+  fi
 }
 
 case "${1:-}" in
@@ -55,5 +60,6 @@ case "${1:-}" in
   logs)    compose logs -f booth ;;
   status)  compose ps ;;
   run)     shift; compose exec booth "$@" ;;
-  *)       sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  screens) scripts/open_screens.sh ;;
+  *)       sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
