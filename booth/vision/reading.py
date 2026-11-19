@@ -4,10 +4,11 @@ Two steps, each a plain function or class with no camera involved:
 
 1. ``read_frame``: one frame's detections -> an ``Observation``: the dealer's
    cards, each seat's cards, and where the turn marker is.
-2. ``Stabilizer``: report a zone's reading only once it has held for most of
-   the recent frames, so a hand passing over the table is ignored. Each zone
-   is judged on its own, so a card flickering in one seat does not hold back
-   the others.
+2. ``Stabilizer``: count a card in a zone only once it has been seen there in
+   most of the recent frames, and drop it only once it has been missing from
+   most of them, so a hand passing over the table is ignored. Each card is
+   judged on its own: a card partly covered by the next one, and so missed in
+   some frames, does not hold back the rest of the hand.
 
 A card model usually finds a card's two corner indexes, so one card can give
 two boxes. With one deck every card is unique, so boxes with the same label
@@ -84,9 +85,11 @@ def read_frame(detections: list[Detection], zones: list[Zone]) -> Observation:
 class Stabilizer:
     """Keeps each zone's reading steady.
 
-    A zone's reading changes only when the new reading appears in at least
-    ``min_hits`` of the last ``window`` frames. Zones are the dealer, each
-    seat, and the turn marker, each judged on its own.
+    Zones are the dealer, each seat, and the turn marker, each judged on its
+    own. In a card zone, a card joins the reading when it is in at least
+    ``min_hits`` of the last ``window`` frames, and leaves it when it is missing
+    from at least ``min_hits`` of them. The marker changes when a new place
+    holds for ``min_hits`` of the last ``window`` frames.
     """
 
     def __init__(self, seats: list[int], window: int = 10, min_hits: int = 7):
@@ -100,10 +103,22 @@ class Stabilizer:
         for key in self.keys:
             history = self.history[key]
             history.append(_zone_value(obs, key))
-            value, hits = Counter(history).most_common(1)[0]
-            if hits >= self.min_hits:
-                self.steady[key] = value
+            if key == MARKER:
+                value, hits = Counter(history).most_common(1)[0]
+                if hits >= self.min_hits:
+                    self.steady[key] = value
+            else:
+                self.steady[key] = self._cards(history, self.steady[key])
         return self.observation()
+
+    def _cards(self, history: deque, steady: tuple) -> tuple:
+        """A card zone's steady cards, left to right."""
+        hits = Counter(card for frame in history for card in frame)
+        keep = [c for c in steady if len(history) - hits[c] < self.min_hits]  # not missing for long
+        keep += [c for c, n in hits.items() if n >= self.min_hits and c not in keep]
+        # Left to right as in the latest frame that shows them all; else the order they came in.
+        full = next((f for f in reversed(history) if set(keep) <= set(f)), None)
+        return tuple(sorted(keep, key=full.index)) if full else tuple(keep)
 
     def observation(self) -> Observation:
         seats = {key: list(value) for key, value in self.steady.items() if isinstance(key, int) and value}

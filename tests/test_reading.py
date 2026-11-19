@@ -67,3 +67,24 @@ def test_weak_boxes_are_kept_for_display_but_not_read():
     cam.settings.confidence = 0.3                             # the /detect slider
     cam._process(np.zeros((10, 10, 3), np.uint8))
     assert [str(c) for c in cam.reading.seats[0]] == ["5c", "8s"]
+
+
+def test_a_partly_covered_card_does_not_hold_back_the_hand():
+    s = Stabilizer(seats=[0], window=10, min_hits=7)
+    a, b, c = parse("9H"), parse("7C"), parse("5D")
+    for i in range(20):  # the middle card is missed in every fourth frame, never at the same time as the others
+        s.push(Observation(seats={0: [a, c] if i % 4 == 0 else [a, b, c]}))
+    assert s.observation().seats[0] == [a, b, c]
+
+
+def test_a_card_taken_away_leaves_the_hand():
+    s = Stabilizer(seats=[0], window=10, min_hits=7)
+    a, b = parse("9H"), parse("7C")
+    for _ in range(10):
+        s.push(Observation(seats={0: [a, b]}))
+    for _ in range(3):  # a hand hides one card for a moment: it stays
+        s.push(Observation(seats={0: [a]}))
+    assert s.observation().seats[0] == [a, b]
+    for _ in range(7):  # gone for good
+        s.push(Observation(seats={0: [a]}))
+    assert s.observation().seats[0] == [a]
