@@ -50,11 +50,11 @@ TOKEN=$(sed -n 's/^AGENT_TOKEN=//p' .env 2>/dev/null | tail -n 1)
 if [ -n "$TOKEN" ] && token_works "$TOKEN"; then
   echo "The token in .env works."
 else
-  echo "On the Mac, show it with: cat ~/.blackjack-agent-token"
+  echo "On the Mac, show it with: cat ~/.blackjack-agent-token (the 32 characters after AGENT_TOKEN=)"
   while :; do
     printf 'Type the token: '
     read -r TOKEN
-    TOKEN=$(printf '%s' "$TOKEN" | tr -d '[:space:]')
+    TOKEN=$(printf '%s' "$TOKEN" | tr -d '[:space:]' | sed 's/^AGENT_TOKEN=//')
     token_works "$TOKEN" && break
     echo "The agent refused it (${#TOKEN} characters typed). Try again, or Ctrl+C to stop."
   done

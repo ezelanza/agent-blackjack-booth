@@ -85,3 +85,16 @@ spec:
         - kind: Service
           name: blackjack-agent
           port: 80
+---
+# The gateway asks for a Keycloak login on every route. The agent checks its own
+# token (AGENT_TOKEN), so its route opts out, like LiteLLM's.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: blackjack-agent-no-auth
+  namespace: blackjack-booth
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: blackjack-agent
