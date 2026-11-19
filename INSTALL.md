@@ -53,11 +53,11 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Expected: `51 passed`.
+Expected: `53 passed`.
 
 ## 5. Watch a simulated game
 
-Open <http://localhost:8000/>. A simulated dealer and two simulated visitors play against the agent. Rounds start on their own.
+Open <http://localhost:8000/tv>. A simulated dealer and two simulated visitors play against the agent. Rounds start on their own.
 
 To play the dealer for the agent, open <http://localhost:8000/play>. The simulated dealer deals and plays the visitors, and stops on the agent's turn. The agent decides on the agent platform, its call appears in large letters (for example **Ace: One more. I need a card.**), and one button carries it out: **Deal Ace a card**, **Done, Ace stays**, or **Take Ace's cards away**. Then the dealing goes on until the agent's next turn.
 
@@ -138,9 +138,13 @@ To rehearse without a camera, copy a video of the table into `booth-data`, and s
 
 ## The booth's pages
 
+Open `http://<booth-pc>:8000`: the home page links to every page, and every other page has a **☰ Menu** button in its bottom-right corner.
+
 | Screen | Address |
 |---|---|
-| TV | `http://<booth-pc>:8000/` |
+| Home | `http://<booth-pc>:8000/` |
+| The game | `http://<booth-pc>:8000/play` |
+| TV | `http://<booth-pc>:8000/tv` |
 | Dealer screen | `http://<booth-pc>:8000/dealer` |
 | Camera view | `http://<booth-pc>:8000/camera` |
 | Table setup | `http://<booth-pc>:8000/setup` |

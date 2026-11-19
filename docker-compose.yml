@@ -1,6 +1,6 @@
 # The booth in a container. Start it with ./booth.sh start (see booth.sh).
 #
-# Then open http://localhost:8000 (TV), /dealer, and /camera.
+# Then open http://localhost:8000: the home page links to every page.
 # The booth's files are in ./booth-data on this computer: config.yaml (created
 # on first start), zones.yaml, models/, datasets/.
 services:

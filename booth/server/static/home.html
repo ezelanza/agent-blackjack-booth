@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beat the Agent · Blackjack</title>
+  <script src="/common.js"></script>
+  <style>
+    /* Colors and type follow swcatalog.intel.com/developers (dark theme), as on /play. */
+    :root {
+      --bg: #001e50; --panel: #00255f; --line: #005193; --text: #ffffff; --muted: #c9cace; --dim: #8fa3c0;
+      --accent: #00c7fd; --bad: #f88f8f;
+      --display: "intelOneDisplay", "IntelOne Display", "intelOneText", "IntelOne Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --body: "intelOneText", "IntelOne Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); font-size: 16px; }
+    header { display: flex; align-items: center; gap: 24px; padding: 18px 40px; border-bottom: 1px solid var(--line); }
+    .brand { font-family: var(--display); font-weight: 300; font-size: 26px; }
+    .brand b { font-weight: 500; color: var(--accent); }
+    .spacer { flex: 1; }
+    .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+    .dot.ok { background: #3ddc84; } .dot.bad { background: var(--bad); }
+    main { padding: 28px 40px 40px; max-width: 1200px; }
+    h2 { font-family: var(--display); font-weight: 300; font-size: 22px; margin: 28px 0 14px; }
+    h2:first-child { margin-top: 0; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+    a.tile { display: block; padding: 22px 24px; border: 1px solid var(--line); background: var(--panel);
+             color: var(--text); text-decoration: none; min-height: 120px; }
+    a.tile:hover { border-color: var(--accent); }
+    a.tile .name { font-family: var(--display); font-size: 24px; font-weight: 500; color: var(--accent); }
+    a.tile .what { margin-top: 8px; color: var(--muted); font-size: 15px; line-height: 1.35; }
+    a.tile .url { margin-top: 10px; color: var(--dim); font-size: 13px; }
+    .note { margin-top: 28px; color: var(--dim); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Beat the <b>Agent</b> · Blackjack</div>
+    <div class="spacer"></div>
+    <span class="pill"><span class="dot" id="link-dot"></span><span id="link-text">Agent platform: checking</span></span>
+  </header>
+  <main id="main"></main>
+<script>
+document.getElementById("main").innerHTML = BOOTH_PAGES.map((group) => `
+  <h2>${esc(group.title)}</h2>
+  <div class="tiles">${group.pages.map((p) => `
+    <a class="tile" href="${p.url}"><div class="name">${esc(p.name)}</div>
+      <div class="what">${esc(p.what)}</div><div class="url">${esc(p.url)}</div></a>`).join("")}
+  </div>`).join("") +
+  `<div class="note">Every page has a ☰ Menu button in the bottom-right corner that comes back here.</div>`;
+
+fetch("/api/agent/check", { method: "POST" }).then((r) => r.json()).then((h) => {
+  document.getElementById("link-dot").className = "dot" + (!h.host ? "" : h.ok ? " ok" : " bad");
+  document.getElementById("link-text").textContent = !h.host
+    ? "Agent: the booth plays the math itself"
+    : h.ok ? `Agent platform: up (${h.latency_ms} ms)` : "Agent platform: not reachable";
+}).catch(() => { document.getElementById("link-text").textContent = "Agent platform: not checked"; });
+</script>
+</body>
+</html>

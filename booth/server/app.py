@@ -319,6 +319,11 @@ async def ws(socket: WebSocket):
 
 
 @app.get("/")
+async def home_page():
+    return FileResponse(STATIC / "home.html")
+
+
+@app.get("/tv")
 async def table_page():
     return FileResponse(STATIC / "table.html")
 

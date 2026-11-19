@@ -73,10 +73,13 @@ Follow [INSTALL.md](INSTALL.md) from step 6: draw the camera's zones, test card 
 
 ## The booth's pages
 
+Open `http://<booth-pc>:8000`. The home page links to every page, and every other page has a **☰ Menu** button in its bottom-right corner.
+
 | Page | For |
 |---|---|
+| `http://<booth-pc>:8000/` | Home: links to every page, and whether the agent platform is up |
 | `http://<booth-pc>:8000/play` | The game on a simulated table: Ace's call, the scoreboard, player names, and the agent platform's status |
-| `http://<booth-pc>:8000/` | The TV: hands, the score against Ace, its count and talk, and a review of each round |
+| `http://<booth-pc>:8000/tv` | The TV: hands, the score against Ace, its count and talk, and a review of each round |
 | `http://<booth-pc>:8000/dealer` | The dealer screen: the next step and any misread |
 | `http://<booth-pc>:8000/camera` | What the camera sees, with detections |
 | `http://<booth-pc>:8000/setup`, `/detect`, `/train` | Before the booth opens: zones, detection test, training |

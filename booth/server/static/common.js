@@ -29,3 +29,45 @@ const BASE_CSS = `
   .pos { color: #7be38f; } .neg { color: #ff8a80; }
 `;
 document.head.insertAdjacentHTML("beforeend", `<style>${BASE_CSS}</style>`);
+
+// Every page of the booth, for the home page (/) and the ☰ Menu on every other page.
+const BOOTH_PAGES = [
+  { title: "At the booth", pages: [
+    { name: "Play", url: "/play", what: "The game: Ace's call, the scoreboard, player names, and the agent platform" },
+    { name: "TV", url: "/tv", what: "Hands, the score against Ace, its count and talk, and a review of each round" },
+    { name: "Dealer", url: "/dealer", what: "The dealer's next step and any misread card" },
+    { name: "Camera", url: "/camera", what: "What the overhead camera sees, with detections" },
+  ] },
+  { title: "Before the booth opens", pages: [
+    { name: "Zones", url: "/setup", what: "Draw the dealer's and the seats' zones on the camera image" },
+    { name: "Detection test", url: "/detect", what: "Check that cards and the turn marker are read" },
+    { name: "Train", url: "/train", what: "Teach the models your deck and turn marker" },
+  ] },
+];
+
+// A small ☰ Menu button in the bottom-right corner: open it to go to any page.
+document.addEventListener("DOMContentLoaded", () => {
+  if (location.pathname === "/") return;
+  const style = document.createElement("style");
+  style.textContent = `
+    #booth-menu { position: fixed; right: 12px; text-align: right; bottom: 12px; z-index: 9999; font: 14px system-ui, -apple-system, sans-serif; }
+    #booth-menu > button { background: #001e50cc; color: #fff; border: 1px solid #005193; border-radius: 2px;
+                           padding: 6px 12px; cursor: pointer; opacity: .55; font: inherit; }
+    #booth-menu > button:hover, #booth-menu.open > button { opacity: 1; border-color: #00c7fd; }
+    #booth-menu nav { display: none; text-align: left; margin-bottom: 8px; background: #00255f; border: 1px solid #005193; padding: 6px 0; min-width: 210px;
+                      box-shadow: 0 6px 20px #0008; }
+    #booth-menu.open nav { display: block; }
+    #booth-menu nav a { display: block; padding: 7px 16px; color: #fff; text-decoration: none; }
+    #booth-menu nav a:hover { background: #002d6e; color: #00c7fd; }
+    #booth-menu nav a.here { color: #00c7fd; }
+    #booth-menu nav .group { padding: 8px 16px 4px; color: #8fa3c0; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }`;
+  document.head.appendChild(style);
+  const menu = document.createElement("div");
+  menu.id = "booth-menu";
+  menu.innerHTML = `<nav><a href="/">Home</a>${BOOTH_PAGES.map((g) => `<div class="group">${esc(g.title)}</div>` +
+    g.pages.map((p) => `<a href="${p.url}"${p.url === location.pathname ? ' class="here"' : ""}>${esc(p.name)}</a>`).join("")).join("")}</nav>
+    <button type="button">☰ Menu</button>`;
+  menu.querySelector("button").onclick = (e) => { e.stopPropagation(); menu.classList.toggle("open"); };
+  document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.classList.remove("open"); });
+  document.body.appendChild(menu);
+});

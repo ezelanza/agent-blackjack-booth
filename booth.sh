@@ -30,7 +30,7 @@ compose() {
 started() {
   camera="${CAMERA_DEVICE:-$(ls /dev/video* 2>/dev/null | head -n 1)}"
   echo
-  echo "The booth is starting. Open http://localhost:8000 (or http://<this-computer's-ip>:8000)."
+  echo "The booth is starting. Open http://localhost:8000 (or http://<this-computer's-ip>:8000): every page is linked there."
   if [ -n "$camera" ]; then
     echo "Camera: $camera"
   else
