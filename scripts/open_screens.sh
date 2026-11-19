@@ -57,7 +57,19 @@ else
   else
     echo "Screens: LiteLLM and Langfuse will show a certificate warning. Fix: sudo apt install libnss3-tools, then ./booth.sh restart"
   fi
-  OPENED="the game, LiteLLM, and Langfuse (sign in to LiteLLM and Langfuse as platform-admin the first time)"
+  # The platform-admin login for LiteLLM and Langfuse: asked once, kept in .env, printed every time.
+  PASS=$(sed -n 's/^PLATFORM_ADMIN_PASSWORD=//p' .env | tail -n 1)
+  if [ -z "$PASS" ] && [ -t 0 ]; then
+    echo "Screens: LiteLLM and Langfuse need the platform-admin password, once: the one you chose at the"
+    echo "first sign-in, or the first password in deploy/eks/README.md (step 'Sign in'). Enter to skip."
+    printf 'platform-admin password: '
+    read -r PASS
+    if [ -n "$PASS" ]; then
+      echo "PLATFORM_ADMIN_PASSWORD=$PASS" >> .env
+      chmod 600 .env
+    fi
+  fi
+  OPENED="the game, LiteLLM, and Langfuse"
   set -- "$GAME" "https://litellm-ui.$DOMAIN/ui/" "https://langfuse.$DOMAIN/" \
          --host-resolver-rules="MAP *.$DOMAIN $IP"
 fi
@@ -65,3 +77,6 @@ fi
 mkdir -p "$PROFILE"
 nohup "$BROWSER" --user-data-dir="$PROFILE" --no-first-run --new-window "$@" >/dev/null 2>&1 &
 echo "Screens: opened $OPENED."
+if [ -n "${PASS:-}" ]; then
+  echo "LiteLLM and Langfuse login:  user platform-admin   password $PASS"
+fi
