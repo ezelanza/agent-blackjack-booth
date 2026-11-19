@@ -110,7 +110,9 @@
     <div class="sub" id="round"></div>
     <div class="spacer"></div>
     <span class="pill"><span class="dot" id="link-dot"></span><span id="link-text">Agent platform: not checked</span></span>
+    <button class="btn-ghost" id="sim" onclick="toggleSim()">Simulation: off</button>
     <button class="btn-ghost" id="pause" onclick="togglePause()">Pause</button>
+    <span class="note bad" id="mode-msg"></span>
   </header>
 
   <main>
@@ -162,9 +164,17 @@ const CALL = {
 };
 const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
                                           body: body ? JSON.stringify(body) : undefined });
-let mode = "hold", seatsKey = "";
+let mode = "hold", seatsKey = "", simulated = null;
 
-post("/api/sim/hold");  // the simulated dealer deals, and stops on the agent's turn
+// Simulation on: the simulated dealer deals and stops on the agent's turn, one click per call.
+// Simulation off: the cards the overhead camera reads at the real table.
+async function toggleSim() {
+  const msg = document.getElementById("mode-msg");
+  msg.textContent = simulated ? "Starting the camera…" : "";
+  const r = await post(`/api/mode/${simulated ? "camera" : "simulated"}`);
+  msg.textContent = r.ok ? "" : (await r.json()).detail;
+  if (r.ok && !simulated) post("/api/sim/hold");
+}
 
 function act() { post("/api/sim/next"); }
 function togglePause() { post(mode === "pause" ? "/api/sim/hold" : "/api/sim/pause"); }
@@ -224,6 +234,13 @@ function callHtml(v) {
   if (v.thinking || (s.phase === "playing" && cur && cur.is_agent))
     return { html: `<div class="thinking${v.turn && v.turn.hard_spot ? " hard" : ""}"><div class="spinner"></div>
                       <div class="waiting">${esc(a)} is deciding on the agent platform…</div></div>${bustHtml(v)}${routeHtml(v, false)}` };
+  const d = v.link.last;
+  if (!v.simulated && d && d.round === s.round && CALL[d.action]) {  // the dealer carries out the call at the real table
+    const c = CALL[d.action];
+    return { html: `<div class="says">${esc(a)}: ${c.big}<small>${c.say}</small></div>
+                    ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${routeHtml(v, true)}` };
+  }
+  if (!v.simulated) return { html: `<div class="waiting">Watching the table. ${esc(a)} decides on its turn.</div>` };
   if (mode === "pause") return { html: `<div class="waiting">Paused</div>` };
   return { html: `<div class="waiting">The dealer is dealing. The table stops on ${esc(a)}'s turn.</div>` };
 }
@@ -302,6 +319,10 @@ function bustChance(hand, left) {
 connect((v) => {
   const s = v.state;
   mode = v.sim_paused ? "pause" : v.hold_for_agent ? "hold" : "auto";
+  if (simulated === null && v.simulated) post("/api/sim/hold");  // opened in simulation: stop on the agent's turn
+  simulated = v.simulated;
+  document.getElementById("sim").textContent = `Simulation: ${simulated ? "on" : "off"}`;
+  document.getElementById("pause").style.display = simulated ? "" : "none";
   document.getElementById("round").textContent = `Round ${s.round}`;
   document.getElementById("pause").textContent = mode === "pause" ? "Resume" : "Pause";
   document.getElementById("dealer-cards").innerHTML = cards(s.dealer.cards);
@@ -311,13 +332,13 @@ connect((v) => {
   seats.innerHTML = s.seats.map((x) => `
     <div class="seat${x.is_agent ? " agent" : ""}${s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}">
       <div class="who"><span class="name">${esc(x.name)}</span>
-        <span class="tag">${s.current === x.seat ? "Turn" : x.is_agent ? "Agent" : "Simulated"}</span></div>
+        <span class="tag">${s.current === x.seat ? "Turn" : x.is_agent ? "Agent" : v.simulated ? "Simulated" : "Player"}</span></div>
       ${handHtml(x.hand)}
     </div>`).join("");
   const c = callHtml(v);
   const call = document.getElementById("call");
   call.className = `call${c.live ? " live" : ""}`;
-  call.innerHTML = c.html + `<button id="do" onclick="act()" ${c.button ? "" : "disabled"}>${esc(c.button || "")}</button>`;
+  call.innerHTML = c.html + (v.simulated ? `<button id="do" onclick="act()" ${c.button ? "" : "disabled"}>${esc(c.button || "")}</button>` : "");
   document.getElementById("what").textContent = v.last_action || "";
   document.getElementById("deck").textContent = `${s.cards_remaining} cards left in the deck`;
   document.getElementById("alerts").innerHTML = s.alerts.map((a) => `<div>${esc(a)}</div>`).join("");

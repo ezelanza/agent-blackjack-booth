@@ -2,17 +2,21 @@
 
 Pages:
 
-- ``/``        Table TV: hands, the score against the agent, its count and table talk, round review.
+- ``/``        Home: links to every page.
+- ``/play``    The game for the TV: the table, Ace's call, the scoreboard, and the agent platform.
+               Its Simulation button switches between the real table and the simulated one.
+- ``/tv``      The older TV page: hands, the score against the agent, its count and talk, round review.
 - ``/dealer``  Dealer screen: what to do next and any problem the camera found.
                With a real table it has no inputs; the dealer only follows it. In simulated
                mode it can pause the virtual dealer and deal one action at a time.
-- ``/play``    Simulated mode: you deal, one click per action, and the agent says its call.
 - ``/camera``  What the overhead camera sees, with detections.
 - ``/setup``, ``/detect``  Calibration tools, in ``tools.py``.
 - ``/train``    Teach the models your own cards and turn marker, in ``training.py``.
 
-``vision.mode: simulated`` replaces the cameras, the dealer, and the visitors with
-``sim.VirtualTable`` for rehearsals and demos.
+The booth has two tables: the real one, read by the overhead camera, and a simulated one
+(``sim.VirtualTable``: a virtual dealer and visitors) for rehearsals and demos. Each keeps its
+own scoreboard, names, and agent session. ``vision.mode`` picks the one it starts with, and
+``POST /api/mode/{camera|simulated}`` switches while it runs.
 """
 
 from __future__ import annotations
@@ -43,66 +47,119 @@ from . import tools, training
 STATIC = Path(__file__).parent / "static"
 
 
+class Game:
+    """One table and what reads it: the overhead camera, or the simulated dealer and visitors."""
+
+    def __init__(self, mode: str, table: Table, source: Any, period: float, agent: Any):
+        self.mode, self.table, self.source, self.period, self.agent = mode, table, source, period, agent
+        self.recorded_round = 0
+
+
 class Booth:
     def __init__(self, cfg: dict[str, Any]):
         self.cfg = cfg
-        t, v = cfg["table"], cfg["vision"]
-        self.simulated = v["mode"] == "simulated"
-        sim_cfg = cfg.get("simulation", {})
-        visitors = [Visitor(x["name"], x.get("mistake_rate", 0.15)) for x in sim_cfg.get("visitors", [])]
-        players = [x.name for x in visitors] if self.simulated else t["players"]
-        self.table = Table(players, t.get("agent_name", "Ace"), t.get("agent_seat"),
-                           Rules.from_config(cfg.get("rules")))
-        self.session = uuid.uuid4().hex[:8]
         a = cfg["agent"]
-        url = os.getenv("AGENT_URL") or a.get("url")
-        if url:  # the agent runs as a service on Agent Toolkit
-            self.agent = RemoteAgent(url, self.session, token=os.getenv("AGENT_TOKEN"),
-                                     timeout_s=a.get("timeout_seconds", 10) + 2, ca_bundle=a.get("ca_bundle"))
-        else:    # the agent runs in this process
-            self.agent = AgentPlayer(Memory(), self.session, model=a.get("model"),
-                                     use_llm=a.get("use_llm", True), timeout_s=a.get("timeout_seconds", 10),
-                                     ca_bundle=a.get("ca_bundle"))
-        if self.simulated:
-            self.source = VirtualTable(self.table, visitors, seed=sim_cfg.get("seed", 7))
-            self.period = sim_cfg.get("step_seconds", 0.8)
-        else:
-            self.source = OverheadCamera(VisionSettings.from_config(v))
-            status = self.source.load_detectors()
-            if status["cards"] != "ok":
-                raise RuntimeError(f"camera mode needs the card model: {status['cards']}")
-            if v.get("marker_model") and status["marker"] != "ok":
-                raise RuntimeError(f"marker model: {status['marker']}")
-            self.source.start()
-            self.period = 0.2
+        self.url = os.getenv("AGENT_URL") or a.get("url")
+        self.games: dict[str, Game] = {}
+        self.cam: OverheadCamera | None = None  # opened on first use: camera mode or a tool page
         self.lock = asyncio.Lock()
         self.clients: set[WebSocket] = set()
         self.thinking = False
+        self.paused = False       # simulated mode: the virtual dealer waits for the Next button
+        self.hold_for_agent = False  # simulated mode: deal on its own, but wait on the agent's turn
+        self.step_from: int | None = None  # simulated mode: action number when Next was pressed
+        self.camera_error: str | None = None  # why camera mode is not available
+        self.link: dict[str, Any] = {}
+        self.last_sig = ""
+        self.empty_table = None  # photo of the empty table, for teaching the marker on /train
+        self.mode = ""
+        wanted = cfg["vision"]["mode"]
+        if self.set_mode(wanted) and wanted != "simulated":
+            self.set_mode("simulated")  # the camera cannot read cards yet; set_mode said why
+
+    def _agent(self) -> Any:
+        """The agent, with its own session for each table."""
+        a, session = self.cfg["agent"], uuid.uuid4().hex[:8]
+        if self.url:  # the agent runs as a service on Agent Toolkit
+            return RemoteAgent(self.url, session, token=os.getenv("AGENT_TOKEN"),
+                               timeout_s=a.get("timeout_seconds", 10) + 2, ca_bundle=a.get("ca_bundle"))
+        return AgentPlayer(Memory(), session, model=a.get("model"),  # the agent runs in this process
+                           use_llm=a.get("use_llm", True), timeout_s=a.get("timeout_seconds", 10),
+                           ca_bundle=a.get("ca_bundle"))
+
+    def _new_game(self, mode: str) -> Game:
+        t, rules = self.cfg["table"], Rules.from_config(self.cfg.get("rules"))
+        if mode == "simulated":
+            sim_cfg = self.cfg.get("simulation", {})
+            visitors = [Visitor(x["name"], x.get("mistake_rate", 0.15)) for x in sim_cfg.get("visitors", [])]
+            table = Table([x.name for x in visitors], t.get("agent_name", "Ace"), t.get("agent_seat"), rules)
+            return Game(mode, table, VirtualTable(table, visitors, seed=sim_cfg.get("seed", 7)),
+                        sim_cfg.get("step_seconds", 0.8), self._agent())
+        table = Table(t["players"], t.get("agent_name", "Ace"), t.get("agent_seat"), rules)
+        return Game(mode, table, self.camera(), 0.2, self._agent())
+
+    def set_mode(self, mode: str) -> str | None:
+        """Play on the real table (``camera``) or the simulated one. Returns why not, or None."""
+        if mode not in ("camera", "simulated"):
+            return f"unknown mode: {mode}"
+        if mode == "camera":
+            cam = self.camera()
+            status = cam.load_detectors()
+            for _ in range(30):  # a camera that was just opened takes a moment for its first picture
+                if cam.frame is not None:
+                    break
+                time.sleep(0.1)
+            self.camera_error = ("no picture from the camera: plug in the USB camera and run ./booth.sh restart"
+                                 if cam.frame is None else
+                                 f"the card model is not ready: {status['cards']}" if status["cards"] != "ok"
+                                 else f"the marker model is not ready: {status['marker']}"
+                                 if self.cfg["vision"].get("marker_model") and status["marker"] != "ok" else None)
+            if self.camera_error:
+                return self.camera_error
+        if mode == self.mode:
+            return None
+        if mode not in self.games:
+            self.games[mode] = self._new_game(mode)
+        self.mode = mode
+        agent = self.game.agent
+        # Each table starts its own turn, call, and talk; the scoreboard stays with the table.
         self.talk: list[dict[str, Any]] = []
         self.decisions: dict[int, list[dict[str, Any]]] = {}
         self.review: dict[str, Any] | None = None
-        self.recorded_round = 0
-        self.paused = False       # simulated mode: the virtual dealer waits for the Next button
-        self.hold_for_agent = False  # simulated mode: deal on its own, but wait on the agent's turn
         self.turn: dict[str, Any] | None = None  # the agent's current turn: hard spot or routine
         self.awaiting: dict[str, Any] | None = None  # with hold_for_agent: the call the dealer has not carried out yet
-        self.step_from: int | None = None  # simulated mode: action number when Next was pressed
-        self.link: dict[str, Any] = {      # where the agent runs, and its last answer
-            "remote": isinstance(self.agent, RemoteAgent),
-            "host": self.agent.host if isinstance(self.agent, RemoteAgent) else None,
-            "last": None, "health": None}
-        self.last_sig = ""
-        self.preview: OverheadCamera | None = None  # camera for the tools in simulated mode
-        self.empty_table = None  # photo of the empty table, for teaching the marker on /train
+        self.step_from = None
+        self.link = {"remote": isinstance(agent, RemoteAgent),  # where the agent runs, and its last answer
+                     "host": agent.host if isinstance(agent, RemoteAgent) else None,
+                     "last": None, "health": self.link.get("health")}
+        return None
+
+    @property
+    def game(self) -> Game:
+        return self.games[self.mode]
+
+    @property
+    def simulated(self) -> bool:
+        return self.mode == "simulated"
+
+    @property
+    def table(self) -> Table:
+        return self.game.table
+
+    @property
+    def source(self) -> Any:
+        return self.game.source
+
+    @property
+    def agent(self) -> Any:
+        return self.game.agent
 
     def camera(self) -> OverheadCamera:
-        """The overhead camera. In simulated mode it is opened only when a tool page asks."""
-        if not self.simulated:
-            return self.source
-        if self.preview is None:
-            self.preview = OverheadCamera(VisionSettings.from_config(self.cfg["vision"]))
-            self.preview.start()
-        return self.preview
+        """The overhead camera, for camera mode and the tool pages. Opened on first use."""
+        if self.cam is None:
+            self.cam = OverheadCamera(VisionSettings.from_config(self.cfg["vision"]))
+            self.cam.start()
+        return self.cam
 
     # ---- loop --------------------------------------------------------------
 
@@ -119,7 +176,7 @@ class Booth:
                             self.step_from = None
                     self.table.observe(self.source.observe())
                     need = self.table.need_agent
-                    finished = self.table.phase == "results" and self.recorded_round != self.table.round_no
+                    finished = self.table.phase == "results" and self.game.recorded_round != self.table.round_no
                 if finished:
                     await self.finish_round()
                 if need and not self.thinking:
@@ -127,7 +184,7 @@ class Booth:
                 await self.broadcast()
             except Exception as exc:  # keep the booth alive; show the problem on the dealer screen
                 self.table.alerts.append(f"Server error: {type(exc).__name__}: {exc}")
-            await asyncio.sleep(max(0.0, self.period - (time.monotonic() - t0)))
+            await asyncio.sleep(max(0.0, self.game.period - (time.monotonic() - t0)))
 
     def holding(self) -> bool:
         """With hold_for_agent, the virtual dealer stops while the agent decides, and then
@@ -145,13 +202,13 @@ class Booth:
         return {"round": state["round"], "hard_spot": bool(why), "why": why}
 
     async def run_agent(self) -> None:
-        t = self.table
+        t, agent = self.table, self.agent
         self.thinking = True
         started, rnd, cards = time.monotonic(), t.round_no, len(t.agent.hand.cards)
         self.turn = self.spot(t.public_state())
         await self.broadcast()
         try:
-            d = await asyncio.to_thread(self.agent.play, t.public_state())
+            d = await asyncio.to_thread(agent.play, t.public_state())
             if d.served_by is None:
                 d.served_by = "agent in this booth"
                 d.latency_ms = round((time.monotonic() - started) * 1000)
@@ -164,8 +221,8 @@ class Booth:
                                  "agent_platform": d.agent_platform}
             await asyncio.sleep(max(0.0, self.cfg["agent"].get("min_think_seconds", 1.5) - (time.monotonic() - started)))
             async with self.lock:
-                if t.round_no != rnd or not t.need_agent or len(t.agent.hand.cards) != cards:
-                    return  # the table moved on
+                if self.table is not t or t.round_no != rnd or not t.need_agent or len(t.agent.hand.cards) != cards:
+                    return  # the table moved on, or the booth switched tables
                 t.set_agent_action(d.action)
                 if self.hold_for_agent:
                     self.awaiting = {"round": rnd, "action": d.action}
@@ -177,13 +234,13 @@ class Booth:
         await self.broadcast()
 
     async def finish_round(self) -> None:
-        t = self.table
-        self.recorded_round = t.round_no
+        t, game = self.table, self.game
+        game.recorded_round = t.round_no
         state = t.public_state()
         self.review = {**(t.last_round or {}), "decisions": self.decisions.get(t.round_no, [])}
         for old in [r for r in self.decisions if r < t.round_no - 3]:
             del self.decisions[old]
-        await asyncio.to_thread(self.agent.record_round, state)
+        await asyncio.to_thread(game.agent.record_round, state)
 
     # ---- views -------------------------------------------------------------
 
@@ -193,7 +250,7 @@ class Booth:
         return {"state": t.public_state(), "agent_name": t.agent.name, "thinking": self.thinking,
                 "talk": self.talk[-4:], "review": self.review,
                 "count": {"running": c.running, "true": round(c.true_count, 1), "remaining": c.remaining},
-                "simulated": self.simulated, "paused": self.paused or self.holding(),
+                "mode": self.mode, "simulated": self.simulated, "camera_error": self.camera_error, "paused": self.paused or self.holding(),
                 "hold_for_agent": self.hold_for_agent, "sim_paused": self.paused,
                 "awaiting": self.awaiting, "link": self.link, "turn": self.turn,
                 "last_action": getattr(self.source, "last_action", "")}
@@ -231,6 +288,19 @@ app.include_router(training.router)
 @app.get("/api/state")
 async def state():
     return booth.view()
+
+
+@app.post("/api/mode/{mode}")
+async def set_mode(mode: str):
+    """Switch to the real table (``camera``) or the simulated one (``simulated``)."""
+    if mode not in ("camera", "simulated"):
+        raise HTTPException(404, f"unknown mode: {mode}")
+    async with booth.lock:
+        error = await asyncio.to_thread(booth.set_mode, mode)
+    await booth.broadcast()
+    if error:
+        raise HTTPException(409, f"Camera mode is not available: {error}")
+    return {"mode": booth.mode}
 
 
 @app.post("/api/sim/{command}")

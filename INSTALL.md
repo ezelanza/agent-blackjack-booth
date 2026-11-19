@@ -66,9 +66,10 @@ The page also has:
 - **Scoreboard**: each visitor's wins, ties, and losses against the agent, and the agent's total. **Reset scores** starts again from zero.
 - **Players**: visitor names. Edit them and click **Save names**. The agent's name is set in `booth-data/config.yaml`.
 - **Agent platform**: the agent's pod and node, who made the last call and how long it took, the model the gateway's router picked and its time, and the guardrails that checked the request. **Check agent** asks the service's `/healthz`.
-- **Pause** and **Resume** in the header.
+- **Simulation** in the header turns the simulated table on and off. With simulation off, the page shows the real table: the cards the overhead camera reads, and Ace's call, which the dealer carries out. Click it again to go back to the simulated table. The switch refuses camera mode, and says why, when there is no camera picture or the card model is not ready.
+- **Pause** and **Resume** in the header, in simulation only.
 
-Names and scores are kept until the booth restarts.
+The real table and the simulated one each keep their own names and scores until the booth restarts.
 
 ## 6. Mark the table
 
@@ -166,4 +167,4 @@ Replace `<booth-pc>` with the computer's IP address. All devices must be on the 
 
 ## Next steps
 
-Playing with real cards needs two detectors: one for cards, which comes with the container, and one for the turn marker, which you train on `/train`. See **Set up the camera** in [README.md](README.md). Once they are installed, open <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of a seat, and check that each seat shows the right cards and the marker's seat.
+Playing with real cards needs two detectors: one for cards, which comes with the container, and one for the turn marker, which you train on `/train`. See **Set up the camera** in [README.md](README.md). Once they are installed, open <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of a seat, and check that each seat shows the right cards and the marker's seat. Then on `/play`, click **Simulation** to turn it off and play on the real table.

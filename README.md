@@ -59,7 +59,7 @@ From a Mac on a network that blocks the cluster's load balancer, `deploy/eks/dem
 
 ### 3. Set up the real table
 
-Follow [INSTALL.md](INSTALL.md) from step 6: draw the camera's zones, test card detection, and teach the detectors your deck and turn marker. Then set `vision.mode: camera` in `booth-data/config.yaml` and run `./booth.sh restart`.
+Follow [INSTALL.md](INSTALL.md) from step 6: draw the camera's zones, test card detection, and teach the detectors your deck and turn marker. Then on `/play`, click **Simulation** to turn it off and play on the real table. To start on the real table, set `vision.mode: camera` in `booth-data/config.yaml` and run `./booth.sh restart`.
 
 ### If something goes wrong
 
@@ -78,7 +78,7 @@ Open `http://<booth-pc>:8000`. The home page links to every page, and every othe
 | Page | For |
 |---|---|
 | `http://<booth-pc>:8000/` | Home: links to every page, and whether the agent platform is up |
-| `http://<booth-pc>:8000/play` | The game on a simulated table: Ace's call, the scoreboard, player names, and the agent platform's status |
+| `http://<booth-pc>:8000/play` | The game, for the TV: the real table or the simulated one (the **Simulation** button), Ace's call, the scoreboard, player names, and the agent platform's status |
 | `http://<booth-pc>:8000/tv` | The TV: hands, the score against Ace, its count and talk, and a review of each round |
 | `http://<booth-pc>:8000/dealer` | The dealer screen: the next step and any misread |
 | `http://<booth-pc>:8000/camera` | What the camera sees, with detections |
@@ -147,8 +147,8 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `vision.mode` | `simulated` | `camera` reads the real table |
-| `table.players` | `Seat 1`, `Seat 2` | Visitor names in camera mode; `/play` renames them on the simulated table |
+| `vision.mode` | `simulated` | The table the booth starts on. `camera` reads the real table; without a camera picture or the card model, the booth starts simulated. `/play` switches while it runs |
+| `table.players` | `Seat 1`, `Seat 2` | Visitor names on the real table; `/play` renames them while it runs |
 | `agent.url` | `null` | The agent service. `AGENT_URL` in `.env` overrides it. |
 | `agent.ca_bundle` | `null` | PEM file to trust the cluster's self-signed certificate |
 | `agent.timeout_seconds` | `20` | Time limit before the booth plays the math |
