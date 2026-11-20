@@ -35,6 +35,7 @@ case "$(readlink -f "$BROWSER")" in
            NSSDB=$HOME/.pki/nssdb ;;
 esac
 if pgrep -f "user-data-dir=$PROFILE" >/dev/null 2>&1; then
+  echo "Screens: already open."
   exit 0
 fi
 
@@ -57,24 +58,6 @@ else
   else
     echo "Screens: LiteLLM and Langfuse will show a certificate warning. Fix: sudo apt install libnss3-tools, then ./booth.sh restart"
   fi
-  # The platform-admin login for LiteLLM and Langfuse comes from the agent's token: the Mac's
-  # deploy/eks/cluster.sh up sets the same password in Keycloak. Nothing to type or remember.
-  TOKEN=$(sed -n 's/^AGENT_TOKEN=//p' .env | tail -n 1 | tr -d '[:space:]')
-  PASS=
-  if [ -n "$TOKEN" ]; then
-    PASS=$(printf 'platform-admin:%s' "$TOKEN" | openssl dgst -sha256 -binary | openssl base64 | tr -dc 'A-Za-z0-9' | cut -c1-24)
-    code=$(printf '%s' "$PASS" | curl -s -o /dev/null -w '%{http_code}' --max-time 10 --cacert "$CA" \
-          --resolve "keycloak.$DOMAIN:443:$IP" \
-          -d client_id=admin-cli -d grant_type=password -d username=platform-admin \
-          --data-urlencode password@- \
-          "https://keycloak.$DOMAIN/realms/platform/protocol/openid-connect/token" 2>/dev/null)
-    case "$code" in
-      400|401) echo "Screens: Keycloak refuses the platform-admin password. On the Mac: deploy/eks/cluster.sh admin-password" ;;
-    esac
-  fi
-  if grep -q '^PLATFORM_ADMIN_PASSWORD=' .env 2>/dev/null; then  # from older versions; no longer used
-    grep -v '^PLATFORM_ADMIN_PASSWORD=' .env > .env.tmp && mv .env.tmp .env && chmod 600 .env
-  fi
   OPENED="the game, LiteLLM, and Langfuse"
   set -- "$GAME" "https://litellm-ui.$DOMAIN/ui/" "https://langfuse.$DOMAIN/" \
          --host-resolver-rules="MAP *.$DOMAIN $IP"
@@ -83,6 +66,3 @@ fi
 mkdir -p "$PROFILE"
 nohup "$BROWSER" --user-data-dir="$PROFILE" --no-first-run --new-window "$@" >/dev/null 2>&1 &
 echo "Screens: opened $OPENED."
-if [ -n "${PASS:-}" ]; then
-  echo "LiteLLM and Langfuse login:  user platform-admin   password $PASS"
-fi

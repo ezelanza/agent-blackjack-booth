@@ -168,7 +168,7 @@ admin_password() {
   mkdir -p "$HOME/.blackjack-demo"
   (umask 077; echo "$new" > "$HOME/.blackjack-demo/platform-admin-password")
   echo "platform-admin password: $new"
-  echo "The booth PC works it out from its agent token and prints it at every start."
+  echo "The booth PC works it out from its agent token: ./booth.sh login there shows it."
 }
 
 case "${1:-}" in

@@ -9,6 +9,7 @@
 #   ./booth.sh status    is it running?
 #   ./booth.sh run ...   run a command in the booth, e.g. ./booth.sh run python scripts/check_camera.py
 #   ./booth.sh screens   open the game, LiteLLM, and Langfuse in one browser window (start does it)
+#   ./booth.sh login     show the LiteLLM and Langfuse login (start and restart show it too)
 #
 # The camera: the first /dev/video* device. CAMERA_DEVICE=/dev/video2 picks another.
 # The agent: scripts/connect_agent.sh writes AGENT_URL, AGENT_TOKEN, and AGENT_HOST_IP to .env.
@@ -50,6 +51,7 @@ started() {
   if [ "$(uname)" = Linux ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
     scripts/open_screens.sh || true
   fi
+  scripts/platform_login.sh || true
 }
 
 case "${1:-}" in
@@ -61,5 +63,6 @@ case "${1:-}" in
   status)  compose ps ;;
   run)     shift; compose exec booth "$@" ;;
   screens) scripts/open_screens.sh ;;
-  *)       sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  login)   scripts/platform_login.sh ;;
+  *)       sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
