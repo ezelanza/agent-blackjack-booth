@@ -13,6 +13,7 @@ Intel® Agent Toolkit and the booth's agent on an EKS cluster with Intel® Xeon�
 | `cluster.sh` | Start, stop, and check the cluster: `up`, `down`, `status`, `install`; build and deploy the agent: `agent`; stop serving a model: `undeploy <model>` |
 | `demo.sh` | Run the demo from a Mac: tunnels to the cluster, the booth, and a browser window with the game, LiteLLM, and Langfuse |
 | `litellm_calls.py` | The agent's recent calls through LiteLLM, for `demo.sh calls` |
+| `toolkit-manager-patches/` | Two fixes to Toolkit Manager, until they are upstream: `node_selector` for models (required node labels), and the NRI role measuring every node instead of only the first probe pod to start. `cluster.sh` applies them before every Toolkit Manager command, once. |
 
 The examples use account `902415107800`, region `us-east-1`, and the domain `blackjack.example.com`. Each command block says where it runs: **Mac** or **container**.
 
@@ -119,6 +120,7 @@ Set these values in `env/local/` before installing. Leave everything else at its
 | `config.inference.yaml` | `litellm_reconcile: true` | An install leaves a running LiteLLM release as it is by default, so changed settings, such as the router's models, never reach it. `true` upgrades it with the current settings. |
 | `config.agent-toolkit.yaml` | `pgvector_storage_class: "gp3"` | pgvector is PostgreSQL |
 | `models.yaml` | `cpu: 8` on `qwen3-4b`, `cpu: 16` on `llama-3-1-8b` | `cpu: auto` sizes every model to the smallest free node; explicit values place one model per node |
+| `models.yaml` | `node_selector: { booth/model-slot: a }` on `qwen3-4b` and `qwen3guard`, `{ booth/model-slot: b }` on `llama-3-1-8b` | Fixed places, each model on whole physical cores: 8 + 8 on node a, all 16 on node b. Without it the scheduler may put the guardrail next to Llama, and Llama then runs on 9 physical cores, most of them twice through hyperthreads. `cluster.sh up` labels the nodes. Needs `toolkit-manager-patches/ai-inference-node-selector.patch`. |
 
 Keep `kubernetes_cpu_policy: nri-balloons`. EKS nodes run containerd 2.x, which has NRI enabled.
 
@@ -235,6 +237,7 @@ The steps `up` runs:
 
 1. **Start the nodes.** The two node groups scale back to 1 gateway node and 2 model nodes.
 2. **Label and taint the gateway node.** Nodes come back with new names. Envoy Gateway runs only on a node labeled `control-plane`. The taint keeps the models off the gateway node.
+   It also labels the two model nodes `booth/model-slot=a` and `=b`, by name order, for the models' `node_selector`.
 3. **Delete the NRI pod on the gateway node.** The NRI plugin starts there before the taint is set, and it crash-loops, because the node has 8 vCPUs and the default policy reserves 16. The taint does not evict running pods, and the DaemonSet does not schedule it there again.
 4. **Renew the Istio certificates.** They last one hour, so they expire while the nodes are off. cert-manager, which renews them, runs in the mesh and cannot start until they are valid. `up` takes it out of the mesh, lets it renew the certificates, and restarts `istiod`.
 5. **Rerun `install agent-toolkit`** in the Toolkit Manager container, with `--force`. It puts cert-manager back in the mesh and writes NRI CPU policies for the new node names. Until then the model nodes run on the `default` policy.

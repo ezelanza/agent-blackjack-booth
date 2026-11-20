@@ -1,0 +1,29 @@
+diff --git a/roles/nri_cpu_balloons/tasks/generate_balloon_types.yaml b/roles/nri_cpu_balloons/tasks/generate_balloon_types.yaml
+index 5642f97..460f65e 100644
+--- a/roles/nri_cpu_balloons/tasks/generate_balloon_types.yaml
++++ b/roles/nri_cpu_balloons/tasks/generate_balloon_types.yaml
+@@ -100,6 +100,24 @@
+                     memory: 32Mi
+             restartPolicy: Always
+ 
++# Wait for a probe pod on EVERY node the DaemonSet targets, not just the first:
++# probing only the pods Running at that moment drops slower nodes from the
++# topology, strips their nri.intel.com/* labels as "no longer in topology", and
++# the model-manager pre-flight then treats them as unusable.
++- name: "nri_cpu_balloons | advanced | Wait for a probe pod on every node"
++  kubernetes.core.k8s_info:
++    kind: DaemonSet
++    name: node-topology-optimizer
++    namespace: "{{ nri_cpu_balloons.namespace }}"
++  register: _optimizer_ds
++  until: >
++    (_optimizer_ds.resources | default([]) | length) > 0
++    and (_optimizer_ds.resources[0].status.desiredNumberScheduled | default(0)) > 0
++    and (_optimizer_ds.resources[0].status.numberReady | default(0))
++        == _optimizer_ds.resources[0].status.desiredNumberScheduled
++  retries: 60
++  delay: 5
++
+ - name: "nri_cpu_balloons | advanced | Wait for probe pods Running"
+   kubernetes.core.k8s_info:
+     kind: Pod

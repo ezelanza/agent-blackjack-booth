@@ -65,6 +65,7 @@ for name in names:
 tm() {
   docker_up
   docker start "$TM" >/dev/null
+  tm_patches
   docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig -e AWS_PROFILE -e AWS_REGION -e HF_TOKEN \
     -w /work/enterprise-ai-solutions "$TM" "$@"
 }
@@ -74,6 +75,42 @@ login() {
   aws sts get-caller-identity >/dev/null 2>&1 && return
   say "Sign in to AWS (a browser window opens)"
   aws sso login
+}
+
+# The two model nodes get the labels booth/model-slot=a and =b, which the models require
+# (node_selector in Toolkit Manager's env/local/models.yaml): qwen3-4b and qwen3guard on a,
+# llama-3-1-8b alone on b, each on whole physical cores. Node names change on every start,
+# so the slots go by name order. Models already running stay where they are.
+label_model_slots() {
+  say "Label the model nodes"
+  local nodes
+  nodes=$(k get nodes -l workload-class=inference -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort)
+  [ "$(echo "$nodes" | grep -c .)" -eq 2 ] || { echo "Expected 2 model nodes, found: $nodes" >&2; exit 1; }
+  k label node "$(echo "$nodes" | sed -n 1p)" booth/model-slot=a --overwrite
+  k label node "$(echo "$nodes" | sed -n 2p)" booth/model-slot=b --overwrite
+}
+
+# Fixes to Toolkit Manager the booth needs, kept in deploy/eks/toolkit-manager-patches until they
+# are upstream. Each is applied once; an update of Toolkit Manager that drops one gets it back.
+#   ai-inference-node-selector.patch   models.yaml node_selector: required node labels
+#   nri-probe-wait-every-node.patch    the NRI role measures every node, not only the first to start
+tm_patches() {
+  local p dir
+  for p in deploy/eks/toolkit-manager-patches/*.patch; do
+    case "$(basename "$p")" in
+      ai-inference-*) dir=/work/enterprise-ai-solutions/ext/enterprise.ai-inference ;;
+      *)              dir=/work/enterprise-ai-solutions ;;
+    esac
+    docker cp "$p" "$TM:/tmp/$(basename "$p")" >/dev/null
+    if docker exec -w "$dir" "$TM" git apply --reverse --check "/tmp/$(basename "$p")" 2>/dev/null; then
+      continue  # already applied
+    elif docker exec -w "$dir" "$TM" git apply "/tmp/$(basename "$p")"; then
+      echo "  applied $(basename "$p")"
+    else
+      echo "  $(basename "$p") no longer applies: Toolkit Manager changed there. Check whether it is fixed upstream." >&2
+      exit 1
+    fi
+  done
 }
 
 # The install runs in the Toolkit Manager container, so Docker Desktop must be running.
@@ -114,6 +151,7 @@ up() {
   k taint node "$GW" node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
   k delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons \
     --field-selector spec.nodeName="$GW" --ignore-not-found
+  label_model_slots
 
   # Istio certificates last one hour, so they expire while the nodes are off. cert-manager renews
   # them but runs in the mesh, so take it out, let it renew, and restart istiod. The install puts it back.
