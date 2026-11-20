@@ -7,7 +7,7 @@
 #   deploy/eks/cluster.sh install  rerun the install only, after a settings change, with the nodes running
 #   deploy/eks/cluster.sh agent    build the agent image, push it to ECR, and deploy it (after a code change)
 #   deploy/eks/cluster.sh undeploy <model>   stop serving a model, for example before replacing it
-#   deploy/eks/cluster.sh admin-password     set a new platform-admin password (LiteLLM and Langfuse sign-in)
+#   deploy/eks/cluster.sh admin-password     set the platform-admin password from the agent's token ("up" does it too)
 #
 # Gated models (Llama) need a Hugging Face token: HF_TOKEN, or the file ~/.blackjack-demo/hf_token.
 #
@@ -78,6 +78,8 @@ up() {
   k rollout status daemonset/ztunnel -n istio-system --timeout=10m
 
   install
+  say "platform-admin password"
+  admin_password
 }
 
 # The whole layer, never one component: a component alone can leave other namespaces wrong
@@ -147,13 +149,17 @@ status() {
   done
 }
 
-# A new platform-admin password, for when the one chosen at the first sign-in is lost.
+# The platform-admin password (LiteLLM and Langfuse sign-in) comes from the agent's token, so the
+# booth PC, which has the token, works out the same password with nothing to type or copy.
+# scripts/open_screens.sh uses the same formula. A new token gives a new password.
 admin_password() {
   login
-  local user pass new
+  local user pass new token
+  token=$(sed -n 's/^AGENT_TOKEN=//p' "$HOME/.blackjack-agent-token" | tr -d '[:space:]')
+  [ -n "$token" ] || { echo "No agent token in ~/.blackjack-agent-token." >&2; exit 1; }
+  new=$(printf 'platform-admin:%s' "$token" | openssl dgst -sha256 -binary | openssl base64 | tr -dc 'A-Za-z0-9' | cut -c1-24)
   user=$(k get secret -n keycloak keycloak-admin-secret -o jsonpath='{.data.username}' | base64 -d)
   pass=$(k get secret -n keycloak keycloak-admin-secret -o jsonpath='{.data.password}' | base64 -d)
-  new=$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | cut -c1-20)
   printf '%s\n%s\n%s\n' "$user" "$pass" "$new" | k exec -i -n keycloak keycloak-0 -- sh -c '
     read -r U; read -r P; read -r N; kc=/opt/keycloak/bin/kcadm.sh
     $kc config credentials --config /tmp/kcadm.config --server http://localhost:8080 --realm master --user "$U" --password "$P" >/dev/null &&
@@ -162,7 +168,7 @@ admin_password() {
   mkdir -p "$HOME/.blackjack-demo"
   (umask 077; echo "$new" > "$HOME/.blackjack-demo/platform-admin-password")
   echo "platform-admin password: $new"
-  echo "Saved in ~/.blackjack-demo/platform-admin-password. The booth PC asks for it at its next ./booth.sh restart."
+  echo "The booth PC works it out from its agent token and prints it at every start."
 }
 
 case "${1:-}" in

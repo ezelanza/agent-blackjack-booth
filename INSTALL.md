@@ -127,7 +127,7 @@ Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and 
 
 The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [README.md](README.md#2-deploy-the-agent), part 2. If the agent cannot be reached, the booth plays the agent's math for that decision, and **Decided by** on `/play` shows who decided instead of the agent's decide tool.
 
-Once it is connected, `./booth.sh start` and `restart` open one Chrome window with the game, LiteLLM, and Langfuse. The first time, the terminal asks for the `platform-admin` password and keeps it in `.env`; after that it prints the login each time the window opens. Sign in to LiteLLM and Langfuse with it; the window keeps the login.
+Once it is connected, `./booth.sh start` and `restart` open one Chrome window with the game, LiteLLM, and Langfuse. The terminal prints the `platform-admin` login each time the window opens. The password comes from the agent's token, so there is nothing to type or remember. Sign in to LiteLLM and Langfuse with it; the window keeps the login.
 
 To check the connection, open <http://localhost:8000/dealer> and click **Check agent**. Expected: `Health: ✔ up`. After the agent's next turn, the last decision shows `✔ agent service at <host>`, and `Table talk: ✔ written by <model>` when the model answered in time.
 

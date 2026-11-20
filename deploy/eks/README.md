@@ -273,19 +273,13 @@ Then it starts the booth, checks that the booth reaches the agent, and opens a C
 
 The window uses its own Chrome profile with no proxy, and it sends `*.blackjack.example.com` to the gateway tunnel. No `/etc/hosts` entries or `sudo` are needed. Other browsers and windows do not reach these pages.
 
-LiteLLM and Langfuse sign in through Keycloak as `platform-admin`. The first password is in the secret `platform-bootstrap-admin` in namespace `keycloak`, and Keycloak asks for a new one at the first sign-in:
-
-```bash
-kubectl get secret -n keycloak platform-bootstrap-admin -o jsonpath='{.data.value}' | base64 -d
-```
-
-After the first sign-in that password no longer works. If the new one is lost, set another:
+LiteLLM and Langfuse sign in through Keycloak as `platform-admin`. The password comes from the agent's token, so it is strong and nobody has to type or copy it. `deploy/eks/cluster.sh up` sets it in Keycloak, prints it, and saves it in `~/.blackjack-demo/platform-admin-password`. The booth PC works out the same password from its token and prints it at every start. To set it again without a full `up`:
 
 ```bash
 deploy/eks/cluster.sh admin-password
 ```
 
-It prints the new password and saves it in `~/.blackjack-demo/platform-admin-password`. The booth PC checks its saved password with Keycloak at each `./booth.sh start` or `restart`, and asks for the new one when the old one no longer works.
+A new agent token gives a new password; run `admin-password` after changing the token.
 
 Other commands:
 
