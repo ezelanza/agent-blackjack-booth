@@ -65,7 +65,7 @@ class Booth:
         self.clients: set[WebSocket] = set()
         self.thinking = False
         self.paused = False       # simulated mode: the virtual dealer waits for the Next button
-        self.hold_for_agent = False  # simulated mode: deal on its own, but wait on the agent's turn
+        self.hold_for_agent = True  # simulated mode: deal on its own, but wait on the agent's turn (the default)
         self.step_from: int | None = None  # simulated mode: action number when Next was pressed
         self.camera_error: str | None = None  # why camera mode is not available
         self.link: dict[str, Any] = {}
@@ -129,6 +129,8 @@ class Booth:
         self.turn: dict[str, Any] | None = None  # the agent's current turn: hard spot or routine
         self.awaiting: dict[str, Any] | None = None  # with hold_for_agent: the call the dealer has not carried out yet
         self.step_from = None
+        if mode == "simulated":  # the simulation always starts by stopping on the agent's turn
+            self.paused, self.hold_for_agent = False, True
         self.link = {"remote": isinstance(agent, RemoteAgent),  # where the agent runs, and its last answer
                      "host": agent.host if isinstance(agent, RemoteAgent) else None,
                      "last": None, "health": self.link.get("health")}
