@@ -47,8 +47,8 @@ started() {
   else
     echo "Camera: none found. The simulated table works; for a real table, plug in the USB camera and run ./booth.sh restart."
   fi
-  # On the booth's own screen (Linux with a desktop), open the game, LiteLLM, and Langfuse.
-  if [ "$(uname)" = Linux ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
+  # On the booth's own screen (Linux), open the game, LiteLLM, and Langfuse.
+  if [ "$(uname)" = Linux ]; then
     scripts/open_screens.sh || true
   fi
   scripts/platform_login.sh || true

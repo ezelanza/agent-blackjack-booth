@@ -8,8 +8,19 @@
 # sends those names to the cluster's load balancer (AGENT_HOST_IP in .env, written by
 # scripts/connect_agent.sh) and trusts the cluster's certificate. Without AGENT_HOST_IP,
 # only the game opens. The window has its own profile, so the platform logins are kept.
-# If the window is already open, this does nothing: the game reconnects on its own.
+# If the window is already open, it is closed and opened again with every page.
 cd "$(dirname "$0")/.."
+
+# From an SSH session there is no DISPLAY: use the desktop logged in on the booth's screen.
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -S /tmp/.X11-unix/X0 ]; then
+  export DISPLAY=:0
+  auth=$(ls /run/user/"$(id -u)"/.mutter-Xwaylandauth.* 2>/dev/null | head -n 1)
+  [ -n "$auth" ] && export XAUTHORITY="$auth"
+fi
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  echo "Screens: no desktop found, so no browser opened. Log in on the booth's screen, then ./booth.sh screens"
+  exit 0
+fi
 
 DOMAIN=blackjack.example.com
 CA=deploy/eks/gateway-ca.pem
@@ -34,9 +45,12 @@ case "$(readlink -f "$BROWSER")" in
   *)       PROFILE=$HOME/.booth-screens
            NSSDB=$HOME/.pki/nssdb ;;
 esac
+# A window left from an earlier start may lack LiteLLM and Langfuse, or the settings that reach
+# them (Chrome keeps the settings of its first launch). Close it and open a fresh one; the profile
+# keeps the logins.
 if pgrep -f "user-data-dir=$PROFILE" >/dev/null 2>&1; then
-  echo "Screens: already open."
-  exit 0
+  pkill -f "user-data-dir=$PROFILE"
+  for _ in $(seq 1 20); do pgrep -f "user-data-dir=$PROFILE" >/dev/null 2>&1 || break; sleep 0.5; done
 fi
 
 IP=$(sed -n 's/^AGENT_HOST_IP=//p' .env 2>/dev/null | tail -n 1)
