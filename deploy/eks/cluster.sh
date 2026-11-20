@@ -153,7 +153,7 @@ admin_password() {
   local user pass new
   user=$(k get secret -n keycloak keycloak-admin-secret -o jsonpath='{.data.username}' | base64 -d)
   pass=$(k get secret -n keycloak keycloak-admin-secret -o jsonpath='{.data.password}' | base64 -d)
-  new=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)
+  new=$(openssl rand -base64 32 | tr -dc 'A-Za-z0-9' | cut -c1-20)
   printf '%s\n%s\n%s\n' "$user" "$pass" "$new" | k exec -i -n keycloak keycloak-0 -- sh -c '
     read -r U; read -r P; read -r N; kc=/opt/keycloak/bin/kcadm.sh
     $kc config credentials --config /tmp/kcadm.config --server http://localhost:8080 --realm master --user "$U" --password "$P" >/dev/null &&
