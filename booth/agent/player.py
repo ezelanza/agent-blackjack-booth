@@ -61,7 +61,7 @@ face-up, so you know exactly which cards are gone. You never know the order of t
 
 TALK_RULES = """
 Table talk:
-- Say one short line (at most 20 words). Be friendly and family-safe. You may explain \
+- Say one short sentence (at most 12 words). Be friendly and family-safe. You may explain \
 your count out loud; counting cards is a skill, not cheating. Tease visitors gently \
 about their play, never insult.
 - Never claim to know an unseen card.
@@ -81,6 +81,20 @@ HARD_SPOT = ("This is a hard spot. Think carefully about why this call is right,
 
 TALK_PROMPT = ChatPromptTemplate.from_messages([("system", "{persona}"), ("human", "{table}")])
 
+
+
+def table_talk_from(text: str) -> str:
+    """The line from the model's JSON reply. A reply cut off at max_tokens has no closing
+    quote or brace; keep what it said so far rather than lose the line."""
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    try:
+        return str(json.loads(match.group(0) if match else text).get("table_talk", "")).strip()
+    except (json.JSONDecodeError, AttributeError):
+        cut = re.search(r'"table_talk"\s*:\s*"((?:[^"\\]|\\.)*)', text)
+        if not cut:
+            return ""
+        words = cut.group(1).replace('\\"', '"').split()[:-1]  # the last word may be cut in half
+        return (" ".join(words).rstrip(",;:") + "…") if words else ""
 
 # ---- tools --------------------------------------------------------------------
 
@@ -172,7 +186,7 @@ class AgentPlayer:
                 model=self.model,
                 base_url=base_url or os.getenv("OPENAI_BASE_URL", "https://api.example.com/v1"),
                 api_key=api_key or os.getenv("OPENAI_API_KEY", "missing-key"),
-                timeout=timeout_s, max_retries=0, temperature=0.7, max_tokens=60,
+                timeout=timeout_s, max_retries=0, temperature=0.7, max_tokens=40,  # ~16 for the line, ~8 for the JSON
                 include_response_headers=True,   # the gateway reports the model and guardrails in headers
                 http_socket_options=(),          # keep httpx's own proxy settings
                 http_client=httpx.Client(verify=ca_bundle, timeout=timeout_s) if ca_bundle else None,
@@ -214,10 +228,7 @@ class AgentPlayer:
                 d.llm_ms = round(float(headers["x-litellm-response-duration-ms"]))
             if meta.get("finish_reason") == "content_filter":
                 raise GuardrailBlocked()
-            text = str(reply.content or "")
-            match = re.search(r"\{.*\}", text, re.DOTALL)
-            answer = json.loads(match.group(0) if match else text)
-            talk = str(answer.get("table_talk", "")).strip()
+            talk = table_talk_from(str(reply.content or ""))
             if not talk:
                 raise ValueError("no table talk")
             d.table_talk, d.source = talk[:160], "llm"

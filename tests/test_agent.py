@@ -179,3 +179,11 @@ def test_booth_marks_who_made_the_call():
     assert d.served_by == "booth (local math)" and d.latency_ms is not None
     h = down.health()
     assert h["ok"] is False and h["host"] == "127.0.0.1:9" and h["error"]
+
+
+def test_table_talk_from_full_and_cut_off_replies():
+    from booth.agent.player import table_talk_from
+    assert table_talk_from('{"table_talk": "Stay. The count says so."}') == "Stay. The count says so."
+    assert table_talk_from('{"table_talk": "Sixteen against a ten, I stay because the cou') == \
+        "Sixteen against a ten, I stay because the…"
+    assert table_talk_from("no json at all") == ""
