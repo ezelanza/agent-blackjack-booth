@@ -8,6 +8,7 @@
 #   deploy/eks/cluster.sh agent    build the agent image, push it to ECR, and deploy it (after a code change)
 #   deploy/eks/cluster.sh undeploy <model>   stop serving a model, for example before replacing it
 #   deploy/eks/cluster.sh admin-password     set the platform-admin password from the agent's token ("up" does it too)
+#   deploy/eks/cluster.sh tidy     after an install: remove duplicate models, restart the agent, warm the models
 #
 # Gated models (Llama) need a Hugging Face token: HF_TOKEN, or the file ~/.blackjack-demo/hf_token.
 #
@@ -24,8 +25,45 @@ HF_TOKEN=${HF_TOKEN:-$(cat "$HOME/.blackjack-demo/hf_token" 2>/dev/null || true)
 export HF_TOKEN
 
 k() { kubectl --context "$CTX" "$@"; }
+
+DEDUPE_MODELS='
+import os, json, urllib.request
+H = {"Authorization": "Bearer " + os.environ["PROXY_MASTER_KEY"], "Content-Type": "application/json"}
+def call(path, body=None):
+    req = urllib.request.Request("http://localhost:4000" + path, headers=H,
+                                 data=json.dumps(body).encode() if body else None)
+    return json.load(urllib.request.urlopen(req))
+seen = set()
+for m in call("/model/info")["data"]:
+    i = m.get("model_info", {})
+    key = (m["model_name"], m["litellm_params"].get("api_base"))
+    if not i.get("db_model"):
+        continue
+    if key in seen:
+        call("/model/delete", {"id": i["id"]})
+        print("  removed a second", m["model_name"])
+    seen.add(key)
+print("  models:", ", ".join(sorted({m["model_name"] for m in call("/model/info")["data"]})))
+'
+WARM_MODELS='
+import os, json, time, urllib.request
+H = {"Authorization": "Bearer " + os.environ["PROXY_MASTER_KEY"], "Content-Type": "application/json"}
+names = sorted({m["model_name"] for m in json.load(urllib.request.urlopen(urllib.request.Request(
+    "http://localhost:4000/model/info", headers=H)))["data"]} - {"hybrid-router"})
+for name in names:
+    t = time.time()
+    body = {"model": name, "max_tokens": 5, "messages": [{"role": "user", "content": "Say ok. %d" % t}]}
+    try:
+        urllib.request.urlopen(urllib.request.Request("http://localhost:4000/v1/chat/completions",
+                               headers=H, data=json.dumps(body).encode()), timeout=180).read()
+        print("  %s answered in %.0f s" % (name, time.time() - t))
+    except Exception as e:
+        print("  %s did not answer: %s" % (name, e))
+'
+
 # tm CMD...: run a command in the Toolkit Manager container, in its checkout
 tm() {
+  docker_up
   docker start "$TM" >/dev/null
   docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig -e AWS_PROFILE -e AWS_REGION -e HF_TOKEN \
     -w /work/enterprise-ai-solutions "$TM" "$@"
@@ -36,6 +74,16 @@ login() {
   aws sts get-caller-identity >/dev/null 2>&1 && return
   say "Sign in to AWS (a browser window opens)"
   aws sso login
+}
+
+# The install runs in the Toolkit Manager container, so Docker Desktop must be running.
+docker_up() {
+  docker info >/dev/null 2>&1 && return
+  say "Start Docker Desktop"
+  open -a Docker
+  for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && return; sleep 5; done
+  echo "Docker Desktop did not start in 5 minutes. Start it by hand, then run this again." >&2
+  exit 1
 }
 
 wait_for_nodes() {
@@ -82,6 +130,24 @@ up() {
   admin_password
 }
 
+# What every start needs after the install: one copy of each model, fresh agent connections, warm models.
+tidy() {
+  login
+  # Each install rerun registers the models in LiteLLM again, so every model shows up twice.
+  say "Remove duplicate models in LiteLLM"
+  k exec -n litellm deploy/litellm -c litellm -- python -c "$DEDUPE_MODELS"
+
+  # The agent keeps its connections to LiteLLM from before the stop, and its first calls fail
+  # ("LLM unavailable"). A restart gives it fresh ones.
+  say "Restart the agent"
+  k rollout restart deployment/blackjack-agent -n blackjack-booth
+  k rollout status deployment/blackjack-agent -n blackjack-booth --timeout=10m
+
+  # The first call to each model after a start is slow (up to 80 s): make it here, not at the table.
+  say "Warm up the models"
+  k exec -n litellm deploy/litellm -c litellm -- python -c "$WARM_MODELS"
+}
+
 # The whole layer, never one component: a component alone can leave other namespaces wrong
 # (see "Keycloak" below). The rerun also writes NRI CPU policies for the new node names.
 install() {
@@ -100,8 +166,7 @@ install() {
   fi
   k rollout status statefulset/keycloak -n keycloak --timeout=10m
 
-  say "Wait for the agent"
-  k rollout status deployment/blackjack-agent -n blackjack-booth --timeout=10m
+  tidy
   status
   echo
   echo "Next, on this Mac: deploy/eks/demo.sh start"
@@ -174,10 +239,11 @@ admin_password() {
 case "${1:-}" in
   up) up ;;
   admin-password) admin_password ;;
+  tidy) tidy ;;
   install) install ;;
   agent) agent ;;
   undeploy) login; tm ./model-manager undeploy "${2:?model name}" ;;
   down) down ;;
   status) status ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

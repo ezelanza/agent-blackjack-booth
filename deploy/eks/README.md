@@ -221,6 +221,7 @@ deploy/eks/cluster.sh down     # stop the nodes, about 15 minutes to drain
 deploy/eks/cluster.sh up       # start them again, about 30 minutes
 deploy/eks/cluster.sh status   # nodes, and the services the booth needs
 deploy/eks/cluster.sh install  # rerun the install only, after a settings change, with the nodes running
+deploy/eks/cluster.sh tidy     # after an install: remove duplicate models, restart the agent, warm the models
 deploy/eks/cluster.sh undeploy qwen2-5-coder-14b   # stop serving a model, before replacing it
 ```
 
@@ -228,7 +229,7 @@ Llama models are gated: put a Hugging Face token with access to them in `~/.blac
 
 `down` stops the Toolkit Manager container and scales both node groups to 0. The control plane, load balancer, and storage stay, at about $3 per day.
 
-`up` signs in to AWS if needed, then repeats every step a stop needs. Each step is safe to repeat, so if one fails, fix the cause and run `up` again. `status` then reports `ok` for `blackjack-booth`, `litellm`, `llm-inference`, `keycloak`, `langfuse`, and `istio-system`.
+`up` signs in to AWS if needed (the sign-in opens a browser), starts Docker Desktop if it is not running, then repeats every step a stop needs. Each step is safe to repeat, so if one fails, fix the cause and run `up` again. `status` then reports `ok` for `blackjack-booth`, `litellm`, `llm-inference`, `keycloak`, `langfuse`, and `istio-system`.
 
 The steps `up` runs:
 
@@ -238,7 +239,12 @@ The steps `up` runs:
 4. **Renew the Istio certificates.** They last one hour, so they expire while the nodes are off. cert-manager, which renews them, runs in the mesh and cannot start until they are valid. `up` takes it out of the mesh, lets it renew the certificates, and restarts `istiod`.
 5. **Rerun `install agent-toolkit`** in the Toolkit Manager container, with `--force`. It puts cert-manager back in the mesh and writes NRI CPU policies for the new node names. Until then the model nodes run on the `default` policy.
 6. **Check Keycloak's pod security level.** If it is not `baseline`, `up` sets it and restarts Keycloak (see step 5 of the deployment).
-7. **Wait for the agent**, then print `status`.
+7. **Remove duplicate models in LiteLLM.** Each install rerun registers the models again, so every model would show up twice.
+8. **Restart the agent.** It keeps its connections to LiteLLM from before the stop, and its first calls fail, so the table shows "LLM unavailable".
+9. **Warm up the models.** The first call to each model after a start can take over a minute, longer than the agent waits.
+10. **Set the `platform-admin` password** from the agent's token (see "Run the demo from a Mac"), then print `status`.
+
+Steps 7 to 9 are `cluster.sh tidy`, which `install` also runs.
 
 **Delete everything.** First delete the EFS mount targets, the file system, and the `blackjack-booth-efs` security group, then:
 
