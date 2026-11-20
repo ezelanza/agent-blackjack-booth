@@ -285,7 +285,7 @@ After the first sign-in that password no longer works. If the new one is lost, s
 deploy/eks/cluster.sh admin-password
 ```
 
-It prints the new password and saves it in `~/.blackjack-demo/platform-admin-password`. On the booth PC, replace the `PLATFORM_ADMIN_PASSWORD=` line in `.env` with it.
+It prints the new password and saves it in `~/.blackjack-demo/platform-admin-password`. The booth PC checks its saved password with Keycloak at each `./booth.sh start` or `restart`, and asks for the new one when the old one no longer works.
 
 Other commands:
 

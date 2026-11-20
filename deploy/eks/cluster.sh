@@ -162,7 +162,7 @@ admin_password() {
   mkdir -p "$HOME/.blackjack-demo"
   (umask 077; echo "$new" > "$HOME/.blackjack-demo/platform-admin-password")
   echo "platform-admin password: $new"
-  echo "Saved in ~/.blackjack-demo/platform-admin-password. On the booth PC, put it in .env as PLATFORM_ADMIN_PASSWORD=..."
+  echo "Saved in ~/.blackjack-demo/platform-admin-password. The booth PC asks for it at its next ./booth.sh restart."
 }
 
 case "${1:-}" in

@@ -57,15 +57,35 @@ else
   else
     echo "Screens: LiteLLM and Langfuse will show a certificate warning. Fix: sudo apt install libnss3-tools, then ./booth.sh restart"
   fi
-  # The platform-admin login for LiteLLM and Langfuse: asked once, kept in .env, printed every time.
+  # The platform-admin login for LiteLLM and Langfuse: kept in .env, checked with Keycloak,
+  # asked again when it is missing or wrong, and printed every time.
   PASS=$(sed -n 's/^PLATFORM_ADMIN_PASSWORD=//p' .env | tail -n 1)
+  # check_pass PW: 0 = Keycloak accepts it, 1 = wrong, 2 = could not ask Keycloak
+  check_pass() {
+    code=$(printf '%s' "$1" | curl -s -o /dev/null -w '%{http_code}' --max-time 10 --cacert "$CA" \
+          --resolve "keycloak.$DOMAIN:443:$IP" \
+          -d client_id=admin-cli -d grant_type=password -d username=platform-admin \
+          --data-urlencode password@- \
+          "https://keycloak.$DOMAIN/realms/platform/protocol/openid-connect/token" 2>/dev/null)
+    case "$code" in 200) return 0 ;; 400|401) return 1 ;; *) return 2 ;; esac
+  }
+  if [ -n "$PASS" ]; then
+    check_pass "$PASS"
+    if [ $? -eq 1 ]; then
+      echo "Screens: Keycloak no longer accepts the saved platform-admin password."
+      PASS=
+    fi
+  fi
   if [ -z "$PASS" ] && [ -t 0 ]; then
-    echo "Screens: LiteLLM and Langfuse need the platform-admin password, once: the one you chose at the"
-    echo "first sign-in, or the first password in deploy/eks/README.md (step 'Sign in'). Enter to skip."
+    echo "Screens: LiteLLM and Langfuse need the platform-admin password. To set a new one, run"
+    echo "deploy/eks/cluster.sh admin-password on the Mac. Enter to skip."
     printf 'platform-admin password: '
     read -r PASS
     if [ -n "$PASS" ]; then
-      echo "PLATFORM_ADMIN_PASSWORD=$PASS" >> .env
+      check_pass "$PASS"
+      [ $? -eq 1 ] && echo "Screens: Keycloak does not accept that password either; saved anyway."
+      { grep -v '^PLATFORM_ADMIN_PASSWORD=' .env; echo "PLATFORM_ADMIN_PASSWORD=$PASS"; } > .env.tmp
+      mv .env.tmp .env
       chmod 600 .env
     fi
   fi
