@@ -279,6 +279,14 @@ LiteLLM and Langfuse sign in through Keycloak as `platform-admin`. The first pas
 kubectl get secret -n keycloak platform-bootstrap-admin -o jsonpath='{.data.value}' | base64 -d
 ```
 
+After the first sign-in that password no longer works. If the new one is lost, set another:
+
+```bash
+deploy/eks/cluster.sh admin-password
+```
+
+It prints the new password and saves it in `~/.blackjack-demo/platform-admin-password`. On the booth PC, replace the `PLATFORM_ADMIN_PASSWORD=` line in `.env` with it.
+
 Other commands:
 
 ```bash

@@ -7,6 +7,7 @@
 #   deploy/eks/cluster.sh install  rerun the install only, after a settings change, with the nodes running
 #   deploy/eks/cluster.sh agent    build the agent image, push it to ECR, and deploy it (after a code change)
 #   deploy/eks/cluster.sh undeploy <model>   stop serving a model, for example before replacing it
+#   deploy/eks/cluster.sh admin-password     set a new platform-admin password (LiteLLM and Langfuse sign-in)
 #
 # Gated models (Llama) need a Hugging Face token: HF_TOKEN, or the file ~/.blackjack-demo/hf_token.
 #
@@ -146,12 +147,31 @@ status() {
   done
 }
 
+# A new platform-admin password, for when the one chosen at the first sign-in is lost.
+admin_password() {
+  login
+  local user pass new
+  user=$(k get secret -n keycloak keycloak-admin-secret -o jsonpath='{.data.username}' | base64 -d)
+  pass=$(k get secret -n keycloak keycloak-admin-secret -o jsonpath='{.data.password}' | base64 -d)
+  new=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)
+  printf '%s\n%s\n%s\n' "$user" "$pass" "$new" | k exec -i -n keycloak keycloak-0 -- sh -c '
+    read -r U; read -r P; read -r N; kc=/opt/keycloak/bin/kcadm.sh
+    $kc config credentials --config /tmp/kcadm.config --server http://localhost:8080 --realm master --user "$U" --password "$P" >/dev/null &&
+    $kc set-password --config /tmp/kcadm.config -r platform --username platform-admin --new-password "$N"; rc=$?
+    rm -f /tmp/kcadm.config; exit $rc'
+  mkdir -p "$HOME/.blackjack-demo"
+  (umask 077; echo "$new" > "$HOME/.blackjack-demo/platform-admin-password")
+  echo "platform-admin password: $new"
+  echo "Saved in ~/.blackjack-demo/platform-admin-password. On the booth PC, put it in .env as PLATFORM_ADMIN_PASSWORD=..."
+}
+
 case "${1:-}" in
   up) up ;;
+  admin-password) admin_password ;;
   install) install ;;
   agent) agent ;;
   undeploy) login; tm ./model-manager undeploy "${2:?model name}" ;;
   down) down ;;
   status) status ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
