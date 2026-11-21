@@ -163,6 +163,12 @@ up() {
   k rollout status deployment/istiod -n istio-system --timeout=10m
   k rollout status daemonset/ztunnel -n istio-system --timeout=10m
 
+  # The models' objects survive the stop, so their pods come back on whichever node is free, before
+  # the install, and the install then cannot place them on their slots (the NRI pre-flight finds no
+  # free cores). Remove them; the install deploys each one fresh on its slot. Weights stay on the PVC.
+  say "Clear the models, so the install places each on its slot"
+  for m in llama-3-1-8b qwen3-4b qwen3guard; do tm ./model-manager undeploy "$m" || true; done
+
   install
   say "platform-admin password"
   admin_password

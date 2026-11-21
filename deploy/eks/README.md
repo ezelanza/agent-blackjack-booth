@@ -240,14 +240,15 @@ The steps `up` runs:
    It also labels the two model nodes `booth/model-slot=a` and `=b`, by name order, for the models' `node_selector`.
 3. **Delete the NRI pod on the gateway node.** The NRI plugin starts there before the taint is set, and it crash-loops, because the node has 8 vCPUs and the default policy reserves 16. The taint does not evict running pods, and the DaemonSet does not schedule it there again.
 4. **Renew the Istio certificates.** They last one hour, so they expire while the nodes are off. cert-manager, which renews them, runs in the mesh and cannot start until they are valid. `up` takes it out of the mesh, lets it renew the certificates, and restarts `istiod`.
-5. **Rerun `install agent-toolkit`** in the Toolkit Manager container, with `--force`. It puts cert-manager back in the mesh and writes NRI CPU policies for the new node names. Until then the model nodes run on the `default` policy.
-6. **Check Keycloak's pod security level.** If it is not `baseline`, `up` sets it and restarts Keycloak (see step 5 of the deployment).
-7. **Remove duplicate models in LiteLLM.** Each install rerun registers the models again, so every model would show up twice.
-8. **Restart the agent.** It keeps its connections to LiteLLM from before the stop, and its first calls fail, so the table shows "LLM unavailable".
-9. **Warm up the models.** The first call to each model after a start can take over a minute, longer than the agent waits.
-10. **Set the `platform-admin` password** from the agent's token (see "Run the demo from a Mac"), then print `status`.
+5. **Clear the models.** Their objects survive the stop, so their pods come back on whichever node is free before the install, and the install then cannot put them on their slots. `up` undeploys `llama-3-1-8b`, `qwen3-4b`, and `qwen3guard`; the weights stay on the volume, so nothing is downloaded again.
+6. **Rerun `install agent-toolkit`** in the Toolkit Manager container, with `--force`. It puts cert-manager back in the mesh and writes NRI CPU policies for the new node names. Until then the model nodes run on the `default` policy.
+7. **Check Keycloak's pod security level.** If it is not `baseline`, `up` sets it and restarts Keycloak (see step 5 of the deployment).
+8. **Remove duplicate models in LiteLLM.** Each install rerun registers the models again, so every model would show up twice.
+9. **Restart the agent.** It keeps its connections to LiteLLM from before the stop, and its first calls fail, so the table shows "LLM unavailable".
+10. **Warm up the models.** The first call to each model after a start can take over a minute, longer than the agent waits.
+11. **Set the `platform-admin` password** from the agent's token (see "Run the demo from a Mac"), then print `status`.
 
-Steps 7 to 9 are `cluster.sh tidy`, which `install` also runs.
+Steps 8 to 10 are `cluster.sh tidy`, which `install` also runs.
 
 **Delete everything.** First delete the EFS mount targets, the file system, and the `blackjack-booth-efs` security group, then:
 
