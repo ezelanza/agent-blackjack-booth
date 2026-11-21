@@ -245,7 +245,7 @@ The steps `up` runs:
 7. **Check Keycloak's pod security level.** If it is not `baseline`, `up` sets it and restarts Keycloak (see step 5 of the deployment).
 8. **Remove duplicate models in LiteLLM.** Each install rerun registers the models again, so every model would show up twice.
 9. **Restart the agent.** It keeps its connections to LiteLLM from before the stop, and its first calls fail, so the table shows "LLM unavailable".
-10. **Warm up the models.** The first call to each model after a start can take over a minute, longer than the agent waits.
+10. **Warm up the models and the router.** The first call to each model, and the first few through `hybrid-router`, can take over a minute after a start, longer than the agent waits (20 s): the table would show stock lines for the first turns.
 11. **Set the `platform-admin` password** from the agent's token (see "Run the demo from a Mac"), then print `status`.
 
 Steps 8 to 10 are `cluster.sh tidy`, which `install` also runs.

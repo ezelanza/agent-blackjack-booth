@@ -59,6 +59,23 @@ for name in names:
         print("  %s answered in %.0f s" % (name, time.time() - t))
     except Exception as e:
         print("  %s did not answer: %s" % (name, e))
+# The agent goes through hybrid-router, whose own first calls are slow too (4 x 20 s timeouts after
+# a start, 2026-11-21). Call it until it answers fast, with a routine and a hard-spot style prompt.
+for i in range(6):
+    t = time.time()
+    hard = i % 2
+    msg = ("This is a hard spot. Think carefully: hard 16 against a dealer 10, true count +2. Say one line. %d" if hard
+           else "Say ok. %d") % t
+    body = {"model": "hybrid-router", "max_tokens": 20, "messages": [{"role": "user", "content": msg}]}
+    try:
+        urllib.request.urlopen(urllib.request.Request("http://localhost:4000/v1/chat/completions",
+                               headers=H, data=json.dumps(body).encode()), timeout=180).read()
+        dt = time.time() - t
+        print("  hybrid-router (%s) answered in %.0f s" % ("hard" if hard else "routine", dt))
+        if i >= 1 and dt < 8:
+            break
+    except Exception as e:
+        print("  hybrid-router did not answer: %s" % e)
 '
 
 # tm CMD...: run a command in the Toolkit Manager container, in its checkout
