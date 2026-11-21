@@ -25,6 +25,7 @@ from .detector import Detection
 from .zones import Zone
 
 MARKER = "marker"
+MARKER_REACH = 0.06  # how close to a zone the marker counts as on it, as a fraction of the frame width
 
 
 def kind_of(label: str) -> str:
@@ -43,6 +44,27 @@ def zone_of(x: float, y: float, zones: list[Zone]) -> str | None:
     return next((z.name for z in zones if z.contains(x, y)), None)
 
 
+def _distance_to(z: Zone, x: float, y: float) -> float:
+    """How far a point is from a zone's outline; 0 inside."""
+    if z.contains(x, y):
+        return 0.0
+    best, pts = float("inf"), z.points
+    for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
+        dx, dy = bx - ax, by - ay
+        t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy or 1.0)))
+        best = min(best, ((x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2) ** 0.5)
+    return best
+
+
+def marker_zone(x: float, y: float, zones: list[Zone], reach: float = MARKER_REACH) -> str | None:
+    """Whose turn the marker shows. Inside a seat's or the dealer's zone: that one. Next to one (the
+    dealer puts it by the player, not exactly in the box): the nearest within ``reach``, as a fraction
+    of the frame width (config ``vision.marker_reach``). Farther from every zone: nobody."""
+    near = [(_distance_to(z, x, y), z.name) for z in zones if z.name == DEALER or seat_number(z.name) is not None]
+    near = [n for n in near if n[0] <= reach]
+    return min(near)[1] if near else None
+
+
 def seat_number(zone_name: str | None) -> int | None:
     """"seat2" -> 2; anything else -> None."""
     if zone_name and zone_name.startswith("seat"):
@@ -50,7 +72,7 @@ def seat_number(zone_name: str | None) -> int | None:
     return None
 
 
-def read_frame(detections: list[Detection], zones: list[Zone]) -> Observation:
+def read_frame(detections: list[Detection], zones: list[Zone], marker_reach: float = MARKER_REACH) -> Observation:
     """One frame's detections -> what is in each zone."""
     # 1. Merge boxes of the same card, and place each card in its zone.
     boxes_per_card: dict[Card, list[Detection]] = {}
@@ -69,7 +91,7 @@ def read_frame(detections: list[Detection], zones: list[Zone]) -> Observation:
     obs = Observation()
     for d in detections:
         if kind_of(d.label) == "marker":
-            zone = zone_of(d.x, d.y, zones)
+            zone = marker_zone(d.x, d.y, zones, marker_reach)
             obs.marker = DEALER if zone == DEALER else seat_number(zone)
 
     # 2. Each zone's cards, left to right.

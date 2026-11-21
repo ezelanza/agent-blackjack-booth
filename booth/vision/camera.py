@@ -40,6 +40,7 @@ class VisionSettings:
     cards_model: str | None = None
     marker_model: str | None = None       # None: no turn marker
     confidence: float = 0.5               # boxes below this are ignored
+    marker_reach: float = 0.06            # the marker counts for the nearest zone this close (fraction of frame width)
     device: str | None = None             # OpenVINO device, e.g. "GPU"; None: default
     zones_file: str = "zones.yaml"
     zones: dict[str, Any] = field(default_factory=dict)  # rectangles used until zones_file exists
@@ -51,7 +52,7 @@ class VisionSettings:
                    width=cam.get("width", 1920), height=cam.get("height", 1080),
                    read_by_zone=v.get("read_by_zone", True),
                    cards_model=v.get("cards_model"), marker_model=v.get("marker_model"),
-                   confidence=v.get("confidence", 0.5), device=v.get("device"),
+                   confidence=v.get("confidence", 0.5), marker_reach=v.get("marker_reach", 0.06), device=v.get("device"),
                    zones_file=v.get("zones_file", "zones.yaml"),
                    zones=v.get("zones") or {})
 
@@ -149,7 +150,7 @@ class OverheadCamera(threading.Thread):
             if not self.cards and not self.marker:
                 return  # no models yet: only pictures for /setup
             confident = [d for d in detections if d.conf >= self.settings.confidence]
-            self.reading = read_frame(confident, self.zones)
+            self.reading = read_frame(confident, self.zones, self.settings.marker_reach)
             self.stabilizer.push(self.reading)
 
     # ---- for the booth and the web pages -------------------------------------

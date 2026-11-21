@@ -83,7 +83,7 @@ This needs the camera (see [Cameras and the container](#cameras-and-the-containe
    - **Seat 3 (agent)**: the agent's cards.
 3. Click **Save zones**.
 
-Leave room in each seat zone for the turn marker, in front of the cards.
+Leave room in each seat zone for the turn marker, in front of the cards. The marker does not need to be inside a zone: next to one, it counts for the nearest seat or the dealer within `vision.marker_reach` (0.06, about a card's width, as a fraction of the frame width). Farther from every zone, it counts for nobody.
 
 ## 7. Test card detection
 

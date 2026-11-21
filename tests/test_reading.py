@@ -88,3 +88,17 @@ def test_a_card_taken_away_leaves_the_hand():
     for _ in range(7):  # gone for good
         s.push(Observation(seats={0: [a]}))
     assert s.observation().seats[0] == [a]
+
+
+def test_marker_next_to_a_seat_counts_for_the_nearest_seat():
+    seat0 = Zone("seat0", [(0.0, 0.6), (0.4, 0.6), (0.4, 1.0), (0.0, 1.0)])
+    seat1 = Zone("seat1", [(0.6, 0.6), (1.0, 0.6), (1.0, 1.0), (0.6, 1.0)])
+    dealer = Zone("dealer", [(0.2, 0.0), (0.8, 0.0), (0.8, 0.3), (0.2, 0.3)])
+    zones = [seat0, seat1, dealer]
+    m = lambda x, y, **k: read_frame([Detection("marker", x, y)], zones, **k).marker
+    assert m(0.2, 0.8) == 0            # inside, as before
+    assert m(0.43, 0.8) == 0           # just outside seat0's right edge: seat0
+    assert m(0.57, 0.8) == 1           # just outside seat1's left edge: seat1
+    assert m(0.5, 0.33) == "dealer"    # just below the dealer zone
+    assert m(0.5, 0.45) is None        # in the middle of the table, far from every zone: nobody
+    assert m(0.43, 0.8, marker_reach=0.01) is None  # a tighter reach (vision.marker_reach)
