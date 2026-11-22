@@ -16,7 +16,9 @@
 # so if a step fails, fix the cause and run "up" again.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}
+# On the Mac: the SSO profile. On the Booth Ops instance (USE_INSTANCE_ROLE=1): its IAM role, which
+# never signs out, so no profile.
+if [ -n "${USE_INSTANCE_ROLE:-}" ]; then unset AWS_PROFILE; else export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}; fi
 export AWS_REGION=${CLUSTER_REGION:-us-east-1}   # the cluster's region, whatever the shell sets
 CLUSTER=${CLUSTER:-blackjack-booth}
 CTX=${KUBE_CONTEXT:-ezequiel.lanza@intel.com@blackjack-booth.us-east-1.eksctl.io}
@@ -83,7 +85,7 @@ tm() {
   docker_up
   docker start "$TM" >/dev/null
   tm_patches
-  docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig -e AWS_PROFILE -e AWS_REGION -e HF_TOKEN \
+  docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig $([ -n "${AWS_PROFILE:-}" ] && echo -e AWS_PROFILE) -e AWS_REGION -e HF_TOKEN \
     -w /work/enterprise-ai-solutions "$TM" "$@"
 }
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -134,7 +136,7 @@ tm_patches() {
 docker_up() {
   docker info >/dev/null 2>&1 && return
   say "Start Docker Desktop"
-  open -a Docker
+  if [ "$(uname)" = Darwin ]; then open -a Docker; else sudo systemctl start docker; fi
   for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && return; sleep 5; done
   echo "Docker Desktop did not start in 5 minutes. Start it by hand, then run this again." >&2
   exit 1
