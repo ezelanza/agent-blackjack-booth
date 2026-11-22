@@ -117,7 +117,8 @@ class ConfidenceIn(BaseModel):
 
 @router.put("/api/detect/confidence")
 async def detect_confidence(body: ConfidenceIn, request: Request):
-    """Change the threshold live, until the booth restarts (config: ``vision.confidence``)."""
+    """Change the card threshold live, until the booth restarts (config: ``vision.confidence``;
+    the marker has its own, ``vision.marker_confidence``)."""
     if not 0.15 <= body.value <= 0.95:
         raise HTTPException(400, "confidence must be between 0.15 and 0.95")
     _booth(request).camera().settings.confidence = round(body.value, 2)
@@ -141,10 +142,11 @@ async def detect_state(request: Request):
         "picture": f"{frame.shape[1]}×{frame.shape[0]}" if frame is not None else None,
         "seats": _seats(booth),
         "confidence": cam.settings.confidence,
+        "marker_confidence": cam.settings.marker_confidence,
         "now": _reading(now),
         "stable": _reading(cam.observe()),
         "detections": [{"label": d.label, "conf": round(d.conf, 2), "kind": kind_of(d.label),
-                        "zone": zone_of(d.x, d.y, zones), "used": d.conf >= cam.settings.confidence}
+                        "zone": zone_of(d.x, d.y, zones), "used": d.conf >= cam.threshold(d.label)}
                        for d in sorted(detections, key=lambda d: -d.conf)],
     }
 

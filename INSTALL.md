@@ -93,7 +93,7 @@ The card model and the detector libraries come with the container. The build dow
 1. Open <http://localhost:8000/detect> and click **Load detectors**. Expected: **Cards: ok**, and **Camera: ok** with the picture size, for example `1920×1080`. If it shows `640×480`, the camera does not give a larger picture, and overlapped cards are hard to read.
 2. Hold cards in a seat zone, overlapped the way the dealer deals them. Each card shows on the picture with its name and confidence, and under **What the game reads** for that seat.
 
-The booth reads each zone on its own, at the camera's full resolution, so every card in a hand keeps enough pixels to be read. Cards outside the zones are not read. Cards the model is unsure of are listed in grey as ignored. Lower the **Confidence threshold** slider to see whether they count.
+The booth reads each zone on its own, at the camera's full resolution, so every card in a hand keeps enough pixels to be read. Cards outside the zones are not read. Cards the model is unsure of are listed in grey as ignored. Lower the **Confidence threshold** slider to see whether they count. The slider is for cards only; keep it near 0.5, because lower lets misreads in. The turn marker has its own threshold, `vision.marker_confidence` in `booth-data/config.yaml` (default 0.25): if the marker isn't seen, lower that one, or teach the marker more photos on `/train`, rather than lowering the card threshold.
 
 ## 8. Teach the models your cards and turn marker
 

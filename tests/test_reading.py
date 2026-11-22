@@ -102,3 +102,11 @@ def test_marker_next_to_a_seat_counts_for_the_nearest_seat():
     assert m(0.5, 0.33) == "dealer"    # just below the dealer zone
     assert m(0.5, 0.45) is None        # in the middle of the table, far from every zone: nobody
     assert m(0.43, 0.8, marker_reach=0.01) is None  # a tighter reach (vision.marker_reach)
+
+
+def test_marker_and_cards_have_their_own_confidence():
+    from booth.vision.camera import OverheadCamera, VisionSettings
+    cam = OverheadCamera.__new__(OverheadCamera)
+    cam.settings = VisionSettings(confidence=0.5, marker_confidence=0.25)
+    assert cam.threshold("marker") == 0.25
+    assert cam.threshold("AS") == 0.5

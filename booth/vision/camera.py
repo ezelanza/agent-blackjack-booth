@@ -24,7 +24,7 @@ from typing import Any
 
 from ..table import Observation
 from .detector import Detection, Detector
-from .reading import Stabilizer, read_frame, seat_number
+from .reading import Stabilizer, kind_of, read_frame, seat_number
 from .zones import Zone, load_zones
 
 
@@ -39,7 +39,8 @@ class VisionSettings:
     read_by_zone: bool = True             # run the card model on each zone, not the whole frame
     cards_model: str | None = None
     marker_model: str | None = None       # None: no turn marker
-    confidence: float = 0.5               # boxes below this are ignored
+    confidence: float = 0.5               # card boxes below this are ignored
+    marker_confidence: float = 0.25       # the turn marker's own threshold (its model is trained on few photos)
     marker_reach: float = 0.06            # the marker counts for the nearest zone this close (fraction of frame width)
     device: str | None = None             # OpenVINO device, e.g. "GPU"; None: default
     zones_file: str = "zones.yaml"
@@ -52,7 +53,7 @@ class VisionSettings:
                    width=cam.get("width", 1920), height=cam.get("height", 1080),
                    read_by_zone=v.get("read_by_zone", True),
                    cards_model=v.get("cards_model"), marker_model=v.get("marker_model"),
-                   confidence=v.get("confidence", 0.5), marker_reach=v.get("marker_reach", 0.06), device=v.get("device"),
+                   confidence=v.get("confidence", 0.5), marker_confidence=v.get("marker_confidence", 0.25), marker_reach=v.get("marker_reach", 0.06), device=v.get("device"),
                    zones_file=v.get("zones_file", "zones.yaml"),
                    zones=v.get("zones") or {})
 
@@ -149,11 +150,15 @@ class OverheadCamera(threading.Thread):
             self.frame, self.detections = frame, detections
             if not self.cards and not self.marker:
                 return  # no models yet: only pictures for /setup
-            confident = [d for d in detections if d.conf >= self.settings.confidence]
+            confident = [d for d in detections if d.conf >= self.threshold(d.label)]
             self.reading = read_frame(confident, self.zones, self.settings.marker_reach)
             self.stabilizer.push(self.reading)
 
     # ---- for the booth and the web pages -------------------------------------
+
+    def threshold(self, label: str) -> float:
+        """Cards and the marker each have their own confidence threshold."""
+        return self.settings.marker_confidence if kind_of(label) == "marker" else self.settings.confidence
 
     def observe(self) -> Observation:
         """The steady reading of the table."""
@@ -171,7 +176,7 @@ class OverheadCamera(threading.Thread):
             zones = ([self.felt] if self.felt else []) + self.zones
             detections = list(self.detections)
         if annotated:
-            _draw(frame, zones, detections, self.settings.confidence, cv2)
+            _draw(frame, zones, detections, self.threshold, cv2)
         ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
         return buf.tobytes() if ok else None
 
@@ -223,7 +228,7 @@ class _Video:
         return frame
 
 
-def _draw(frame, zones: list[Zone], detections: list[Detection], threshold: float, cv2) -> None:
+def _draw(frame, zones: list[Zone], detections: list[Detection], threshold, cv2) -> None:
     """Zones in yellow, used boxes in cyan, ignored (weak) boxes in grey.
 
     Line widths and text grow with the frame, so they stay visible on a large
@@ -243,7 +248,7 @@ def _draw(frame, zones: list[Zone], detections: list[Detection], threshold: floa
         cv2.putText(frame, label, (int(x) + line * 3, int(y) + int(28 * scale)),
                     cv2.FONT_HERSHEY_SIMPLEX, font, (0, 200, 255), line)
     for d in sorted(detections, key=lambda d: d.conf):  # strongest drawn last, on top
-        used = d.conf >= threshold
+        used = d.conf >= (threshold(d.label) if callable(threshold) else threshold)
         color = (255, 229, 0) if used else (150, 150, 150)
         x1, y1, x2, y2 = map(int, d.box)
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, line if used else max(1, line // 2))
