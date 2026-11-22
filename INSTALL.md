@@ -65,6 +65,7 @@ Open <http://localhost:8000/play>, the page for the booth's TV. The simulated de
 The page also has:
 
 - **Scoreboard**: each visitor's wins, ties, and losses against the agent, and the agent's total. **Reset scores** starts again from zero.
+- **Restart round**: when the screen and the table disagree (for example, a card stuck on the screen), it clears the round's cards and you deal again. The cards go back to the count, the round number stays, and nothing is scored. During the deal you rarely need it: a card taken off the table before play starts leaves the screen on its own.
 - **Players**: visitor names. Edit them and click **Save names**. The agent's name is set in `booth-data/config.yaml`.
 - **Agent platform**: the agent's pod and node, who made the last call and how long it took, the model the gateway's router picked and its time, and the guardrails that checked the request. **Check agent** asks the service's `/healthz`.
 - **Simulation** in the header turns the simulated table on and off. With simulation off, the page shows the real table: the cards the overhead camera reads, and Ace's call, which the dealer carries out. Click it again to go back to the simulated table. The switch refuses camera mode, and says why, when there is no camera picture or the card model is not ready.

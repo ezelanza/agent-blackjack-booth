@@ -132,6 +132,7 @@
         <table id="score"></table>
         <div class="row-actions">
           <span class="note" id="score-note"></span>
+          <button class="btn-ghost" onclick="restartRound()" title="Clear this round's cards off the screen and deal again">Restart round</button>
           <button class="btn-ghost" onclick="resetScores()">Reset scores</button>
         </div>
       </section>
@@ -181,6 +182,7 @@ async function toggleSim() {
 function act() { post("/api/sim/next"); }
 function togglePause() { post(mode === "pause" ? "/api/sim/hold" : "/api/sim/pause"); }
 function checkAgent() { document.getElementById("health").textContent = "Checking…"; post("/api/agent/check"); }
+function restartRound() { if (confirm("Clear this round's cards and deal again? Nothing is scored.")) post("/api/round/restart"); }
 function resetScores() { if (confirm("Reset the scoreboard to zero?")) post("/api/scores/reset"); }
 
 async function saveNames(e) {

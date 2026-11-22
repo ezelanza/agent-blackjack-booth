@@ -356,6 +356,18 @@ async def reset_scores():
     return {"reset": True}
 
 
+@app.post("/api/round/restart")
+async def restart_round():
+    """Clear the current round off the screen and deal it again (the cards go back to the deck)."""
+    async with booth.lock:
+        booth.table.restart_round()
+        booth.awaiting = None
+        booth.turn = None
+        booth.step_from = None
+    await booth.broadcast()
+    return {"round": booth.table.round_no, "phase": booth.table.phase}
+
+
 @app.post("/api/agent/check")
 async def agent_check():
     """Ask the agent service whether it is up, and how long that takes."""

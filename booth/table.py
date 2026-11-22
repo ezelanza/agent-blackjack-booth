@@ -122,6 +122,16 @@ class Table:
         for s in self.seats:
             s.record = {"beat": 0, "tie": 0, "lost": 0}
 
+    def restart_round(self) -> None:
+        """The dealer's way out when the screen and the table disagree: forget this round's cards
+        (back to the deck, so out of the count unless the round was already scored), and deal again.
+        Same round number; nothing is scored."""
+        if self.phase != "results":
+            for c in list(self.on_table):
+                self.count.unsee(c)
+        self.round_no -= 1
+        self._start_round()
+
     # ---- round lifecycle -------------------------------------------------
 
     def _start_round(self) -> None:
@@ -268,6 +278,7 @@ class Table:
     # dealing
 
     def _on_dealing(self, obs: Observation) -> None:
+        self._take_back(obs)
         for where, card in self._new_cards(obs):
             self.shuffle_due = False
             if where == DEALER:
@@ -297,6 +308,28 @@ class Table:
                     s.hand.done = True
                     self._event(s, "blackjack")
             self._advance()
+
+    def _take_back(self, obs: Observation) -> None:
+        """During the deal, what the camera sees is the truth: nobody has played yet. A card taken
+        off the table (a test, a misdeal) leaves its hand and the count, so dealing it again is
+        not a second sighting; an emptied hand is no longer dealt in."""
+        for s in self.seats:
+            if not s.hand:
+                continue
+            still = obs.seats.get(s.index, [])
+            gone = [c for c in s.hand.cards if c not in still]
+            for c in gone:
+                s.hand.cards.remove(c)
+                self._returned(c)
+            if not s.hand.cards:
+                s.hand = None
+        for c in [c for c in self.dealer if c not in obs.dealer]:
+            self.dealer.remove(c)
+            self._returned(c)
+
+    def _returned(self, card: Card) -> None:
+        self.on_table.discard(card)
+        self.count.unsee(card)
 
     # playing
 

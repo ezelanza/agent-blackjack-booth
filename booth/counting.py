@@ -26,6 +26,12 @@ class Count:
         self.running += card.hilo
         return True
 
+    def unsee(self, card: Card) -> None:
+        """A card went back to the deck before it was played (taken back during the deal)."""
+        if card in self.seen:
+            self.seen.remove(card)
+            self.running -= card.hilo
+
     @property
     def remaining(self) -> int:
         return 52 * self.decks - len(self.seen)

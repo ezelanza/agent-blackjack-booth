@@ -197,3 +197,42 @@ def test_rename_a_visitor_and_reset_the_tally():
             t.rename(*bad)
     t.reset_scores()
     assert all(s.record == {"beat": 0, "tie": 0, "lost": 0} for s in t.seats)
+
+
+def test_cards_taken_back_during_the_deal_leave_the_hand_and_the_count():
+    t = table()
+    t.observe(Observation({0: C(["Ts"])}, []))            # a card is put down...
+    assert t.seats[0].hand.cards == C(["Ts"])
+    running = t.count.running
+    t.observe(Observation({}, []))                        # ...and picked up again before play
+    assert t.seats[0].hand is None and t.phase == "dealing"
+    assert t.count.running == running + 1                 # Ts (-1) no longer counted
+    t.observe(Observation({0: C(["Ts"])}, []))            # dealing it again is not a second sighting
+    assert t.seats[0].hand.cards == C(["Ts"]) and not t.alerts
+
+
+def test_one_card_taken_back_keeps_the_rest_of_the_deal():
+    t = table()
+    t.observe(Observation({0: C(["Ts"]), 1: C(["5c"])}, C(["9h"])))
+    t.observe(Observation({0: C(["Ts"])}, C(["9h"])))     # Bo's card and nothing else removed
+    assert t.seats[1].hand is None and t.seats[0].hand.cards == C(["Ts"]) and t.dealer == C(["9h"])
+    t.observe(Observation({0: C(["Ts"])}, []))            # the dealer's card too
+    assert t.dealer == []
+
+
+def test_after_the_deal_a_removed_hand_is_still_a_leave():
+    t = table()
+    deal(t, ["Ts", "6d"], ["5c", "6h"], ["9s", "7d"], "Th")
+    assert t.phase == "playing"
+    t.observe(Observation({1: C(["5c", "6h"]), 2: C(["9s", "7d"])}, C(["Th"]), marker=0))
+    assert t.seats[0].hand.left  # unchanged rule: Ana handed back her first two cards
+
+
+def test_restart_round_clears_the_cards_and_the_count_and_keeps_the_number():
+    t = table()
+    deal(t, ["Ts", "6d"], ["5c", "6h"], ["9s", "7d"], "Th")
+    n, seen = t.round_no, len(t.count.seen)
+    assert t.phase == "playing" and seen == 7
+    t.restart_round()
+    assert t.round_no == n and t.phase == "dealing" and len(t.count.seen) == 0
+    assert all(s.hand is None for s in t.seats) and t.dealer == []
