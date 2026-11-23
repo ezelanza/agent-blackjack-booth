@@ -6,6 +6,9 @@ from the current card model, renamed to the card you picked (``autolabel.py``).
 Marker: photograph the empty table, put the marker on it, save. The box is
 whatever is new and round.
 
+Hand: lay a hand card by card, overlapped as in a game, saying which card you add;
+each photo names the new boxes after it and keeps the earlier cards' names.
+
 Train: runs ``booth.training.train`` in the background and shows its log.
 """
 
@@ -20,7 +23,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from ..config import HOME, REPO
-from ..training.autolabel import card_boxes, marker_boxes
+from ..training.autolabel import MAX_NEW_BOXES, card_boxes, hand_boxes, marker_boxes
 from ..training.dataset import CARD_CLASSES, MARKER_CLASSES, Dataset
 
 STATIC = Path(__file__).parent / "static"
@@ -40,9 +43,23 @@ def _dataset(kind: str) -> Dataset:
     return Dataset(DATASETS / kind, CARD_CLASSES if kind == "cards" else MARKER_CLASSES)
 
 
+def _hand(request: Request) -> dict:
+    """The hand being built on the Hand tab: its boxes so far, with names, and its cards in order."""
+    st = request.app.state
+    if not hasattr(st, "hand"):
+        st.hand = {"known": [], "cards": []}
+    return st.hand
+
+
 def _proposed(request: Request, kind: str, label: str):
     """The latest frame and the boxes a photo of it would be saved with."""
     cam = _camera(request)
+    if kind == "hand":
+        frame, _ = _proposed(request, "cards", label)  # same checks: card name, card model, a picture
+        with cam.lock:
+            detections = list(cam.detections)
+        boxes, _new = hand_boxes(detections, _hand(request)["known"], label, frame.shape[1])
+        return frame, boxes
     if kind == "cards":
         if label not in CARD_CLASSES:
             raise HTTPException(400, f"unknown card {label!r}")
@@ -85,8 +102,13 @@ async def preview(request: Request, kind: str, label: str):
         return Response(jpeg, media_type="image/jpeg")
     frame = frame.copy()
     line = max(2, frame.shape[1] // 480)
+    in_hand = set(_hand(request)["cards"]) if kind == "hand" else set()
     for b in boxes:
-        cv2.rectangle(frame, (int(b.x1), int(b.y1)), (int(b.x2), int(b.y2)), (80, 220, 80), line)
+        color = (230, 160, 60) if b.label in in_hand else (80, 220, 80)  # blue: already in the hand
+        cv2.rectangle(frame, (int(b.x1), int(b.y1)), (int(b.x2), int(b.y2)), color, line)
+        if kind == "hand":
+            cv2.putText(frame, b.label, (int(b.x1), max(20, int(b.y1) - 6)), cv2.FONT_HERSHEY_SIMPLEX,
+                        max(0.6, frame.shape[1] / 1600), color, line)
     ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
     return Response(buf.tobytes(), media_type="image/jpeg")
 
@@ -111,6 +133,30 @@ async def take_photo(body: PhotoIn, request: Request):
     if not problem:
         dataset.save(frame, boxes)
     return {"saved": not problem, "problem": problem, "boxes": len(boxes), "count": dataset.counts()[body.label]}
+
+
+@router.post("/api/train/hand/start")
+async def hand_start(request: Request):
+    """Start a new hand on the Hand tab."""
+    request.app.state.hand = {"known": [], "cards": []}
+    return {"cards": []}
+
+
+@router.post("/api/train/hand/add")
+async def hand_add(body: PhotoIn, request: Request):
+    """Photograph the hand with the card just laid, named ``body.label``. Saves into the cards set."""
+    hand = _hand(request)
+    if body.label in hand["cards"]:
+        return {"saved": False, "problem": f"{body.label} is already in this hand", "cards": hand["cards"]}
+    frame, boxes = _proposed(request, "hand", body.label)
+    new = sum(b.label == body.label for b in boxes)
+    problem = ("no new card found: lay it so its corner shows" if not new else
+               "more than one new card: lay one card at a time" if new > MAX_NEW_BOXES else None)
+    if not problem:
+        _dataset("cards").save(frame, boxes)
+        hand["known"], hand["cards"] = boxes, hand["cards"] + [body.label]
+    return {"saved": not problem, "problem": problem, "cards": hand["cards"], "new_boxes": new,
+            "count": _dataset("cards").counts()[body.label]}
 
 
 @router.post("/api/train/empty-table")

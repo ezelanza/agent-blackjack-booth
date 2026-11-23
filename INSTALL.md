@@ -108,12 +108,22 @@ Do this at the booth, with its table, light, and camera position. Open <http://l
 
 The current card model finds the card's corners, and the photos are saved with the card you picked. Frames with no card, or with more than one, are skipped.
 
+**Hands** (overlapped cards, the way they look in a game)
+
+Photos of single cards don't teach the model overlapped hands. The **Hand** tab does:
+
+1. Open the **Hand** tab. Clear a seat zone and click **Start a hand**.
+2. Pick the card you are about to lay, put it in the zone overlapped the way you deal, and click **Add this card**.
+3. Add 2 to 5 cards, then start a new hand with other cards, in other seats. Aim for each card in about 5 hands.
+
+In the picture, the cards already in the hand are boxed in blue with their names, and the new card in green. The new boxes, the ones that weren't there before, get the card you picked; earlier cards keep theirs. Keep each card's corner (rank and suit) visible: a covered corner can't be read. If the new card isn't found, lay it so its corner shows; if it's never found, take more single-card photos of it first. The photos go with the card photos, so **Train cards** uses them.
+
 **Turn marker**
 
 1. Open the **Turn marker** tab. Clear the table and click **Photograph empty table**.
 2. Put the marker on the table, in front of a seat or the dealer.
 3. Check that it has a green box, and click **Save photo**.
-4. Move the marker and save again, 30 times.
+4. Move the marker and save again, 30 to 50 times: in every seat and at the dealer, inside the zone and next to it, at a few angles, under the booth's light, and with cards on the table too.
 
 **Train**
 

@@ -54,3 +54,18 @@ def test_marker_boxes_find_a_new_round_thing_on_the_table():
     assert len(boxes) == 1 and boxes[0].label == "marker"
     assert round((boxes[0].x1 + boxes[0].x2) / 2) == 250
     assert marker_boxes(frame, None) == []  # no empty-table photo yet
+
+
+def test_hand_boxes_name_only_the_new_card():
+    from booth.training.autolabel import hand_boxes
+    W = 1000
+    # photo 1: the 5H alone, two corners; the model calls it "5D" (wrong), which doesn't matter
+    d1 = [Detection("5D", 0, 0, (100, 100, 120, 130), .4), Detection("5D", 0, 0, (200, 300, 220, 330), .3)]
+    b1, new1 = hand_boxes(d1, [], "5H", W)
+    assert new1 == 2 and {b.label for b in b1} == {"5H"}
+    # photo 2: the KS added on top, covering the 5H's lower corner; the 5H's top corner moved 3 px
+    d2 = [Detection("5H", 0, 0, (103, 101, 123, 131), .5), Detection("KC", 0, 0, (140, 110, 160, 140), .2),
+          Detection("KC", 0, 0, (240, 310, 260, 340), .2), Detection("7S", 0, 0, (900, 900, 910, 910), .1)]
+    b2, new2 = hand_boxes(d2, b1, "KS", W)
+    assert new2 == 2                                   # the 0.1 proposal is noise and dropped
+    assert [b.label for b in b2] == ["5H", "KS", "KS"]  # the covered 5H corner is simply gone
