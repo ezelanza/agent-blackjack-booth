@@ -28,10 +28,18 @@ DEFAULT_CORNER = (0.02, 0.02, 0.22, 0.30)
 
 def find_cards(frame, empty_table) -> list[np.ndarray]:
     """The four corners (in frame pixels, clockwise from top-left) of each card on the table."""
+    return find_cards_explained(frame, empty_table)[0]
+
+
+def find_cards_explained(frame, empty_table) -> tuple[list[np.ndarray], dict[str, int]]:
+    """find_cards, plus how many other shapes were seen and why each was left out."""
     import cv2
 
-    if empty_table is None or empty_table.shape != frame.shape:
-        return []
+    why: dict[str, int] = {}
+    if empty_table is None:
+        return [], {"no empty-table photo": 1}
+    if empty_table.shape != frame.shape:
+        return [], {"the camera picture changed size since the empty-table photo": 1}
     h, w = frame.shape[:2]
     diff = cv2.absdiff(cv2.GaussianBlur(frame, (5, 5), 0), cv2.GaussianBlur(empty_table, (5, 5), 0))
     mask = (diff.max(axis=2) > 35).astype(np.uint8) * 255
@@ -41,19 +49,27 @@ def find_cards(frame, empty_table) -> list[np.ndarray]:
     quads = []
     for c in contours:
         area = cv2.contourArea(c) / (w * h)
-        if not 0.002 < area < 0.08:
+        if area < 0.00005:
+            continue                          # specks: not worth reporting
+        if area < 0.0004:
+            why["too small"] = why.get("too small", 0) + 1
+            continue
+        if area > 0.08:
+            why["too big (several cards touching, or the light changed)"] = why.get("too big (several cards touching, or the light changed)", 0) + 1
             continue
         rect = cv2.minAreaRect(c)
         (rw, rh) = rect[1]
         if min(rw, rh) == 0:
             continue
         ratio = min(rw, rh) / max(rw, rh)
-        if not 0.55 < ratio < 0.85:          # card-shaped: 2.5 : 3.5 = 0.71
+        if not 0.5 < ratio < 0.9:            # card-shaped: 2.5 : 3.5 = 0.71
+            why["not card-shaped"] = why.get("not card-shaped", 0) + 1
             continue
-        if cv2.contourArea(c) / (rw * rh) < 0.8:  # a full rectangle, not two cards touching
+        if cv2.contourArea(c) / (rw * rh) < 0.75:  # a full rectangle, not two cards touching
+            why["two cards touching"] = why.get("two cards touching", 0) + 1
             continue
         quads.append(_order(cv2.boxPoints(rect)))
-    return quads
+    return quads, why
 
 
 def _order(pts: np.ndarray) -> np.ndarray:

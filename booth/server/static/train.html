@@ -320,7 +320,16 @@ async function deckTable() {
 async function deckFind() {
   const main = $("d-main");
   main.disabled = true; main.textContent = "Looking for cards…"; say("Looking for cards on the table…");
-  try { found = (await api("/api/train/deck/find", {})).cards; say(""); }
+  try {
+    const r = await api("/api/train/deck/find", {});
+    found = r.cards;
+    const why = Object.entries(r.left_out || {});
+    const hint = r.left_out && r.left_out["too small"] ? " Cards look too small to the camera: move it closer or lower, or zoom in."
+               : r.left_out && r.left_out["two cards touching"] ? " Move the cards apart so none touch."
+               : r.left_out && Object.keys(r.left_out).some((k) => k.startsWith("too big") || k.startsWith("the camera")) ? " Take the cards off and photograph the empty table again, then lay them."
+               : "";
+    say(why.length ? `Left out: ${why.map(([k, n]) => `${n} ${k}`).join(", ")}.${hint}` : "", why.length && !found.length ? "bad" : "dim");
+  }
   catch (e) { say(e.message, "bad"); }
   renderDeck();
 }

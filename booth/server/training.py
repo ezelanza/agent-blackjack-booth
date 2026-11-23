@@ -29,7 +29,7 @@ from pydantic import BaseModel
 from ..config import HOME, REPO
 from ..training.autolabel import MAX_NEW_BOXES, card_boxes, hand_boxes, marker_boxes
 from ..training.dataset import CARD_CLASSES, MARKER_CLASSES, Dataset
-from ..training.deck import Deck, find_cards, guess, straighten
+from ..training.deck import Deck, find_cards_explained, guess, straighten
 
 STATIC = Path(__file__).parent / "static"
 DATASETS = HOME / "datasets"
@@ -253,7 +253,8 @@ def _deck_find(request: Request) -> dict:
         raise HTTPException(409, "no camera picture yet")
     h, w = frame.shape[:2]
     found = []
-    for quad in find_cards(frame, empty):
+    quads, why = find_cards_explained(frame, empty)
+    for quad in quads:
         xs, ys = quad[:, 0], quad[:, 1]
         region = (max(0.0, xs.min() / w - 0.01), max(0.0, ys.min() / h - 0.01),
                   min(1.0, xs.max() / w + 0.01), min(1.0, ys.max() / h + 0.01))
@@ -266,7 +267,7 @@ def _deck_find(request: Request) -> dict:
     request.app.state.deck_found = found
     have = set(_deck().cards())
     return {"cards": [{"i": i, "guess": f["guess"], "thumb": f["thumb"], "scanned": f["guess"] in have}
-                      for i, f in enumerate(found)]}
+                      for i, f in enumerate(found)], "left_out": why}
 
 
 class DeckNames(BaseModel):
