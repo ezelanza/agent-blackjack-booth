@@ -10,7 +10,7 @@ corner index sits), the zones (``zones.yaml``), and writes ``synth_*`` photos in
 previous ``synth_*`` photos.
 
 Each photo is one zone, cut the way the booth reads it (the zone's box, a little larger), with a
-fanned hand of 1 to 4 cards. Because the generator places every card, it knows exactly where each
+hand of 1 to 4 cards, staggered or in an abanico (fanned around a point near the bottom). Because the generator places every card, it knows exactly where each
 corner index is; a corner mostly covered by a later card is not labelled. Light, blur and noise
 vary from photo to photo.
 """
@@ -88,14 +88,26 @@ def make_one(table, cards: dict, template, card_h: float, region, zone, rng: ran
     x0 = rng.uniform(min(zx) + 0.2 * (max(zx) - min(zx)), min(zx) + 0.55 * (max(zx) - min(zx)))
     y0 = rng.uniform(min(zy) + 0.25 * (max(zy) - min(zy)), min(zy) + 0.7 * (max(zy) - min(zy)))
     base_angle = rng.uniform(-25, 25)
+    # Two ways hands lie on a table: staggered (each card slid sideways), or an abanico (a fan:
+    # the cards turn around one point near their bottom, each a few more degrees, corners on an arc).
+    fan = rng.random() < 0.5
+    fan_step = rng.uniform(8, 20) * rng.choice([-1, 1])
     step = (rng.uniform(0.18, 0.32) * CARD_W * scale, rng.uniform(-0.08, 0.10) * CARD_H * scale)
     placed = []   # (label, corner polygons in canvas pixels, card mask)
     for i, label in enumerate(hand):
-        angle = base_angle + rng.uniform(-8, 8)
-        cx, cy = x0 + i * step[0], y0 + i * step[1]
-        M = cv2.getRotationMatrix2D((CARD_W / 2, CARD_H / 2), angle, scale)
-        M[0, 2] += cx - CARD_W / 2
-        M[1, 2] += cy - CARD_H / 2
+        if fan:
+            # all cards share a pivot 10% above their bottom edge, at the card's middle
+            angle = base_angle - (i - (n - 1) / 2) * fan_step + rng.uniform(-2, 2)
+            pivot = (CARD_W / 2, CARD_H * 0.9)
+            M = cv2.getRotationMatrix2D(pivot, angle, scale)
+            M[0, 2] += x0 - pivot[0]
+            M[1, 2] += y0 + 0.4 * CARD_H * scale - pivot[1]
+        else:
+            angle = base_angle + rng.uniform(-8, 8)
+            cx, cy = x0 + i * step[0], y0 + i * step[1]
+            M = cv2.getRotationMatrix2D((CARD_W / 2, CARD_H / 2), angle, scale)
+            M[0, 2] += cx - CARD_W / 2
+            M[1, 2] += cy - CARD_H / 2
         card = cards[label]
         warped = cv2.warpAffine(card, M, (cw, ch), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
         mask = cv2.warpAffine(np.full((CARD_H, CARD_W), 255, np.uint8), M, (cw, ch))
