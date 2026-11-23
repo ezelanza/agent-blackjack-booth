@@ -160,7 +160,11 @@ class Booth:
         """The overhead camera, for camera mode and the tool pages. Opened on first use."""
         if self.cam is None:
             settings = VisionSettings.from_config(self.cfg["vision"])
-            settings.agent_seat = self.table.agent_seat  # the marker reaches farther for the agent's zone
+            # The marker reaches farther for the agent's zone. From the config, as Table places the agent:
+            # the camera opens before any table exists.
+            t = self.cfg["table"]
+            players = len(t.get("players") or [])
+            settings.agent_seat = players if t.get("agent_seat") is None else min(t["agent_seat"], players)
             self.cam = OverheadCamera(settings)
             self.cam.start()
         return self.cam

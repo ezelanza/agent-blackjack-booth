@@ -312,3 +312,20 @@ def test_the_marker_counts_for_the_agent_when_its_zone_is_nearest():
     assert marker_zone(.85, .4, zones, agent_zone="seat2") == "seat2"         # 0.1 above it, nearest zone: Ace
     assert marker_zone(.85, .4, zones) is None                                 # without the agent rule: too far
     assert marker_zone(.45, .4, zones, agent_zone="seat2") is None            # nearest is seat1/dealer, too far
+
+
+def test_the_camera_gets_the_agent_seat_before_any_table_exists():
+    """At startup the booth opens the camera before it makes the table (camera mode)."""
+    from booth.server import app as booth_app
+
+    class FakeCam:
+        def __init__(self, settings): self.settings = settings
+        def start(self): pass
+
+    b = booth_app.Booth.__new__(booth_app.Booth)
+    b.cam, b.cfg = None, {"vision": {}, "table": {"players": ["Ana", "Bo"], "agent_seat": 2}}
+    real, booth_app.OverheadCamera = booth_app.OverheadCamera, FakeCam
+    try:
+        assert b.camera().settings.agent_seat == 2
+    finally:
+        booth_app.OverheadCamera = real
