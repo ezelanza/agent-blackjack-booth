@@ -126,6 +126,31 @@
     .winner .cnt b { color: var(--text); font-family: var(--display); font-size: 40px; font-weight: 700; }
     .bust { grid-column: 1; font-size: 22px; color: var(--text); }
     .bust b { font-family: var(--display); font-size: 34px; }
+    /* the round's result as a pop-up over the table */
+    #popup { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 50;
+             background: rgba(0, 10, 35, .72); backdrop-filter: blur(3px); }
+    #popup.show { display: flex; animation: fade .25s ease-out; }
+    #popup .box { position: relative; min-width: 900px; max-width: 1300px; padding: 44px 56px 40px; text-align: center;
+                  background: radial-gradient(ellipse at 50% 0%, #00439a 0%, var(--panel) 70%); border: 2px solid var(--accent);
+                  border-radius: 18px; box-shadow: 0 0 80px rgba(0, 199, 253, .45); animation: pop .45s cubic-bezier(.2, 1.4, .4, 1); }
+    #popup.agent .box { border-color: var(--gold); box-shadow: 0 0 80px rgba(255, 209, 0, .4); }
+    #popup .round { font-size: 20px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+    #popup .who { font-family: var(--display); font-size: 96px; font-weight: 800; line-height: 1.05; margin: 10px 0 6px; color: var(--gold); }
+    #popup .sub { font-size: 26px; color: var(--muted); margin-bottom: 26px; }
+    #popup .rows { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; }
+    #popup .p { min-width: 200px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 20, 60, .5); }
+    #popup .p.best { border-color: var(--gold); background: rgba(255, 209, 0, .10); }
+    #popup .p .n { font-family: var(--display); font-size: 28px; }
+    #popup .p .t { font-family: var(--display); font-size: 64px; font-weight: 700; line-height: 1.1; }
+    #popup .p .r { font-size: 28px; font-weight: 600; }
+    #popup .cnt { display: flex; justify-content: center; gap: 40px; margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line-soft);
+                  font-size: 22px; color: var(--muted); }
+    #popup .cnt b { color: var(--text); font-family: var(--display); font-size: 44px; font-weight: 700; }
+    #popup .hint { margin-top: 18px; font-size: 16px; color: var(--dim); }
+    .confetti { position: absolute; top: -20px; width: 12px; height: 18px; border-radius: 2px; opacity: .9; animation: fall linear forwards; }
+    @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes fall { to { transform: translateY(110vh) rotate(720deg); opacity: .8; } }
   </style>
 </head>
 <body>
@@ -179,6 +204,8 @@
       </section>
     </aside>
   </main>
+
+<div id="popup" onclick="closePopup()"><div class="box" id="popup-box"></div></div>
 
 <script>
 const OUTCOME = { blackjack: "Blackjack", win: "Win", push: "Push", left: "Left", lose: "Lose", bust: "Bust" };
@@ -361,6 +388,48 @@ function bustChance(hand, left) {
 }
 
 
+// The result pop-up: once per round, when the dealer finishes; it closes when the cards are cleared, or on a tap.
+let popupRound = null, closedRound = null;
+function closePopup() { closedRound = popupRound; document.getElementById("popup").className = ""; }
+function drawPopup(v) {
+  const s = v.state, r = s.last_round, el = document.getElementById("popup");
+  if (s.phase !== "results" || !r || r.round !== s.round) { el.className = ""; popupRound = null; return; }
+  if (closedRound === s.round || popupRound === s.round) return;
+  popupRound = s.round;
+  const rs = r.results, best = Math.max(...rs.map((x) => x.hand.points));
+  const top = rs.filter((x) => x.hand.points === best);
+  const dealerWins = best < 0;
+  const who = dealerWins ? "The dealer wins" : top.length === 1 ? `${top[0].name} wins!` : `Tie: ${top.map((x) => x.name).join(" & ")}`;
+  const agent = rs.find((x) => x.is_agent), beat = rs.filter((x) => !x.is_agent && x.versus_agent === "beat").map((x) => x.name);
+  const sub = beat.length ? `${beat.join(" and ")} beat ${v.agent_name}!` : agent ? `Nobody beat ${v.agent_name} this round` : "";
+  const c = v.count;
+  document.getElementById("popup-box").innerHTML = `
+    <div class="round">Round ${r.round} · Dealer ${r.dealer_total > 21 ? "busts" : r.dealer_total}</div>
+    <div class="who">${esc(who)}</div><div class="sub">${esc(sub)}</div>
+    <div class="rows">${rs.map((x) => `<div class="p${!dealerWins && x.hand.points === best ? " best" : ""}">
+        <div class="n">${esc(x.name)}${x.is_agent ? " 🤖" : ""}</div>
+        <div class="t">${x.hand.total}</div>
+        <div class="r ${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}</div></div>`).join("")}</div>
+    <div class="cnt"><span>${esc(v.agent_name)}'s count · running <b>${signed(c.running)}</b></span><span>true <b>${signed(c.true)}</b></span>
+      <span><b>${c.remaining}</b> cards left</span></div>
+    <div class="hint">Clear the cards for the next hand</div>`;
+  el.className = `show${top.some((x) => x.is_agent) && !beat.length ? " agent" : ""}`;
+  if (beat.length || (!dealerWins && !top.some((x) => x.is_agent))) confetti(el);  // a visitor beat the agent
+}
+function confetti(el) {
+  const colors = ["#00c7fd", "#ffd100", "#ffffff", "#add2ad", "#f88f8f"];
+  for (let i = 0; i < 90; i++) {
+    const d = document.createElement("div");
+    d.className = "confetti";
+    d.style.left = Math.random() * 100 + "vw";
+    d.style.background = colors[i % colors.length];
+    d.style.animationDuration = 2.2 + Math.random() * 2 + "s";
+    d.style.animationDelay = Math.random() * .6 + "s";
+    el.appendChild(d);
+    setTimeout(() => d.remove(), 5000);
+  }
+}
+
 connect((v) => {
   const s = v.state;
   mode = v.sim_paused ? "pause" : v.hold_for_agent ? "hold" : "auto";
@@ -394,6 +463,7 @@ connect((v) => {
   drawScore(s);
   drawPlayers(s);
   drawAgent(v);
+  drawPopup(v);
 });
 </script>
 </body>
