@@ -268,6 +268,7 @@ def _deck_find(request: Request) -> dict:
         found.append({"quad": quad, "image": image, "rel": rel, "guess": name,
                       "thumb": "data:image/jpeg;base64," + base64.b64encode(jpg.tobytes()).decode()})
     request.app.state.deck_found = found
+    _deck().measure(quads)  # every scan on this table measures the cards' size here
     have = set(_deck().cards())
     return {"cards": [{"i": i, "guess": f["guess"], "thumb": f["thumb"], "scanned": f["guess"] in have}
                       for i, f in enumerate(found)], "left_out": why}
@@ -368,6 +369,7 @@ async def status(request: Request):
     return {
         "cards": cards.counts(), "marker": marker.counts(), "hands": cards.hand_counts(),
         "deck": {"scanned": _deck().cards(), "table": (_deck().root / "table.jpg").exists(),
+                 "size_known": bool(_deck().card_height_px()),
                  "generated": sum(1 for _ in (DATASETS / "cards").glob("images/*/synth_*.jpg"))},
         "hand": {"cards": _hand(request)["cards"], "built": getattr(request.app.state, "hands_built", 0)},
         "photos": {"cards": cards.photos(), "marker": marker.photos()},

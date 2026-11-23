@@ -131,9 +131,20 @@ class Deck:
             return {"card_px": [], "corners": []}
 
     def save_table(self, empty_table) -> None:
+        """A new table (or camera position): keep the scanned card images, forget their size on the
+        old table, which a scan on this table measures again."""
         import cv2
 
         cv2.imwrite(str(self.root / "table.jpg"), empty_table, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        m = self.meta()
+        m["card_px"] = []
+        self.meta_file.write_text(json.dumps(m))
+
+    def measure(self, quads: list[np.ndarray]) -> None:
+        """Learn the cards' size on this table from cards found here, even ones already scanned."""
+        m = self.meta()
+        m["card_px"] = (m["card_px"] + [float(np.linalg.norm(q[3] - q[0])) for q in quads])[-200:]
+        self.meta_file.write_text(json.dumps(m))
 
     def save_card(self, label: str, image, quad: np.ndarray, rel_boxes: list) -> None:
         """Keep the card image, its size on the table, and where the model found its corner."""

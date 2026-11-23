@@ -48,3 +48,15 @@ def test_generated_hands_label_only_visible_corners():
         assert img.shape[0] < H and img.shape[1] < W          # a zone crop, like the booth reads
         assert labels and all(0 <= x <= 1 and 0 <= y <= 1 and 0 < w < 1 and 0 < h < 1 for _, x, y, w, h in labels)
         assert len(labels) <= 2 * 4                            # at most 2 corners per card, 4 cards
+
+
+def test_a_new_table_photo_forgets_the_card_size_but_keeps_the_cards(tmp_path):
+    deck = D.Deck(tmp_path)
+    deck.save_table(_table())
+    quad = np.array([[0, 0], [90, 0], [90, 126], [0, 126]], np.float32)
+    deck.save_card("5H", _card("5H"), quad, [])        # scanned at home: 126 px tall
+    assert round(deck.card_height_px()) == 126
+    deck.save_table(_table())                          # the booth's green mat
+    assert deck.card_height_px() is None and deck.cards() == ["5H"]
+    deck.measure([quad * 0.6])                         # one scan on the booth table measures them there
+    assert round(deck.card_height_px()) == round(126 * 0.6)

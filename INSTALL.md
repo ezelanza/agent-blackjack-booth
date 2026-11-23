@@ -108,6 +108,8 @@ Photograph each card once, flat, and let the booth make the training photos. Abo
 3. When all 52 are scanned (40 or more works), click **Generate training photos**. The booth deals your scanned cards into about 1,200 overlapped hands on the photo of your own table (half staggered, half in an abanico fanned around a point near the bottom), in every zone, with the light, blur and angle varied, and labels every visible corner exactly. A few minutes.
 4. Click **Train cards** under **2. Train**: about 30 to 60 minutes on the booth PC, from the current card model. Then **Use the new model**, and check it on `/detect`.
 
+You can scan the cards anywhere (at home, on any surface: each card is cut out and straightened), and do the rest at the booth: retake the empty-table photo on the booth's table, lay 6 to 8 cards and click **Find the cards** once so it measures their size there (a new empty-table photo forgets the old size), draw the zones on `/setup`, then generate. A dark surface, like the booth's green mat, makes white cards easiest to find.
+
 Generating again replaces the generated photos (`synth_*`) and keeps your own. Real photos from the **Cards** and **Hand** tabs are trained together with the generated ones, so a few of them help with what your camera does that a generated photo can't.
 
 **Cards** (about 20 minutes for the deck)

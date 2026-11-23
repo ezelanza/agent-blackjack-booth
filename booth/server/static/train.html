@@ -291,9 +291,18 @@ function renderDeck() {
                                         : "No cards found. Lay them flat, face up, apart (not touching), inside the camera's view.";
     $("d-found").innerHTML = found.map((f) => `<div><img src="${f.thumb}"><br><input id="dn-${f.i}" value="${esc(f.guess || "")}" list="names" class="${f.scanned ? "replace" : ""}"></div>`).join("")
       + `<datalist id="names">${ALL_CARDS.map((c) => `<option value="${c}">`).join("")}</datalist>`;
+    if (found.length && !missing.length) {  // all scanned: this find only measured their size
+      $("d-say").innerHTML = "Measured the cards on this table. All 52 are scanned already, so you can generate now.";
+      main.textContent = "Done"; main.disabled = false; main.onclick = () => { found = null; poll(); };
+      second.hidden = true; return;
+    }
     main.textContent = found.length ? `Save these ${found.length} cards` : "Try again"; main.disabled = false;
     main.onclick = found.length ? deckSave : deckFind;
     second.hidden = false; second.textContent = "Discard and find again"; second.onclick = deckFind;
+  } else if (!missing.length && !d.size_known && !busy && !generating) {
+    $("d-step").textContent = "Step 3 · measure the cards on this table";
+    $("d-say").innerHTML = "All 52 cards are scanned, but not on this table (new empty-table photo). Lay 6 to 8 cards on it, <b>face up, flat, apart</b>, and click <b>Find the cards</b>: I only need their size here. You don't need to save them again.";
+    main.textContent = "Find the cards"; main.disabled = false; main.onclick = deckFind;
   } else if (missing.length) {
     $("d-step").textContent = `Step 2 · scan the cards (${d.scanned.length} of 52)`;
     $("d-say").innerHTML = `Lay 6 to 8 cards on the table, <b>face up, flat, apart</b> (not touching). Don't move anything else. Then click <b>Find the cards</b>.`

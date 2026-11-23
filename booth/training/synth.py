@@ -152,7 +152,10 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None) -> int:
     regions = _regions(zones)
     if not regions:
         sys.exit("No zones: draw them on /setup first.")
-    card_h = deck.card_height_px() or 0.12 * table.shape[0]
+    card_h = deck.card_height_px()
+    if not card_h:
+        sys.exit("The cards' size on this table isn't known yet: lay 6 to 8 cards and click Find the cards once "
+                 "(after a new empty-table photo, the size is measured again).")
     template = deck.corner_template()
     cards = {k: cv2.imread(str(deck.root / f"{k}.png")) for k in names}
     out = datasets / "cards"
