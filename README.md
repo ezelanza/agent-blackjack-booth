@@ -1,4 +1,4 @@
-# Beat the Agent: blackjack booth demo
+# Beat the Agent: Blackjack Booth Demo
 
 Visitors play blackjack with real cards next to an AI agent, Ace. Everyone plays against the house dealer, and there are no bets. Ace counts cards. Each round, a visitor beats Ace by finishing with a better result.
 
@@ -87,19 +87,20 @@ Open `http://<booth-pc>:8000`. The home page links to every page, and every othe
 
 ## How a round works
 
-1. The dealer deals two face-up cards to each player and one to the dealer. There is no hole card.
-2. The dealer moves a turn marker to each player in order. Each player says **one more** (take a card), **stay**, or **leave** (give up the hand, on the first two cards only).
-3. On Ace's turn, the screen shows Ace's call, and the dealer carries it out.
-4. The dealer draws to 17 or more. The screens show who beat Ace.
+1. The dealer deals two face-up cards to each player and one to the dealer. There is no hole card. Ace sits in the last seat.
+2. Each visitor in turn says **one more** (take a card) or **stay**. The dealer deals the cards; nothing else is needed. A visitor over 21 busts and loses the round, and `/play` shows it.
+3. When the visitors are done, the dealer puts the turn marker on Ace's spot. `/play` shows Ace's call, one more or stay, and the dealer carries it out. After each card, Ace calls again.
+4. The dealer draws to 17 or more. `/play` shows the winner, each player's result, and Ace's count.
+5. The dealer clears the cards and takes the marker off Ace's spot. The next card starts the next hand.
 
-The camera infers every play from the cards and the marker: a new card is one more, the marker moving on is a stay, and two cards taken away is a leave (`booth/table.py`).
+The camera infers every play from the cards (`booth/table.py`): a new card is one more, the next player's card means the player before stayed, and the first dealer card means every player stayed. The marker only calls Ace, and only when it is put on Ace's spot: a marker left there from the last hand calls nobody until it is lifted and put back.
 
 | Result | Points |
 |---|---|
 | Blackjack | 1.5 |
 | Win | 1 |
 | Push | 0 |
-| Leave | −0.5 |
+| Leave (only with `rules.leave: true`) | −0.5 |
 | Lose or bust | −1 |
 | Count play, added to the result | +0.5 |
 
@@ -118,7 +119,7 @@ Ace is a [LangChain](https://python.langchain.com) agent (`booth/agent/player.py
 
 The `decide` tool makes every call. The model only writes Ace's line, and never changes the call. If the model is slow or blocked, Ace says a stock line; if the booth cannot reach the agent, the booth plays the math itself.
 
-A turn is a **hard spot** when the count changes the play, the math says leave, or Ace has a stiff hand (hard 12 to 16) against a dealer 7 through ace. That is about 1 of Ace's turns in 4. Then the agent asks for a careful line, and the toolkit's router sends the request to the larger model. `/play` shows hard spot or routine while Ace decides, then the model that answered.
+A turn is a **hard spot** when the count changes the play, the math says leave (with `rules.leave: true`), or Ace has a stiff hand (hard 12 to 16) against a dealer 7 through ace. That is about 1 of Ace's turns in 4. Then the agent asks for a careful line, and the toolkit's router sends the request to the larger model. `/play` shows hard spot or routine while Ace decides, then the model that answered.
 
 | Agent Toolkit | What the agent uses it for | Shown on `/play` |
 |---|---|---|

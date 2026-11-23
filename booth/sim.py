@@ -73,10 +73,10 @@ class VirtualTable:
         card = self.deck.pop()
         if where == DEALER:
             self.dealer.append(card)
-            self.last_action = f"Dealer draws {card} for the dealer"
+            self.last_action = f"Dealer draws {card.name} for the dealer"
         else:
             self.hands[where].append(card)
-            self.last_action = f"Dealer deals {card} to {self.table.seats[where].name}"
+            self.last_action = f"Dealer deals {card.name} to {self.table.seats[where].name}"
         return card
 
     # ---- the script: one physical action per step -----------------------
@@ -104,12 +104,12 @@ class VirtualTable:
                 yield
 
             for i in order:
-                self.marker = i
-                self.last_action = f"Dealer moves the marker to {t.seats[i].name}"
+                self.marker = i if t.seats[i].is_agent else None  # as at the booth: the marker only calls the agent
+                self.last_action = f"Dealer puts the marker on {t.seats[i].name}" if t.seats[i].is_agent else f"{t.seats[i].name}'s turn"
                 yield
                 yield from self._play_seat(i)
-            self.marker = DEALER
-            self.last_action = "Dealer moves the marker to the dealer"
+            self.marker = None
+            self.last_action = "Players done: the dealer draws"
             yield
 
             while t.phase == "dealer" and t.dealer_needs_card():
@@ -144,11 +144,11 @@ class VirtualTable:
                 yield
                 return
             card = self._deal(i)
-            self.last_action = f"{seat.name} says one more: {card}"
+            self.last_action = f"{seat.name} says one more: {card.name}"
             yield
 
     def _visitor_play(self, name: str, cards: list[Card]) -> str:
-        play = advise(cards, self.dealer[0], 0.0, can_leave=len(cards) == 2).action
+        play = advise(cards, self.dealer[0], 0.0, can_leave=len(cards) == 2 and self.table.rules.leave).action
         if self.rng.random() < self.visitors[name].mistake_rate:
             play = STAND if play in (HIT, LEAVE) else HIT
         return play

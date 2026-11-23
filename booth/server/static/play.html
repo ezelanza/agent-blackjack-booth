@@ -39,24 +39,26 @@
     .dealer { text-align: center; padding-bottom: 20px; border-bottom: 1px solid var(--line-soft); }
     .label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
     /* Hand totals: read from across the table at the booth */
-    .total { margin-top: 10px; color: var(--text); font-family: var(--display); font-size: 48px; font-weight: 600;
-             line-height: 1; min-height: 1em; letter-spacing: -.01em; }
-    .total .soft { font-size: 22px; font-weight: 400; color: var(--muted); margin-left: 6px; }
-    .total .result { font-size: 22px; font-weight: 500; }
-    .total.out { font-size: 18px; font-weight: 300; color: var(--muted); }
+    .total { margin-top: 10px; color: var(--text); font-family: var(--display); font-size: 104px; font-weight: 700;
+             line-height: 1; min-height: 1em; letter-spacing: -.02em; }
+    .total .soft { font-size: 30px; font-weight: 400; color: var(--muted); margin-left: 8px; }
+    .total .result { display: block; font-size: 34px; font-weight: 600; margin-top: 8px; letter-spacing: 0; }
+    .total.out { font-size: 22px; font-weight: 300; color: var(--muted); }
+    .total.over { color: var(--bad); }
     /* Comments are notes: a box with a coloured edge, readable text, not grey fine print */
     .notebox { border-left: 4px solid var(--accent); background: rgba(255,255,255,.06); padding: 10px 14px;
                border-radius: 0 6px 6px 0; color: var(--text); font-size: 17px; line-height: 1.35; }
     .seats { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
-    .seat { border: 1px solid var(--line-soft); background: rgba(0, 20, 60, .35); padding: 14px 16px; min-height: 150px; }
+    .seat { border: 1px solid var(--line-soft); background: rgba(0, 20, 60, .35); padding: 14px 16px; min-height: 260px; }
+    .seat.bust { border-color: var(--bad); }
     .seat.agent { background: rgba(0, 199, 253, .07); border-color: var(--line); }
     .seat.turn { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
     .seat .who { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
-    .seat .name { font-family: var(--display); font-size: 18px; }
-    .seat .tag { font-size: 12px; color: var(--dim); }
+    .seat .name { font-family: var(--display); font-size: 26px; }
+    .seat .tag { font-size: 15px; color: var(--dim); }
     .seat.turn .tag { color: var(--accent); }
     .cards { min-height: 64px; }
-    .card { font-size: 26px; min-width: 2.1em; border-radius: 4px; }
+    .card { font-size: 40px; min-width: 2.1em; border-radius: 4px; }
     .result { font-weight: 500; }
     .pos { color: var(--ok); } .neg { color: var(--bad); }
 
@@ -64,9 +66,9 @@
     .call { margin-top: 20px; border: 1px solid var(--line); background: var(--panel); padding: 22px 24px;
             display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; align-items: center; min-height: 112px; }
     .call.live { border-color: var(--accent); }
-    .call .says { font-family: var(--display); font-size: 34px; font-weight: 500; line-height: 1.15; }
+    .call .says { font-family: var(--display); font-size: 56px; font-weight: 700; line-height: 1.1; }
     .call.live .says { color: var(--accent); }
-    .call .says small { display: block; font-size: 18px; font-weight: 300; color: var(--text); margin-top: 4px; }
+    .call .says small { display: block; font-size: 24px; font-weight: 300; color: var(--text); margin-top: 6px; }
     .call .talk { grid-column: 1; border-left: 4px solid var(--accent); background: rgba(255,255,255,.06); padding: 8px 14px; border-radius: 0 6px 6px 0; color: var(--text); font-style: italic; font-size: 19px; }
     .call .waiting { color: var(--muted); font-family: var(--display); font-size: 22px; font-weight: 300; }
     .thinking { display: flex; align-items: center; gap: 16px; }
@@ -89,7 +91,8 @@
                     border-radius: 0 6px 6px 0; color: var(--text); font-size: 20px; font-weight: 500; }   /* the dealer's next step */
     .status #what:empty { display: none; }
     .status #deck { border-left: 4px solid var(--line); background: rgba(255,255,255,.05); padding: 12px 16px;
-                    border-radius: 0 6px 6px 0; color: var(--text); font-size: 17px; white-space: nowrap; }
+                    border-radius: 0 6px 6px 0; color: var(--text); font-size: 22px; white-space: nowrap; }
+    .status #deck b { font-family: var(--display); font-size: 30px; }
     #alerts div { margin-top: 12px; border-left: 3px solid var(--bad); background: #3c3e42; padding: 10px 14px; font-size: 14px; }
 
     /* sidebar */
@@ -98,8 +101,8 @@
     table { width: 100%; border-collapse: collapse; font-size: 15px; }
     th { text-align: right; font-weight: 400; color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 0 0 8px; }
     th:first-child, td:first-child { text-align: left; }
-    td { padding: 9px 0; border-top: 1px solid var(--line-soft); text-align: right; font-variant-numeric: tabular-nums; }
-    td.big { font-family: var(--display); font-size: 20px; }
+    td { padding: 10px 0; border-top: 1px solid var(--line-soft); text-align: right; font-variant-numeric: tabular-nums; font-size: 22px; }
+    td.big { font-family: var(--display); font-size: 36px; font-weight: 600; }
     tr.agent td { color: var(--accent); }
     .row-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }
     .note { color: var(--dim); font-size: 13px; }
@@ -112,9 +115,17 @@
     .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; font-size: 14px; margin: 0; }
     .kv dt { color: var(--dim); } .kv dd { margin: 0; overflow-wrap: anywhere; }
     .ok { color: var(--ok); } .bad { color: var(--bad); }
-    .count { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--muted); margin-top: 14px; }
-    .count b { color: var(--text); font-weight: 500; }
-    .bust { grid-column: 1; font-size: 15px; color: var(--text); }
+    .count { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 18px; color: var(--muted); margin-top: 14px; }
+    .count b { color: var(--text); font-weight: 600; font-size: 30px; font-family: var(--display); }
+    /* the round's result: who won, and Ace's count */
+    .winner { grid-column: 1 / -1; }
+    .winner .who { font-family: var(--display); font-size: 56px; font-weight: 700; line-height: 1.05; color: var(--gold); }
+    .winner .line { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 12px; font-size: 26px; }
+    .winner .line b { font-family: var(--display); font-size: 34px; }
+    .winner .cnt { display: flex; flex-wrap: wrap; gap: 8px 30px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 22px; color: var(--muted); }
+    .winner .cnt b { color: var(--text); font-family: var(--display); font-size: 40px; font-weight: 700; }
+    .bust { grid-column: 1; font-size: 22px; color: var(--text); }
+    .bust b { font-family: var(--display); font-size: 34px; }
   </style>
 </head>
 <body>
@@ -131,7 +142,7 @@
   <main>
     <div>
       <div class="felt">
-        <div class="dealer"><div class="label">Dealer</div><div class="cards" id="dealer-cards"></div><div class="total" id="dealer-total"></div></div>
+        <div class="dealer"><div class="label" style="font-size:18px">Dealer</div><div class="cards" id="dealer-cards"></div><div class="total" id="dealer-total"></div></div>
         <div class="seats" id="seats"></div>
       </div>
       <div class="call" id="call"></div>
@@ -216,9 +227,9 @@ function handHtml(h) {
   if (!h) return `<div class="cards"></div><div class="total out">not in this round</div>`;
   const total = h.cards.length ? h.total + (h.soft && h.total < 21 ? `<span class="soft">soft</span>` : "") : "";
   const pts = h.points == null ? "" : " " + signed(h.points);  // points come with the round's result
-  const out = h.outcome ? ` · <span class="result ${h.points > 0 ? "pos" : h.points < 0 ? "neg" : ""}">${OUTCOME[h.outcome]}${pts}</span>`
-    : h.left ? ` · <span class="result">Left</span>` : "";
-  return `<div class="cards">${cards(h.cards)}</div><div class="total">${total}${out}</div>`;
+  const out = h.outcome ? `<span class="result ${h.points > 0 ? "pos" : h.points < 0 ? "neg" : ""}">${OUTCOME[h.outcome]}${pts}</span>`
+    : h.left ? `<span class="result">Left</span>` : "";
+  return `<div class="cards">${cards(h.cards)}</div><div class="total${h.total > 21 ? " over" : ""}">${total}${out}</div>`;
 }
 
 function bustHtml(v) {
@@ -239,16 +250,33 @@ function routeHtml(v, answered) {
   return `<div class="route">${badge}${model}</div>`;
 }
 
+// The round's result: who won (most points; Ace counts too), each player's result, and Ace's count.
+function winnerHtml(v) {
+  const s = v.state, r = s.last_round;
+  if (s.phase !== "results" || !r || r.round !== s.round) return "";
+  const rs = r.results, best = Math.max(...rs.map((x) => x.hand.points));
+  const top = rs.filter((x) => x.hand.points === best).map((x) => x.name);
+  const who = best < 0 ? "The dealer wins" : top.length === 1 ? `${top[0]} wins` : `Tie: ${top.join(" and ")}`;
+  const line = rs.map((x) => `<span>${esc(x.name)} <b class="${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}</b></span>`).join("");
+  const c = v.count;
+  return `<div class="winner"><div class="who">${esc(who)}</div>
+    <div class="line"><span>Dealer <b>${r.dealer_total > 21 ? "Bust" : r.dealer_total}</b></span>${line}</div>
+    <div class="cnt"><span>${esc(v.agent_name)}'s count · running <b>${signed(c.running)}</b></span><span>true <b>${signed(c.true)}</b></span>
+      <span><b>${c.remaining}</b> cards left</span></div></div>`;
+}
+
 function callHtml(v) {
   const s = v.state, a = v.agent_name, cur = s.current !== null ? s.seats[s.current] : null;
   const talk = v.talk.length ? v.talk[v.talk.length - 1] : null;
+  const result = winnerHtml(v);
+  if (result) return { html: result };
   if (v.awaiting) {
     const c = CALL[v.awaiting.action];
     return { live: true, button: c.button.replace("{a}", a),
       html: `<div class="says">${esc(a)}: ${c.big}<small>${c.say}</small></div>
              ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${bustHtml(v)}${routeHtml(v, true)}` };
   }
-  if (v.thinking || (s.phase === "playing" && cur && cur.is_agent))
+  if (v.thinking || (s.phase === "playing" && cur && cur.is_agent && s.agent_called))
     return { html: `<div class="thinking${v.turn && v.turn.hard_spot ? " hard" : ""}"><div class="spinner"></div>
                       <div class="waiting">${esc(a)} is deciding on the agent platform…</div></div>${bustHtml(v)}${routeHtml(v, false)}` };
   const d = v.link.last;
@@ -257,7 +285,7 @@ function callHtml(v) {
     return { html: `<div class="says">${esc(a)}: ${c.big}<small>${c.say}</small></div>
                     ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${routeHtml(v, true)}` };
   }
-  if (!v.simulated) return { html: `<div class="waiting">Watching the table. ${esc(a)} decides on its turn.</div>` };
+  if (!v.simulated) return { html: `<div class="waiting">Watching the table. Put the marker on ${esc(a)} when it's ${esc(a)}'s turn.</div>` };
   if (mode === "pause") return { html: `<div class="waiting">Paused</div>` };
   return { html: `<div class="waiting">The dealer is dealing. The table stops on ${esc(a)}'s turn.</div>` };
 }
@@ -345,11 +373,13 @@ connect((v) => {
   document.getElementById("round").textContent = `Round ${s.round}`;
   document.getElementById("pause").textContent = mode === "pause" ? "Resume" : "Pause";
   document.getElementById("dealer-cards").innerHTML = cards(s.dealer.cards);
-  document.getElementById("dealer-total").textContent = s.dealer.cards.length ? s.dealer.total : "";
+  const dt = document.getElementById("dealer-total");
+  dt.textContent = s.dealer.cards.length ? s.dealer.total : "";
+  dt.className = `total${s.dealer.total > 21 ? " over" : ""}`;
   const seats = document.getElementById("seats");
   seats.style.setProperty("--n", s.seats.length);
   seats.innerHTML = s.seats.map((x) => `
-    <div class="seat${x.is_agent ? " agent" : ""}${s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}">
+    <div class="seat${x.is_agent ? " agent" : ""}${x.hand && x.hand.outcome === "bust" ? " bust" : ""}${s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}">
       <div class="who"><span class="name">${esc(x.name)}</span>
         <span class="tag">${s.current === x.seat ? "Turn" : x.is_agent ? "Agent" : v.simulated ? "Simulated" : "Player"}</span></div>
       ${handHtml(x.hand)}
@@ -358,8 +388,8 @@ connect((v) => {
   const call = document.getElementById("call");
   call.className = `call${c.live ? " live" : ""}`;
   call.innerHTML = c.html + (v.simulated ? `<button id="do" onclick="act()" ${c.button ? "" : "disabled"}>${esc(c.button || "")}</button>` : "");
-  document.getElementById("what").textContent = v.last_action || "";
-  document.getElementById("deck").textContent = `${s.cards_remaining} cards left in the deck`;
+  document.getElementById("what").textContent = (v.simulated ? v.last_action : s.instruction) || "";
+  document.getElementById("deck").innerHTML = `<b>${s.cards_remaining}</b> cards left in the deck`;
   document.getElementById("alerts").innerHTML = s.alerts.map((a) => `<div>${esc(a)}</div>`).join("");
   drawScore(s);
   drawPlayers(s);

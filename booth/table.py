@@ -4,21 +4,24 @@ There are no bets. Each observation lists the cards in each seat's zone, the
 dealer's cards, and where the turn marker is. The table compares it with what
 it already knows and infers what happened:
 
-==========================  =================================================
-Camera sees                 Table infers
-==========================  =================================================
-The first card dealt        A new round; every seat dealt in plays it
-A new card on a hand        One more (hit)
-Marker moves to a seat      Every hand before that seat stayed
-Marker reaches the dealer   Every remaining hand stayed
-A hand's cards taken away   That player left (first two cards only)
-A new dealer card           Dealer draw (or every player hand stayed)
-Table cleared of cards      Round over; the next round starts with the next card
-==========================  =================================================
+==============================  =============================================
+Camera sees                     Table infers
+==============================  =============================================
+The first card dealt            A new round; every seat dealt in plays it
+A new card on a hand            One more (hit); every hand before it stayed
+A hand over 21                  That player busts and loses the round
+The marker put on the agent     The agent's turn: every visitor stayed
+A new dealer card               Every player hand stayed; the dealer draws
+Table cleared of cards          Round over; the next round starts with the next card
+==============================  =============================================
 
-A stay changes nothing on the table, which is why the dealer moves a turn
-marker. On the agent's turn the table asks the agent for its call and shows it
-on the dealer screen; the dealer carries it out and the camera confirms it.
+The agent sits last. The dealer deals the visitors one more card until each
+stays, without telling the table: a stay changes nothing it can see, and the
+next player's card shows it. The turn marker is only for the agent: when the
+dealer puts it on the agent's spot, the table asks the agent for its call
+(again after each card it takes) and shows it on /play; the dealer carries it
+out. With ``rules.leave``, a visitor's cards taken away on the first two cards
+is a leave.
 
 Because there is one deck, every card is unique. A card seen twice before a
 shuffle is a misread, and the dealer screen says so.
@@ -98,6 +101,7 @@ class Table:
         self.round_no = 0
         self.log: list[dict[str, Any]] = []
         self.last_round: dict[str, Any] | None = None
+        self.marker_seen: int | str | None = None  # where the camera sees the marker now, across rounds
         self._start_round()
 
     # ---- players and the tally ------------------------------------------
@@ -142,7 +146,7 @@ class Table:
         self.alerts: list[str] = []
         self.agent_action: str | None = None
         self.agent_cards_on_table = False
-        self.marker: int | str | None = None
+        self.agent_called = False  # the dealer put the marker on the agent this round
         self.shuffle_due = False
         for s in self.seats:
             s.hand = None
@@ -171,7 +175,8 @@ class Table:
     @property
     def need_agent(self) -> bool:
         """True when it is the agent's turn and it has not made its call yet."""
-        return self.phase == "playing" and self.current is self.agent and self.agent_action is None
+        return (self.phase == "playing" and self.current is self.agent and self.agent_called
+                and self.agent_action is None)
 
     def set_agent_action(self, action: str) -> None:
         if self.current is not self.agent:
@@ -194,7 +199,7 @@ class Table:
         h = seat.hand
         if not h or h.done or len(h.cards) < 2:
             return []
-        return [HIT, STAND, LEAVE] if len(h.cards) == 2 else [HIT, STAND]
+        return [HIT, STAND, LEAVE] if len(h.cards) == 2 and self.rules.leave else [HIT, STAND]
 
     # ---- turn order ------------------------------------------------------
 
@@ -218,7 +223,7 @@ class Table:
         if unseen is not None and unseen in self.count.seen:
             running, remaining = running - unseen.hilo, remaining + 1
         true_count = running / (max(remaining, 1) / 52)
-        adv = advise(cards, self.dealer[0], true_count, can_leave=len(cards) == 2)
+        adv = advise(cards, self.dealer[0], true_count, can_leave=len(cards) == 2 and self.rules.leave)
         if adv.deviation and action == adv.action:
             seat.hand.count_plays.append(adv.deviation)
             self._event(seat, "makes a count play", play=adv.deviation)
@@ -266,6 +271,11 @@ class Table:
                 if not self.count.see(c):
                     self._alert(f"{c.name} was already seen since the shuffle. Check the camera's read of that card.")
         self.agent_cards_on_table = bool(obs.seats.get(self.agent_seat))
+        # The marker counts when it ARRIVES on the agent's spot, so one left there from the last hand calls nobody.
+        if obs.marker == self.agent_seat and self.marker_seen != self.agent_seat and self.phase in ("dealing", "playing"):
+            self.agent_called = True
+            self._event(self.agent, "is called (marker)")
+        self.marker_seen = obs.marker
         handler = getattr(self, f"_on_{self.phase}")
         handler(obs)
 
@@ -334,14 +344,8 @@ class Table:
     # playing
 
     def _on_playing(self, obs: Observation) -> None:
-        if obs.marker == DEALER and self.marker != DEALER:
-            self.marker = DEALER
-            self._stand_all()
-            self._advance()
-        elif isinstance(obs.marker, int) and obs.marker != self.marker and 0 <= obs.marker < len(self.seats):
-            self.marker = obs.marker
-            if self.seats[obs.marker].hand:
-                self._stand_before(obs.marker)
+        if self.agent_called and self.agent.hand:
+            self._stand_before(self.agent_seat)  # the marker on the agent: every visitor stayed
             self._advance()
 
         self._detect_leaves(obs)
@@ -364,6 +368,8 @@ class Table:
 
     def _detect_leaves(self, obs: Observation) -> None:
         """A visitor's cards taken off the table, on their turn or before it: they left."""
+        if not self.rules.leave:
+            return
         cur = self.current
         for s in self.in_round():
             if s.is_agent or s.hand.done or obs.seats.get(s.index) or cur is None or s.index < cur.index:
@@ -388,7 +394,7 @@ class Table:
         self._stand_before(seat.index, unseen=card)  # anyone skipped stayed
 
         if seat.is_agent and self.agent_action is None:
-            self._alert(f"Wait for {seat.name}'s call before dealing to it.")
+            self._alert(f"Wait for {seat.name}'s call before dealing to it: put the marker on {seat.name}.")
         self._judge(seat, HIT, hand.cards, unseen=card)
         hand.cards.append(card)
         hand.actions.append(HIT)
@@ -470,28 +476,33 @@ class Table:
     def instruction(self) -> str:
         a = self.agent
         if self.phase == "dealing":
-            if self.shuffle_due:
-                return "Shuffle the deck, then deal."
-            if self.dealer and not a.hand:
-                return f"Deal {a.name} in: two cards, like every player."
-            return "Deal one card to each player, one to the dealer, then a second card to each player."
+            lift = f"Take the marker off {a.name}'s spot. " if self.marker_seen == self.agent_seat and not self.agent_called else ""
+            return lift + self._deal_instruction()
         take_away = (f"Take {a.name}'s cards off the table. "
                      if a.hand and a.hand.left and self.agent_cards_on_table else "")
         if self.phase == "playing":
             seat = self.current
             if seat.is_agent:
+                if not self.agent_called:
+                    return f"Players are done? Put the marker on {seat.name} for its call."
                 if self.agent_action is None:
-                    return f"Marker on {seat.name}. {seat.name} is deciding."
+                    return f"{seat.name} is deciding."
                 return f"{seat.name} says ONE MORE. Deal {seat.name} one card."
-            return (take_away + f"Marker on {seat.name}: one more, stay, or leave. Move the marker when "
-                    f"{seat.name} stays; take the cards away if {seat.name} leaves.")
+            return (take_away + f"{seat.name}: one more or stay. Deal a card for one more; the next player's card "
+                    f"means {seat.name} stayed. When the players are done, put the marker on {a.name}.")
         if self.phase == "dealer":
             return take_away + ("Dealer: draw a card." if self.dealer_needs_card() else "Dealer stands.")
         if self.phase == "results":
-            lines = [f"{r['name']} {_VERSUS_TEXT[r['versus_agent']]} {a.name}"
-                     for r in (self.last_round or {}).get("results", []) if "versus_agent" in r]
-            return take_away + " · ".join(lines + ["Clear the cards for the next round."])
+            return take_away + "Clear the cards and the marker for the next hand."
         return ""
+
+    def _deal_instruction(self) -> str:
+        a = self.agent
+        if self.shuffle_due:
+            return "Shuffle the deck, then deal."
+        if self.dealer and not a.hand:
+            return f"Deal {a.name} in: two cards, like every player."
+        return "Deal one card to each player, one to the dealer, then a second card to each player."
 
     def public_state(self) -> dict[str, Any]:
         """Everything on the table. With no hole card, every card is face-up and public."""
@@ -503,7 +514,8 @@ class Table:
                        "hand": s.hand.view() if s.hand else None} for s in self.seats],
             "dealer": {"cards": [str(c) for c in self.dealer], "total": hand_value(self.dealer)[0]},
             "current": cur.index if cur else None,
-            "agent_seat": self.agent_seat, "agent_action": self.agent_action,
+            "agent_seat": self.agent_seat, "agent_action": self.agent_action, "agent_called": self.agent_called,
+            "marker": self.marker_seen,
             "legal": self.legal(self.agent) if cur is self.agent else [],
             "cards_seen": [str(c) for c in self.count.seen], "cards_remaining": self.count.remaining,
             "shuffle_due": self.shuffle_due,

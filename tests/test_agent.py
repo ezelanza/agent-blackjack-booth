@@ -33,8 +33,8 @@ class Gateway(Runnable):
                         "x-litellm-response-duration-ms": "1234.5"}})
 
 
-def agent_turn_state(ace=("Ts", "6d"), up="Th", seen_extra=()):
-    t = Table(["Ana"], "Ace", agent_seat=1, rules=Rules())
+def agent_turn_state(ace=("Ts", "6d"), up="Th", seen_extra=(), leave=False):
+    t = Table(["Ana"], "Ace", agent_seat=1, rules=Rules(leave=leave))
     t.observe(Observation({0: parse_many(["9s", "9d"]), 1: parse_many(list(ace))}, parse_many([up]), marker=0))
     t.count.seen += parse_many(list(seen_extra))
     t.count.running += sum(c.hilo for c in parse_many(list(seen_extra)))
@@ -90,14 +90,20 @@ def test_stiff_hand_against_a_weak_dealer_card_is_routine():
     assert not d.hard_spot
 
 
-def test_the_math_says_leave_on_16_against_a_10():
+def test_without_leave_16_against_a_10_takes_one_more():
     t = agent_turn_state()
+    assert t.public_state()["legal"] == ["hit", "stand"]
+    assert player().play(t.public_state()).action == "hit"
+
+
+def test_the_math_says_leave_on_16_against_a_10():
+    t = agent_turn_state(leave=True)
     d = player().play(t.public_state())
     assert d.action == "leave" and d.hard_spot and d.table_talk
 
 
 def test_the_math_makes_the_call_and_the_llm_only_talks():
-    t = agent_turn_state()
+    t = agent_turn_state(leave=True)
     gw = Gateway(json.dumps({"action": "hit", "table_talk": "Sixteen against a ten? I'm out."}))
     d = player(gw).play(t.public_state())
     assert d.action == "leave" and not d.overrode_math     # the model's "hit" is ignored
@@ -110,7 +116,7 @@ def test_the_math_makes_the_call_and_the_llm_only_talks():
 
 
 def test_guardrail_block_and_empty_answer_fall_back_to_a_stock_line():
-    t = agent_turn_state()
+    t = agent_turn_state(leave=True)
     blocked = player(Gateway("blocked", finish_reason="content_filter")).play(t.public_state())
     assert blocked.source == "math" and blocked.note == "request blocked by the toolkit guardrail"
     empty = player(Gateway(json.dumps({"action": "double"}))).play(t.public_state())

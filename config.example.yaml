@@ -9,6 +9,7 @@ rules:
   reshuffle_below: 20    # shuffle before a round when fewer cards than this remain
   dealer_hits_soft_17: false
   count_bonus: 0.5       # points for a call the count changed (an index play); 0 turns it off
+  leave: false           # true adds "leave" (give up the hand on the first two cards); the booth plays one more or stay
 
 agent:
   url: null              # agent service on Agent Toolkit, e.g. https://api.example.com/blackjack-agent; null runs it here

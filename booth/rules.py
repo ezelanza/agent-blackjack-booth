@@ -4,9 +4,9 @@ Booth rules (all set in ``config.yaml`` under ``rules``):
 
 - One 52-card deck, reshuffled when fewer than ``reshuffle_below`` cards remain
   before a round.
-- No bets. Each player's turn has three calls: **one more** (take a card),
-  **stay** (keep the hand), or **leave** (give up the hand, on the first two
-  cards only).
+- No bets. Each player's turn has two calls: **one more** (take a card) or
+  **stay** (keep the hand). With ``leave: true`` there is a third, **leave**
+  (give up the hand, on the first two cards only); the booth plays without it.
 - No hole card (European style): the dealer takes one face-up card during the
   deal and draws the rest after the players finish. No card is ever face-down,
   so the cameras, the visitors, and the agent all see the same cards.
@@ -43,6 +43,7 @@ class Rules:
     dealer_hits_soft_17: bool = False
     reshuffle_below: int = 20
     count_bonus: float = 0.5  # points for each count play; 0 turns it off
+    leave: bool = False       # allow "leave" on the first two cards (off at the booth: one more or stay)
 
     @classmethod
     def from_config(cls, cfg: dict[str, Any] | None) -> "Rules":

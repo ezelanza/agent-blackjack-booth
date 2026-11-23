@@ -84,7 +84,7 @@ This needs the camera (see [Cameras and the container](#cameras-and-the-containe
    - **Seat 3 (agent)**: the agent's cards.
 3. Click **Save zones**.
 
-Leave room in each seat zone for the turn marker, in front of the cards. The marker does not need to be inside a zone: next to one, it counts for the nearest seat or the dealer within `vision.marker_reach` (0.06, about a card's width, as a fraction of the frame width). Farther from every zone, it counts for nobody.
+Leave room in Ace's seat zone for the turn marker, in front of the cards: the marker is only put on Ace's spot, to ask for Ace's call. The marker does not need to be inside a zone: next to one, it counts for the nearest seat or the dealer within `vision.marker_reach` (0.06, about a card's width, as a fraction of the frame width). Farther from every zone, it counts for nobody.
 
 ## 7. Test card detection
 
@@ -136,9 +136,9 @@ Mostly 2-card and 3-card hands, like a game: a hand built to 3 cards saves photo
 **Turn marker**
 
 1. Open the **Turn marker** tab. Clear the table and click **Photograph empty table**.
-2. Put the marker on the table, in front of a seat or the dealer.
+2. Put the marker on the table, in front of Ace's seat.
 3. Check that it has a green box, and click **Save photo**.
-4. Move the marker and save again, 30 to 50 times: in every seat and at the dealer, inside the zone and next to it, at a few angles, under the booth's light, and with cards on the table too.
+4. Move the marker and save again, 30 to 50 times: around Ace's seat, inside the zone and next to it, at a few angles, under the booth's light, and with cards on the table too. A few photos at the other seats help the model, but only Ace's spot is used in the game.
 
 **Train**
 
@@ -195,4 +195,4 @@ Replace `<booth-pc>` with the computer's IP address. All devices must be on the 
 
 ## Next steps
 
-Playing with real cards needs two detectors: one for cards, which comes with the container, and one for the turn marker, which you train on `/train`. See **Set up the camera** in [README.md](README.md). Once they are installed, open <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of a seat, and check that each seat shows the right cards and the marker's seat. Then run `./booth.sh restart`: the booth starts on the real table.
+Playing with real cards needs two detectors: one for cards, which comes with the container, and one for the turn marker, which you train on `/train`. See **Set up the camera** in [README.md](README.md). Once they are installed, open <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of Ace's seat, and check that each seat shows the right cards and the marker shows on Ace's seat. Then run `./booth.sh restart`: the booth starts on the real table.

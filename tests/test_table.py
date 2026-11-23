@@ -13,9 +13,9 @@ def C(cards):
     return parse_many(cards)
 
 
-def table():
-    # seats: 0 Ana, 1 Bo, 2 Ace (agent)
-    return Table(["Ana", "Bo"], "Ace", agent_seat=2, rules=Rules())
+def table(leave=False):
+    # seats: 0 Ana, 1 Bo, 2 Ace (agent). The booth plays without leave; the leave tests turn it on.
+    return Table(["Ana", "Bo"], "Ace", agent_seat=2, rules=Rules(leave=leave))
 
 
 def deal(t, ana, bo, ace, up):
@@ -50,14 +50,14 @@ def test_full_round_inferred_from_the_camera():
     res = {r["name"]: (r["hand"]["outcome"], r.get("versus_agent")) for r in t.last_round["results"]}
     assert res == {"Ana": ("win", "beat"), "Bo": ("win", "beat"), "Ace": ("lose", None)}
     assert t.seats[0].record == {"beat": 1, "tie": 0, "lost": 0}
-    assert "Ana beats Ace" in t.instruction
+    assert "Clear the cards and the marker" in t.instruction
     # Clearing the cards ends the round; the next card starts the next one.
     t.observe(Observation())
     assert t.phase == "dealing" and t.round_no == 2
 
 
 def test_a_visitor_leaves_by_handing_back_the_cards():
-    t = table()
+    t = table(leave=True)
     obs = deal(t, ["Ts", "6d"], ["Tc", "9h"], ["9s", "8d"], "Ah")
     del obs.seats[0]  # Ana's cards are taken away on her turn
     t.observe(obs)
@@ -66,7 +66,7 @@ def test_a_visitor_leaves_by_handing_back_the_cards():
 
 
 def test_the_agent_leaves_and_the_dealer_takes_its_cards():
-    t = table()
+    t = table(leave=True)
     obs = deal(t, ["Ts", "9d"], ["Tc", "8h"], ["Js", "6c"], "Th")
     obs.marker = 2
     t.observe(obs)
@@ -85,7 +85,7 @@ def test_the_agent_leaves_and_the_dealer_takes_its_cards():
 
 
 def test_leaving_beats_losing():
-    t = table()
+    t = table(leave=True)
     obs = deal(t, ["Ts", "6d"], ["Tc", "5h"], ["Js", "6c"], "Th")
     obs.seats[0] = C(["Ts", "6d", "8c"])  # Ana busts
     t.observe(obs)
@@ -99,7 +99,7 @@ def test_leaving_beats_losing():
 
 
 def test_leaving_after_one_more_is_not_allowed():
-    t = table()
+    t = table(leave=True)
     obs = deal(t, ["2s", "3d"], ["Tc", "9h"], ["9s", "8d"], "Th")
     obs.seats[0] = C(["2s", "3d", "4c"])
     t.observe(obs)
@@ -138,11 +138,12 @@ def agent_turn(t):
         t.set_agent_action(advise(h.cards, t.dealer[0], t.count.true_count, "leave" in t.legal(t.agent)).action)
 
 
-def test_simulated_rounds_match_the_physical_table():
+@pytest.mark.parametrize("leave", [False, True])
+def test_simulated_rounds_match_the_physical_table(leave):
     """Hundreds of rounds: what the table inferred equals what the simulator put on the felt."""
     checked = left = 0
     for seed in range(8):
-        t = Table(["Ana", "Bo", "Cy"])
+        t = Table(["Ana", "Bo", "Cy"], rules=Rules(leave=leave))
         sim = VirtualTable(t, [Visitor("Ana", 0.1), Visitor("Bo", 0.35), Visitor("Cy", 0.2)], seed=seed, pause_steps=1)
         seen_round = None
         for _ in range(1500):
@@ -160,7 +161,7 @@ def test_simulated_rounds_match_the_physical_table():
                     else:
                         assert sim.hands[s.index] == s.hand.cards
                 assert sim.dealer == t.dealer
-    assert checked > 150 and left > 10
+    assert checked > 150 and (left > 10 if leave else left == 0)
 
 
 def test_a_count_play_earns_the_bonus_even_when_the_hand_loses():
@@ -221,7 +222,7 @@ def test_one_card_taken_back_keeps_the_rest_of_the_deal():
 
 
 def test_after_the_deal_a_removed_hand_is_still_a_leave():
-    t = table()
+    t = table(leave=True)
     deal(t, ["Ts", "6d"], ["5c", "6h"], ["9s", "7d"], "Th")
     assert t.phase == "playing"
     t.observe(Observation({1: C(["5c", "6h"]), 2: C(["9s", "7d"])}, C(["Th"]), marker=0))
@@ -236,3 +237,55 @@ def test_restart_round_clears_the_cards_and_the_count_and_keeps_the_number():
     t.restart_round()
     assert t.round_no == n and t.phase == "dealing" and len(t.count.seen) == 0
     assert all(s.hand is None for s in t.seats) and t.dealer == []
+
+
+def test_the_marker_only_calls_the_agent():
+    """The booth flow: visitors play without the marker; the dealer puts it on Ace for Ace's call."""
+    t = table()
+    obs = deal(t, ["Ts", "6d"], ["5c", "6h"], ["9s", "7d"], "Th")
+    obs.marker = None
+    t.observe(obs)
+    obs.seats[0] = C(["Ts", "6d", "8c"])           # Ana: one more, 24, bust
+    t.observe(obs)
+    assert t.seats[0].hand.outcome == "bust" and t.current.index == 1
+    obs.marker = 1                                 # the marker anywhere but on Ace means nothing
+    t.observe(obs)
+    assert t.current.index == 1 and not t.need_agent
+    obs.marker = None
+    t.observe(obs)
+    obs.seats[1] = C(["5c", "6h", "9h"])           # Bo: one more, 20, and stays (no change on the table)
+    t.observe(obs)
+    assert t.current.index == 1 and not t.need_agent
+    obs.marker = 2                                 # the dealer puts the marker on Ace
+    t.observe(obs)
+    assert t.seats[1].hand.done and t.need_agent and t.legal(t.agent) == ["hit", "stand"]
+    t.set_agent_action("hit")
+    obs.seats[2] = C(["9s", "7d", "2c"])           # Ace gets its card and is asked again, marker still there
+    t.observe(obs)
+    assert t.need_agent
+    t.set_agent_action("stand")
+    obs.dealer = C(["Th", "7c"])                   # dealer 17: the round ends
+    t.observe(obs)
+    res = {r["name"]: r["hand"]["outcome"] for r in t.last_round["results"]}
+    assert res == {"Ana": "bust", "Bo": "win", "Ace": "win"} and not t.alerts
+
+
+def test_a_marker_left_on_the_agent_does_not_call_it_next_hand():
+    t = table()
+    obs = deal(t, ["Ts", "9d"], ["Tc", "8h"], ["Js", "7c"], "5h")
+    obs.marker = 2
+    t.observe(obs)
+    t.set_agent_action("stand")
+    obs.dealer = C(["5h", "Kd", "6s"])
+    t.observe(obs)
+    assert t.phase == "results"
+    t.observe(Observation(marker=2))               # cards cleared, the marker still on Ace's spot
+    assert t.phase == "dealing" and "Take the marker off Ace" in t.instruction
+    obs = Observation({0: C(["2s", "3d"]), 1: C(["4c", "5h"]), 2: C(["6s", "8d"])}, C(["9h"]), marker=2)
+    t.observe(obs)
+    assert t.phase == "playing" and not t.need_agent and t.current.index == 0
+    obs.marker = None
+    t.observe(obs)
+    obs.marker = 2                                 # put back: now it calls Ace
+    t.observe(obs)
+    assert t.need_agent
