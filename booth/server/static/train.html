@@ -35,8 +35,7 @@
     button.main { font-size: 1.15em; padding: .65em 1.4em; background: #00a3f6; }
     .found { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5em; margin: .5em 0; }
     .found div { text-align: center; } .found img { width: 100%; border-radius: .3em; }
-    .found select { width: 100%; font-size: 1em; margin-top: .2em; padding: .2em; }
-    .found select.replace { border: 2px solid #ffd100; }
+    .found button.replace { outline: 2px solid #ffd100; }
     details.more summary { cursor: pointer; color: #999; font-size: .85em; margin-top: .6em; }
   </style>
 </head>
@@ -288,14 +287,12 @@ function renderDeck() {
     main.textContent = "Photograph the empty table"; main.disabled = false; main.onclick = deckTable;
   } else if (found) {
     $("d-step").textContent = `Step 2 · name the ${found.length} card${found.length === 1 ? "" : "s"} found`;
-    $("d-say").innerHTML = found.length ? "Check each name and pick the right one where it's wrong, or choose <i>skip this card</i>. A yellow box replaces a card scanned before."
+    $("d-say").innerHTML = found.length ? "Check each name. If one is wrong, tap that card and tap its right name in the grid (or Skip). A yellow outline replaces a card scanned before."
                                         : "No cards found. Lay them flat, face up, apart (not touching), inside the camera's view.";
     // Built once per scan: the 2-second status refresh must not replace what he is choosing.
     if ($("d-found").dataset.batch !== String(foundBatch)) {
-      const options = (guess) => `<option value="">skip this card</option>` +
-        ALL_CARDS.map((c) => `<option value="${c}"${c === guess ? " selected" : ""}>${c}</option>`).join("");
-      $("d-found").innerHTML = found.map((f) => `<div><img src="${f.thumb}"><br>
-        <select id="dn-${f.i}" class="${f.scanned ? "replace" : ""}">${options(f.guess)}</select></div>`).join("");
+      found.forEach((f) => { if (f.name === undefined) f.name = f.guess || ""; });
+      drawFound();
       $("d-found").dataset.batch = String(foundBatch);
     }
     if (found.length && !missing.length) {  // all scanned: this find only measured their size
@@ -332,6 +329,29 @@ function renderDeck() {
   $("d-progress").innerHTML = `Empty table: ${d.table ? '<span class="ok">✓</span>' : "not yet"} · cards scanned: <b>${d.scanned.length}</b> of 52`
     + ` · generated photos: <b>${d.generated}</b>`;
 }
+// Naming the found cards: no dropdowns (they close on scroll). Tap a card, then tap its name in the grid.
+let picking = null;  // the index of the found card whose name is being picked
+function drawFound() {
+  const taken = new Set(found.filter((f) => f.name).map((f) => f.name));
+  $("d-found").innerHTML = found.map((f) => `<div>
+      <img src="${f.thumb}"><br>
+      <button class="secondary${f.scanned ? " replace" : ""}" data-pick="${f.i}" style="width:100%">
+        ${f.name ? cards([asCard(f.name)]) : "skip"} ✎</button></div>`).join("")
+    + (picking === null ? "" : `<div style="grid-column: 1 / -1">
+      <div class="dim">Card ${picking + 1}: tap its name${taken.size ? " (greyed: given to another card)" : ""}.</div>
+      <div class="grid">${ALL_CARDS.map((c) => {
+        const mine = found[picking].name === c, used = taken.has(c) && !mine;
+        return `<button class="pick${mine ? " on" : ""}" data-name="${c}" ${used ? "disabled" : ""}>${cards([asCard(c)])}</button>`;
+      }).join("")}</div>
+      <button class="secondary" data-name="">Skip this card</button></div>`);
+  document.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => {
+    picking = picking === Number(b.dataset.pick) ? null : Number(b.dataset.pick); drawFound();
+  });
+  document.querySelectorAll("[data-name]").forEach((b) => b.onclick = () => {
+    found[picking].name = b.dataset.name; picking = null; drawFound();
+  });
+}
+
 async function deckRetake() {
   if (!confirm("Take every card off the table first. Anything else on the table (a keyboard, a mat) can stay, but must not move afterwards. Retake the empty-table photo now?")) return;
   await deckTable();
@@ -344,7 +364,7 @@ async function deckFind() {
   main.disabled = true; main.textContent = "Looking for cards…"; say("Looking for cards on the table…");
   try {
     const r = await api("/api/train/deck/find", {});
-    found = r.cards; foundBatch++;
+    found = r.cards; foundBatch++; picking = null;
     const why = Object.entries(r.left_out || {});
     const hint = r.left_out && r.left_out["too small"] ? " Cards look too small to the camera: move it closer or lower, or zoom in."
                : r.left_out && r.left_out["two cards touching"] ? " Move the cards apart so none touch."
@@ -357,7 +377,7 @@ async function deckFind() {
 }
 async function deckSave() {
   try {
-    const names = found.map((f) => ($(`dn-${f.i}`).value || "").trim().toUpperCase());
+    const names = found.map((f) => f.name || "");
     const r = await api("/api/train/deck/save", { names });
     found = null; say(`Saved. ${r.scanned.length} of 52 scanned. Pick those cards up and lay the next ones.`, "ok"); await poll();
   } catch (e) { say(e.message, "bad"); }
