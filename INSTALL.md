@@ -112,13 +112,13 @@ The current card model finds the card's corners, and the photos are saved with t
 
 **Hands** (overlapped cards, the way they look in a game)
 
-Photos of single cards don't teach the model overlapped hands. The **Hand** tab does:
+Photos of single cards don't teach the model overlapped hands. The **Hand** tab does, and guides you one step at a time:
 
-1. Open the **Hand** tab. Clear a seat zone and click **Start a hand**.
-2. Pick the card you are about to lay, put it in the zone overlapped the way you deal, and click **Add this card**.
-3. Add 2 to 5 cards, then start a new hand with other cards, in other seats. Aim for each card in about 5 hands.
+1. Clear a seat zone and click **Start a hand**.
+2. It names a card to lay, the one in the fewest hands so far. Lay it in the zone, overlapping the cards already there, with its corner (rank and suit) showing. When it says **✓ I can see the new card**, click **Add**.
+3. Repeat for 2 to 4 cards, then click **Finish this hand**, pick the cards up, and start the next hand in another seat.
 
-In the picture, the cards already in the hand are boxed in blue with their names, and the new card in green. The new boxes, the ones that weren't there before, get the card you picked; earlier cards keep theirs. Keep each card's corner (rank and suit) visible: a covered corner can't be read. If the new card isn't found, lay it so its corner shows; if it's never found, take more single-card photos of it first. The photos go with the card photos, so **Train cards** uses them.
+Mostly 2-card and 3-card hands, like a game: a hand built to 3 cards saves photos with 1, 2, and 3 cards. In the picture, cards already in the hand are boxed in blue with their names, and the new card in green. The progress line counts the hands built and the cards in 5 or more hands; at about 40 of 52, train cards. To lay a different card, open **Pick a different card**. If a card is never seen, photograph it alone on the **Cards** tab first. The photos go with the card photos, so **Train cards** uses them.
 
 **Turn marker**
 

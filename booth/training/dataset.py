@@ -98,6 +98,15 @@ class Dataset:
             txt.unlink()
         return counts
 
+    def hand_counts(self) -> dict[str, int]:
+        """Per class, how many photos show it together with other cards (from the Hand tab)."""
+        counts: Counter[str] = Counter()
+        for txt in self.root.glob("labels/*/*.txt"):
+            ids = {int(line.split()[0]) for line in txt.read_text().splitlines() if line.strip()}
+            if len(ids) > 1:
+                counts.update(self.classes[i] for i in ids)
+        return {c: counts.get(c, 0) for c in self.classes}
+
     def photos(self) -> int:
         return sum(1 for _ in self.root.glob("images/*/*.jpg"))
 

@@ -27,6 +27,13 @@
     #msg { min-height: 1.3em; margin-top: .4em; }
     pre { background: #111; padding: .6em; border-radius: .3em; font-size: .78em; max-height: 14em; overflow: auto; white-space: pre-wrap; }
     ol { padding-left: 1.2em; margin: .3em 0; } li { margin: .25em 0; }
+    .guide { background: #13324a; border-left: 4px solid #00a3f6; border-radius: .4em; padding: .8em 1em; margin: .4em 0 .8em; }
+    .guide .step { color: #ffd100; font-size: .8em; text-transform: uppercase; letter-spacing: .05em; }
+    .guide .say { font-size: 1.25em; line-height: 1.4; margin: .3em 0 .5em; }
+    .guide .big .card { font-size: 1.6em; padding: .15em .35em; }
+    .guide .see { margin: .3em 0 .5em; font-size: .95em; }
+    button.main { font-size: 1.15em; padding: .65em 1.4em; background: #00a3f6; }
+    details.more summary { cursor: pointer; color: #999; font-size: .85em; margin-top: .6em; }
   </style>
 </head>
 <body>
@@ -56,21 +63,23 @@
 
       <section id="hand" hidden>
         <h3>1. Build hands, card by card</h3>
-        <ol class="dim">
-          <li>Clear a seat zone and click <b>Start a hand</b>.</li>
-          <li>Pick the card you are about to lay, put it in the seat zone, overlapped the way you deal, and click
-            <b>Add this card</b>. The cards already in the hand are boxed in blue; the new card in green.</li>
-          <li>Add 2 to 5 cards, then start a new hand with other cards, in other seats.</li>
-        </ol>
-        <div id="hand-cards" class="dim">No hand started.</div>
-        <div class="grid" id="hand-grid"></div>
-        <button id="hand-start">Start a hand</button>
-        <button id="hand-add">Add this card</button>
-        <button id="undo-hand" class="secondary">Undo last photo</button>
-        <button id="delete-hand" class="secondary">Delete this card's photos</button>
-        <div class="dim">Each photo goes into the card photos, so <b>Train cards</b> learns your deck overlapped,
-          the way hands look in a game. Keep each card's corner (rank and suit) visible: covered corners can't be
-          read. Goal: each card in about 5 hands.</div>
+        <div class="guide" id="hand-guide">
+          <div class="step" id="g-step"></div>
+          <div class="say" id="g-say"></div>
+          <div class="see" id="g-see"></div>
+          <button class="main" id="g-main"></button>
+          <button class="secondary" id="g-finish" hidden>Finish this hand</button>
+        </div>
+        <div class="dim" id="g-progress"></div>
+        <details class="more" id="g-more">
+          <summary>Pick a different card · Undo · Delete a card's photos</summary>
+          <div class="dim">The number under each card is how many hands it is in. Goal: 5.</div>
+          <div class="grid" id="hand-grid"></div>
+          <button id="undo-hand" class="secondary">Undo last photo</button>
+          <button id="delete-hand" class="secondary">Delete this card's photos</button>
+        </details>
+        <div class="dim">Why: in a game, cards overlap. Photos of single cards don't teach the model that; these do.
+          Each photo goes into the card photos, so <b>2. Train → Train cards</b> uses them.</div>
       </section>
 
       <section id="marker" hidden>
@@ -108,7 +117,7 @@ let kind = "cards", label = "AS", status = null, busy = false;
 
 const asCard = (c) => (c.startsWith("10") ? "T" : c[0]) + c.slice(-1).toLowerCase();  // "10C" -> "Tc"
 const say = (text, cls = "dim") => { $("msg").textContent = text; $("msg").className = cls; };
-function countTag(n) { return `<span class="n ${n >= GOAL ? "full" : n ? "part" : ""}">${n}</span>`; }
+function countTag(n, goal = GOAL) { return `<span class="n ${n >= goal ? "full" : n ? "part" : ""}">${n}</span>`; }
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -118,15 +127,15 @@ async function api(path, body) {
 }
 
 function renderPickers() {
-  const counts = status ? status.cards : {};
+  const counts = status ? (kind === "hand" ? status.hands : status.cards) : {};
   const grid = SUITS.map((s) => RANKS.map((r) => {
     const c = r + s;
-    return `<button class="pick${kind !== "marker" && label === c ? " on" : ""}" data-label="${c}">${cards([asCard(c)])}${countTag(counts[c] || 0)}</button>`;
+    return `<button class="pick${kind !== "marker" && label === c ? " on" : ""}" data-label="${c}">${cards([asCard(c)])}${countTag(counts[c] || 0, kind === "hand" ? HAND_GOAL : GOAL)}</button>`;
   }).join("")).join("");
   $(kind === "hand" ? "hand-grid" : "card-grid").innerHTML = grid;
   $(kind === "hand" ? "card-grid" : "hand-grid").innerHTML = "";
   $("marker-count").innerHTML = countTag(status ? status.marker.marker : 0);
-  document.querySelectorAll(".pick").forEach((b) => b.onclick = () => { label = b.dataset.label; renderPickers(); });
+  document.querySelectorAll(".pick").forEach((b) => b.onclick = () => { label = b.dataset.label; picked = true; renderPickers(); renderGuide(); });
 }
 
 function renderTraining() {
@@ -155,72 +164,92 @@ function renderTraining() {
 function setTab(k) {
   kind = k; label = k === "marker" ? "marker" : "AS";
   for (const t of ["cards", "hand", "marker"]) { $(t).hidden = k !== t; $(`tab-${t}`).classList.toggle("on", k === t); }
-  say(""); renderPickers();
+  say(""); renderPickers(); renderGuide();
 }
 $("tab-cards").onclick = () => setTab("cards");
 $("tab-hand").onclick = () => setTab("hand");
 $("tab-marker").onclick = () => setTab("marker");
 
-const showHand = (cardsInHand) => {
-  $("hand-cards").innerHTML = cardsInHand.length ? `This hand: ${cards(cardsInHand.map(asCard))}` : "Hand started: lay the first card.";
-};
-$("hand-start").onclick = async () => {
-  try { const r = await api("/api/train/hand/start", {}); showHand(r.cards); say("New hand. Lay the first card, then click Add this card.", "ok"); }
+// ---- the Hand tab's guide: one instruction and one button at a time ----------------
+const HAND_GOAL = 5, HAND_MAX = 4;
+let handOn = false, picked = false, seen = { new_boxes: 0, problem: null }, lastSaved = null;
+let suggestedFor = null;  // the card count the current suggestion was made for: it stays until that card is added
+const handCards = () => (status && status.hand ? status.hand.cards : []);
+const big = (c) => `<span class="big">${cards([asCard(c)])}</span>`;
+
+function suggest() {  // the card in the fewest hands, not in this hand yet
+  const hands = status ? status.hands : {}, inHand = new Set(handCards());
+  const all = SUITS.flatMap((s) => RANKS.map((r) => r + s)).filter((c) => !inHand.has(c));
+  const least = Math.min(...all.map((c) => hands[c] || 0));
+  const pool = all.filter((c) => (hands[c] || 0) === least);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function renderGuide() {
+  if (kind !== "hand") return;
+  const inHand = handCards(), n = inHand.length;
+  const main = $("g-main"), fin = $("g-finish");
+  fin.hidden = !(handOn && n >= 2 && n < HAND_MAX);
+  if (!handOn) {
+    $("g-step").textContent = "Step 1 · a new hand";
+    $("g-say").innerHTML = lastSaved ? `Hand saved: ${cards(lastSaved.map(asCard))}. Pick the cards up, then clear a seat zone for the next hand.`
+                                     : "Clear a seat zone on the table: no cards in it.";
+    $("g-see").textContent = "";
+    main.textContent = "Start a hand"; main.disabled = false; main.onclick = startHand;
+  } else if (n >= HAND_MAX) {
+    $("g-step").textContent = "This hand is complete";
+    $("g-say").innerHTML = `This hand: ${cards(inHand.map(asCard))}.`;
+    $("g-see").textContent = "";
+    main.textContent = "Finish this hand"; main.disabled = false; main.onclick = finishHand;
+  } else {
+    if (inHand.includes(label) || (!picked && suggestedFor !== n)) { label = suggest(); picked = false; suggestedFor = n; renderPickers(); }
+    $("g-step").textContent = `Step 2 · card ${n + 1} of this hand`;
+    $("g-say").innerHTML = n === 0
+      ? `Lay the ${big(label)} in the seat zone, with its corner (rank and suit) showing.`
+      : `Lay the ${big(label)} <b>on top</b>, overlapping like in a game. Keep every corner showing.`;
+    const k = seen.new_boxes;
+    $("g-see").innerHTML = seen.problem ? `<span class="bad">${esc(seen.problem)}</span>`
+      : k === 0 ? `<span class="dim">Waiting: I don't see a new card in a zone yet.</span>`
+      : k > HAND_MAX ? `<span class="bad">I see more than one new card. Lay one card at a time.</span>`
+      : `<span class="ok">✓ I can see the new card.</span>`;
+    main.innerHTML = `Add ${cards([asCard(label)])}`;
+    main.disabled = !(k >= 1 && k <= HAND_MAX);
+    main.onclick = addCard;
+  }
+  const built = status && status.hand ? status.hand.built : 0;
+  const hands = status ? status.hands : {};
+  const ready = Object.values(hands).filter((v) => v >= HAND_GOAL).length;
+  $("g-progress").innerHTML = `Hands built today: <b>${built}</b>` + (n ? ` · this hand: ${cards(inHand.map(asCard))}` : "")
+    + ` · cards in ${HAND_GOAL}+ hands: <b>${ready}</b> of 52`
+    + (ready >= 40 ? ` · <span class="ok">ready to train: <b>2. Train → Train cards</b></span>` : "");
+}
+
+async function startHand() {
+  try { await api("/api/train/hand/start", {}); handOn = true; picked = false; suggestedFor = null; lastSaved = null; say(""); await poll(); renderGuide(); }
   catch (e) { say(e.message, "bad"); }
-};
-$("hand-add").onclick = async () => {
+}
+async function addCard() {
   try {
     const r = await api("/api/train/hand/add", { kind: "cards", label });
-    showHand(r.cards);
-    say(r.saved ? `${label} added (${r.new_boxes} new box${r.new_boxes === 1 ? "" : "es"}). Pick the next card and lay it.`
-                : r.problem, r.saved ? "ok" : "bad");
-    poll();
+    say(r.saved ? "" : r.problem, r.saved ? "dim" : "bad");
+    picked = false; await poll(); renderGuide();
   } catch (e) { say(e.message, "bad"); }
-};
+}
+async function finishHand() {
+  try { const r = await api("/api/train/hand/finish", {}); handOn = false; lastSaved = r.cards; await poll(); renderGuide(); }
+  catch (e) { say(e.message, "bad"); }
+}
+$("g-finish").onclick = finishHand;
+setInterval(async () => {  // live: does the camera see the card about to be added?
+  if (kind !== "hand" || !handOn || handCards().length >= HAND_MAX) return;
+  try { seen = await api(`/api/train/hand/peek?label=${encodeURIComponent(label)}`); } catch (e) { seen = { new_boxes: 0, problem: e.message }; }
+  renderGuide();
+}, 700);
 $("undo-hand").onclick = async () => {
   const r = await api("/api/train/undo", { kind: "cards", label });
-  say(r.removed ? "Last photo deleted. The hand on screen is unchanged: start a new hand if it no longer matches the table." : "No photos to delete."); poll();
+  say(r.removed ? "Last photo deleted. If the table no longer matches the hand, finish it and start a new one." : "No photos to delete."); poll();
 };
 
-$("record").onclick = async () => {
-  if (busy) { busy = false; return; }  // a second click stops
-  busy = true; $("record").textContent = "Stop";
-  let saved = 0;
-  const skipped = {};  // reason -> frames
-  const why = () => Object.entries(skipped).map(([reason, n]) => `${n} skipped (${reason})`).join(", ");
-  try {
-    for (let tries = 0; busy && saved < GOAL && tries < GOAL * 4; tries++) {
-      const r = await api("/api/train/photo", { kind: "cards", label });
-      if (r.saved) saved++; else skipped[r.problem] = (skipped[r.problem] || 0) + 1;
-      say(`${label}: ${saved} of ${GOAL} saved` + (why() ? `, ${why()}` : ""), "dim");
-      await new Promise((ok) => setTimeout(ok, 300));
-    }
-    const advice = skipped["more than one card in view"] ? " Hold up only one card."
-                 : skipped["no card found"] ? " Hold the card closer, or in better light." : "";
-    say(`${label}: ${saved} photos saved` + (why() ? `, ${why()}.${advice}` : "."), saved ? "ok" : "bad");
-  } catch (e) { say(e.message, "bad"); }
-  busy = false; $("record").textContent = `Record ${GOAL} photos`; poll();
-};
-
-$("save-marker").onclick = async () => {
-  try {
-    const r = await api("/api/train/photo", { kind: "marker", label });
-    say(r.saved ? `Saved. ${r.count} photos so far. Move the marker and save again.`
-                : "No marker found. Check the green box; photograph the empty table again if the light changed.",
-        r.saved ? "ok" : "bad");
-    poll();
-  } catch (e) { say(e.message, "bad"); }
-};
-$("empty").onclick = async () => {
-  try { await api("/api/train/empty-table", {}); say("Empty table saved. Now put the marker on the table.", "ok"); poll(); }
-  catch (e) { say(e.message, "bad"); }
-};
-for (const k of ["cards", "marker"]) {
-  $(`undo-${k}`).onclick = async () => {
-    const r = await api("/api/train/undo", { kind: k, label });
-    say(r.removed ? "Last photo deleted." : "No photos to delete."); poll();
-  };
-}
 // Retake a card: delete every photo that shows it (a hand photo goes whole, see dataset.py).
 for (const k of ["cards", "hand"]) {
   $(`delete-${k}`).onclick = async () => {
@@ -243,9 +272,10 @@ $("use").onclick = async () => {
 };
 
 async function poll() {
-  try { status = await api("/api/train/status"); renderPickers(); renderTraining(); } catch (e) {}
+  try { status = await api("/api/train/status"); renderPickers(); renderTraining(); renderGuide(); } catch (e) {}
 }
-setInterval(() => { $("frame").src = `/api/train/preview.jpg?kind=${kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
+// Before a hand is started, the Hand tab shows the plain camera ("view" has no boxes to propose).
+setInterval(() => { $("frame").src = `/api/train/preview.jpg?kind=${kind === "hand" && !handOn ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
 setInterval(poll, 2000);
 poll();
 renderPickers();

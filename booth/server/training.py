@@ -177,6 +177,27 @@ async def delete_label(body: PhotoIn):
     return {"deleted": dataset.delete_class(body.label), "count": dataset.counts()[body.label]}
 
 
+@router.get("/api/train/hand/peek")
+async def hand_peek(request: Request, label: str):
+    """Live, for the guide: does the camera see a new card (the one about to be added)?"""
+    try:
+        _frame, boxes = _proposed(request, "hand", label)
+    except HTTPException as e:
+        return {"new_boxes": 0, "problem": e.detail}
+    return {"new_boxes": sum(b.label == label for b in boxes), "problem": None}
+
+
+@router.post("/api/train/hand/finish")
+async def hand_finish(request: Request):
+    """The hand is done: count it, and clear it for the next one."""
+    hand = _hand(request)
+    built = len(hand["cards"]) >= 2
+    if built:
+        request.app.state.hands_built = getattr(request.app.state, "hands_built", 0) + 1
+    request.app.state.hand = {"known": [], "cards": []}
+    return {"finished": built, "cards": hand["cards"], "built": getattr(request.app.state, "hands_built", 0)}
+
+
 @router.post("/api/train/empty-table")
 async def empty_table(request: Request):
     cam = _camera(request)
@@ -231,7 +252,8 @@ async def status(request: Request):
         state = {"kind": job["kind"], "running": code is None, "exit_code": code,
                  "log": [ln for ln in lines if ln.strip()][-12:]}
     return {
-        "cards": cards.counts(), "marker": marker.counts(),
+        "cards": cards.counts(), "marker": marker.counts(), "hands": cards.hand_counts(),
+        "hand": {"cards": _hand(request)["cards"], "built": getattr(request.app.state, "hands_built", 0)},
         "photos": {"cards": cards.photos(), "marker": marker.photos()},
         "empty_table": request.app.state.booth.empty_table is not None,
         "models": _camera(request).models,
