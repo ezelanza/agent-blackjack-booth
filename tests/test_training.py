@@ -69,3 +69,15 @@ def test_hand_boxes_name_only_the_new_card():
     b2, new2 = hand_boxes(d2, b1, "KS", W)
     assert new2 == 2                                   # the 0.1 proposal is noise and dropped
     assert [b.label for b in b2] == ["5H", "KS", "KS"]  # the covered 5H corner is simply gone
+
+
+def test_delete_a_card_removes_every_photo_that_shows_it(tmp_path):
+    import numpy as np
+    ds = Dataset(tmp_path, CARD_CLASSES)
+    frame = np.zeros((100, 100, 3), np.uint8)
+    ds.save(frame, [Box("5H", 1, 1, 10, 10)])                               # 5H alone
+    ds.save(frame, [Box("5H", 1, 1, 10, 10), Box("KS", 20, 20, 30, 30)])    # a hand with 5H
+    ds.save(frame, [Box("KS", 20, 20, 30, 30)])                             # KS alone
+    assert ds.photos_of("5H") == {"alone": 1, "in_hands": 1}
+    assert ds.delete_class("5H") == {"alone": 1, "in_hands": 1}
+    assert ds.counts()["5H"] == 0 and ds.counts()["KS"] == 1 and ds.photos() == 1

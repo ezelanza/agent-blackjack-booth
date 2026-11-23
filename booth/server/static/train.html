@@ -49,6 +49,7 @@
         <div class="grid" id="card-grid"></div>
         <button id="record">Record 30 photos</button>
         <button id="undo-cards" class="secondary">Undo last photo</button>
+        <button id="delete-cards" class="secondary">Delete this card's photos</button>
         <div class="dim">The boxes come from the current card model, renamed to the card you picked. A frame where it
           finds no card is skipped. Goal: 30 photos per card, with the light and table of the booth.</div>
       </section>
@@ -66,6 +67,7 @@
         <button id="hand-start">Start a hand</button>
         <button id="hand-add">Add this card</button>
         <button id="undo-hand" class="secondary">Undo last photo</button>
+        <button id="delete-hand" class="secondary">Delete this card's photos</button>
         <div class="dim">Each photo goes into the card photos, so <b>Train cards</b> learns your deck overlapped,
           the way hands look in a game. Keep each card's corner (rank and suit) visible: covered corners can't be
           read. Goal: each card in about 5 hands.</div>
@@ -219,6 +221,22 @@ for (const k of ["cards", "marker"]) {
     say(r.removed ? "Last photo deleted." : "No photos to delete."); poll();
   };
 }
+// Retake a card: delete every photo that shows it (a hand photo goes whole, see dataset.py).
+for (const k of ["cards", "hand"]) {
+  $(`delete-${k}`).onclick = async () => {
+    try {
+      const n = await api(`/api/train/photos-of?kind=cards&label=${encodeURIComponent(label)}`);
+      if (!n.alone && !n.in_hands) { say(`No photos of ${label} to delete.`); return; }
+      const what = [n.alone && `${n.alone} photo${n.alone === 1 ? "" : "s"} of ${label} alone`,
+                    n.in_hands && `${n.in_hands} hand photo${n.in_hands === 1 ? "" : "s"} with ${label} (the other cards in them go too)`]
+                   .filter(Boolean).join(" and ");
+      if (!confirm(`Delete ${what}? Then photograph ${label} again and train cards.`)) return;
+      await api("/api/train/delete-label", { kind: "cards", label });
+      say(`Deleted ${what}. Photograph ${label} again, then train cards.`, "ok"); poll();
+    } catch (e) { say(e.message, "bad"); }
+  };
+}
+
 $("use").onclick = async () => {
   const models = await api("/api/train/use-new-model", {});
   say(`Loaded. Cards: ${models.cards}. Turn marker: ${models.marker}. Check it on /detect.`, "ok");

@@ -159,6 +159,24 @@ async def hand_add(body: PhotoIn, request: Request):
             "count": _dataset("cards").counts()[body.label]}
 
 
+@router.get("/api/train/photos-of")
+async def photos_of(kind: str, label: str):
+    """How many photos show this card or marker: alone, and in hands."""
+    dataset = _dataset("cards" if kind == "hand" else kind)
+    if label not in dataset.classes:
+        raise HTTPException(400, f"unknown class {label!r}")
+    return dataset.photos_of(label)
+
+
+@router.post("/api/train/delete-label")
+async def delete_label(body: PhotoIn):
+    """Delete every photo that shows this card (or the marker), so it can be photographed again."""
+    dataset = _dataset("cards" if body.kind == "hand" else body.kind)
+    if body.label not in dataset.classes:
+        raise HTTPException(400, f"unknown class {body.label!r}")
+    return {"deleted": dataset.delete_class(body.label), "count": dataset.counts()[body.label]}
+
+
 @router.post("/api/train/empty-table")
 async def empty_table(request: Request):
     cam = _camera(request)

@@ -73,6 +73,31 @@ class Dataset:
         (self.root / "labels" / image.parent.name / f"{image.stem}.txt").unlink(missing_ok=True)
         return image.stem
 
+    def _with(self, label: str) -> list[tuple[Path, set[int]]]:
+        """Label files of the photos that show ``label``, with every class in each."""
+        cid = self.classes.index(label)
+        out = []
+        for txt in self.root.glob("labels/*/*.txt"):
+            ids = {int(line.split()[0]) for line in txt.read_text().splitlines() if line.strip()}
+            if cid in ids:
+                out.append((txt, ids))
+        return out
+
+    def photos_of(self, label: str) -> dict[str, int]:
+        """How many photos show ``label``: alone, and together with other cards (hands)."""
+        found = self._with(label)
+        alone = sum(1 for _, ids in found if len(ids) == 1)
+        return {"alone": alone, "in_hands": len(found) - alone}
+
+    def delete_class(self, label: str) -> dict[str, int]:
+        """Delete every photo that shows ``label``, to photograph it again. A hand photo goes whole:
+        dropping only this card's box would teach the model that the card it can see is not a card."""
+        counts = self.photos_of(label)
+        for txt, _ in self._with(label):
+            (self.root / "images" / txt.parent.name / f"{txt.stem}.jpg").unlink(missing_ok=True)
+            txt.unlink()
+        return counts
+
     def photos(self) -> int:
         return sum(1 for _ in self.root.glob("images/*/*.jpg"))
 

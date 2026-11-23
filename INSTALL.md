@@ -106,6 +106,8 @@ Do this at the booth, with its table, light, and camera position. Open <http://l
 3. Click **Record 30 photos**, and move and tilt the card slowly until it stops.
 4. Repeat for every card. The number under each card turns green at 30.
 
+To retake a card (for example, it keeps being misread), select it and click **Delete this card's photos**, then photograph it again and train cards. It deletes every photo that shows that card, hand photos included, and says how many first: a hand photo goes whole, because keeping it without that card's box would teach the model that the card it can see is not a card.
+
 The current card model finds the card's corners, and the photos are saved with the card you picked. Frames with no card, or with more than one, are skipped.
 
 **Hands** (overlapped cards, the way they look in a game)
