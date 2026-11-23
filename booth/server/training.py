@@ -224,7 +224,19 @@ async def deck_table(request: Request):
 
 @router.post("/api/train/deck/find")
 async def deck_find(request: Request):
-    """Find the cards lying on the table, cut each one out upright, and guess its name."""
+    """Find the cards lying on the table, cut each one out upright, and guess its name.
+    In a worker thread: it runs the card model once per card, which must not block the server."""
+    import asyncio
+
+    cam = _camera(request)
+    cam.models_paused.set()  # the camera stops reading cards for these seconds, so the scan isn't starved
+    try:
+        return await asyncio.to_thread(_deck_find, request)
+    finally:
+        cam.models_paused.clear()
+
+
+def _deck_find(request: Request) -> dict:
     import base64
 
     import cv2

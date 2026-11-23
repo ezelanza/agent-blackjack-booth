@@ -318,7 +318,11 @@ async function deckTable() {
   try { await api("/api/train/deck/table", {}); say("Empty table saved.", "ok"); await poll(); } catch (e) { say(e.message, "bad"); }
 }
 async function deckFind() {
-  try { found = (await api("/api/train/deck/find", {})).cards; say(""); renderDeck(); } catch (e) { say(e.message, "bad"); }
+  const main = $("d-main");
+  main.disabled = true; main.textContent = "Looking for cards…"; say("Looking for cards on the table…");
+  try { found = (await api("/api/train/deck/find", {})).cards; say(""); }
+  catch (e) { say(e.message, "bad"); }
+  renderDeck();
 }
 async function deckSave() {
   try {

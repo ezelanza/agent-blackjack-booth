@@ -64,6 +64,7 @@ class OverheadCamera(threading.Thread):
     def __init__(self, settings: VisionSettings):
         super().__init__(daemon=True, name="overhead-camera")
         self.settings = settings
+        self.models_paused = threading.Event()  # set while /train's deck scan uses the models
         self.cards: Detector | None = None
         self.marker: Detector | None = None
         self.models = {"cards": "not loaded",
@@ -137,6 +138,10 @@ class OverheadCamera(threading.Thread):
             time.sleep(max(0.0, period - (time.monotonic() - started)))
 
     def _process(self, frame) -> None:
+        if self.models_paused.is_set():  # keep the picture fresh; the scan has the models
+            with self.lock:
+                self.frame = frame
+            return
         detections = []
         if self.cards and self.settings.read_by_zone and self.zones:
             for region in _regions(self.zones):  # each zone at the camera's full resolution

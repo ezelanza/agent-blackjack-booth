@@ -32,10 +32,19 @@ class Detector:
     def __init__(self, model_path: str, device: str | None = None):
         from ultralytics import YOLO  # imported here so the booth runs without it in simulated mode
 
+        import threading
+
         self.model = YOLO(model_path, task="detect")
         self.device = device
+        # One model, called by the camera thread and by web requests (/train's deck scan): YOLO
+        # isn't safe to run from two threads at once, so the calls take turns.
+        self.lock = threading.Lock()
 
     def detect(self, frame, region: tuple[float, float, float, float] | None = None) -> list[Detection]:
+        with self.lock:
+            return self._detect(frame, region)
+
+    def _detect(self, frame, region: tuple[float, float, float, float] | None = None) -> list[Detection]:
         """Boxes in the frame, or only in ``region`` (x1, y1, x2, y2 as fractions of the frame).
 
         The model shrinks what it is given to 640 pixels wide, so a small region keeps more
