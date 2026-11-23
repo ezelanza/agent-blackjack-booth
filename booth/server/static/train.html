@@ -35,8 +35,8 @@
     button.main { font-size: 1.15em; padding: .65em 1.4em; background: #00a3f6; }
     .found { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5em; margin: .5em 0; }
     .found div { text-align: center; } .found img { width: 100%; border-radius: .3em; }
-    .found input { width: 4.2em; font-size: 1em; text-align: center; margin-top: .2em; text-transform: uppercase; }
-    .found input.replace { border: 2px solid #ffd100; }
+    .found select { width: 100%; font-size: 1em; margin-top: .2em; padding: .2em; }
+    .found select.replace { border: 2px solid #ffd100; }
     details.more summary { cursor: pointer; color: #999; font-size: .85em; margin-top: .6em; }
   </style>
 </head>
@@ -272,14 +272,15 @@ $("undo-hand").onclick = async () => {
 
 // ---- the Deck tab's guide -------------------------------------------------------------
 const ALL_CARDS = SUITS.flatMap((s) => RANKS.map((r) => r + s));
-let found = null, generating = false;
+let found = null, generating = false, foundBatch = 0;
 
 function renderDeck() {
   if (kind !== "deck" || !status) return;
   const d = status.deck, have = new Set(d.scanned), job = status.job;
   const busy = job && job.running && job.kind === "generate";
   const main = $("d-main"), second = $("d-second");
-  second.hidden = true; $("d-found").innerHTML = "";
+  second.hidden = true;
+  if (!found) { $("d-found").innerHTML = ""; $("d-found").dataset.batch = ""; }
   const missing = ALL_CARDS.filter((c) => !have.has(c));
   if (!d.table) {
     $("d-step").textContent = "Step 1 · the empty table";
@@ -287,10 +288,16 @@ function renderDeck() {
     main.textContent = "Photograph the empty table"; main.disabled = false; main.onclick = deckTable;
   } else if (found) {
     $("d-step").textContent = `Step 2 · name the ${found.length} card${found.length === 1 ? "" : "s"} found`;
-    $("d-say").innerHTML = found.length ? "Check each name; type the right one if it's wrong (5H, 10C, KS…), or clear it to skip that card. A yellow box replaces a card scanned before."
+    $("d-say").innerHTML = found.length ? "Check each name and pick the right one where it's wrong, or choose <i>skip this card</i>. A yellow box replaces a card scanned before."
                                         : "No cards found. Lay them flat, face up, apart (not touching), inside the camera's view.";
-    $("d-found").innerHTML = found.map((f) => `<div><img src="${f.thumb}"><br><input id="dn-${f.i}" value="${esc(f.guess || "")}" list="names" class="${f.scanned ? "replace" : ""}"></div>`).join("")
-      + `<datalist id="names">${ALL_CARDS.map((c) => `<option value="${c}">`).join("")}</datalist>`;
+    // Built once per scan: the 2-second status refresh must not replace what he is choosing.
+    if ($("d-found").dataset.batch !== String(foundBatch)) {
+      const options = (guess) => `<option value="">skip this card</option>` +
+        ALL_CARDS.map((c) => `<option value="${c}"${c === guess ? " selected" : ""}>${c}</option>`).join("");
+      $("d-found").innerHTML = found.map((f) => `<div><img src="${f.thumb}"><br>
+        <select id="dn-${f.i}" class="${f.scanned ? "replace" : ""}">${options(f.guess)}</select></div>`).join("");
+      $("d-found").dataset.batch = String(foundBatch);
+    }
     if (found.length && !missing.length) {  // all scanned: this find only measured their size
       $("d-say").innerHTML = "Measured the cards on this table. All 52 are scanned already, so you can generate now.";
       main.textContent = "Done"; main.disabled = false; main.onclick = () => { found = null; poll(); };
@@ -337,7 +344,7 @@ async function deckFind() {
   main.disabled = true; main.textContent = "Looking for cards…"; say("Looking for cards on the table…");
   try {
     const r = await api("/api/train/deck/find", {});
-    found = r.cards;
+    found = r.cards; foundBatch++;
     const why = Object.entries(r.left_out || {});
     const hint = r.left_out && r.left_out["too small"] ? " Cards look too small to the camera: move it closer or lower, or zoom in."
                : r.left_out && r.left_out["two cards touching"] ? " Move the cards apart so none touch."
