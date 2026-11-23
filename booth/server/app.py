@@ -234,7 +234,7 @@ class Booth:
                         or t.agent_action is not None or len(t.agent.hand.cards) != cards):
                     return  # the table moved on, or the booth switched tables
                 t.set_agent_action(d.action)
-                if self.hold_for_agent:
+                if self.hold_for_agent and self.simulated:  # the simulated dealer waits for Next; a real one doesn't
                     self.awaiting = {"round": rnd, "action": d.action}
                 self.decisions.setdefault(rnd, []).append(d.to_dict())
                 if d.table_talk:
