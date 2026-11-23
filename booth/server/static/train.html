@@ -33,6 +33,10 @@
     .guide .big .card { font-size: 1.6em; padding: .15em .35em; }
     .guide .see { margin: .3em 0 .5em; font-size: .95em; }
     button.main { font-size: 1.15em; padding: .65em 1.4em; background: #00a3f6; }
+    .found { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5em; margin: .5em 0; }
+    .found div { text-align: center; } .found img { width: 100%; border-radius: .3em; }
+    .found input { width: 4.2em; font-size: 1em; text-align: center; margin-top: .2em; text-transform: uppercase; }
+    .found input.replace { border: 2px solid #ffd100; }
     details.more summary { cursor: pointer; color: #999; font-size: .85em; margin-top: .6em; }
   </style>
 </head>
@@ -44,7 +48,7 @@
       <div class="dim">Green boxes: what the next photo will be saved with.</div>
     </div>
     <div id="side">
-      <div class="tabs"><button id="tab-cards" class="on">Cards</button><button id="tab-hand">Hand</button><button id="tab-marker">Turn marker</button></div>
+      <div class="tabs"><button id="tab-deck">Deck (fast)</button><button id="tab-cards" class="on">Cards</button><button id="tab-hand">Hand</button><button id="tab-marker">Turn marker</button></div>
 
       <section id="cards">
         <h3>1. Take photos of each card</h3>
@@ -59,6 +63,21 @@
         <button id="delete-cards" class="secondary">Delete this card's photos</button>
         <div class="dim">The boxes come from the current card model, renamed to the card you picked. A frame where it
           finds no card is skipped. Goal: 30 photos per card, with the light and table of the booth.</div>
+      </section>
+
+      <section id="deck" hidden>
+        <h3>1. Scan the deck, then generate photos</h3>
+        <div class="guide">
+          <div class="step" id="d-step"></div>
+          <div class="say" id="d-say"></div>
+          <div id="d-found" class="found"></div>
+          <button class="main" id="d-main"></button>
+          <button class="secondary" id="d-second" hidden></button>
+        </div>
+        <div class="dim" id="d-progress"></div>
+        <div class="dim">How it works: you photograph each card once, flat. The booth then deals those real card
+          images into thousands of overlapped hands on your own table photo, and knows where every corner is, so
+          training needs about 10 minutes of your time instead of hours of photos.</div>
       </section>
 
       <section id="hand" hidden>
@@ -157,17 +176,18 @@ function renderTraining() {
     $("log").textContent = job.log.join("\n") || "starting…";
     $("log").scrollTop = $("log").scrollHeight;
   }
-  $("use").hidden = !(job && !job.running && job.exit_code === 0);
+  $("use").hidden = !(job && job.kind !== "generate" && !job.running && job.exit_code === 0);  // not after generating photos
   $("empty-state").innerHTML = s.empty_table ? `<span class="ok">✓ done</span>` : "";
 }
 
 function setTab(k) {
   kind = k; label = k === "marker" ? "marker" : "AS";
-  for (const t of ["cards", "hand", "marker"]) { $(t).hidden = k !== t; $(`tab-${t}`).classList.toggle("on", k === t); }
-  say(""); renderPickers(); renderGuide();
+  for (const t of ["deck", "cards", "hand", "marker"]) { $(t).hidden = k !== t; $(`tab-${t}`).classList.toggle("on", k === t); }
+  say(""); renderPickers(); renderGuide(); renderDeck();
 }
 $("tab-cards").onclick = () => setTab("cards");
 $("tab-hand").onclick = () => setTab("hand");
+$("tab-deck").onclick = () => setTab("deck");
 $("tab-marker").onclick = () => setTab("marker");
 
 // ---- the Hand tab's guide: one instruction and one button at a time ----------------
@@ -250,6 +270,69 @@ $("undo-hand").onclick = async () => {
   say(r.removed ? "Last photo deleted. If the table no longer matches the hand, finish it and start a new one." : "No photos to delete."); poll();
 };
 
+// ---- the Deck tab's guide -------------------------------------------------------------
+const ALL_CARDS = SUITS.flatMap((s) => RANKS.map((r) => r + s));
+let found = null, generating = false;
+
+function renderDeck() {
+  if (kind !== "deck" || !status) return;
+  const d = status.deck, have = new Set(d.scanned), job = status.job;
+  const busy = job && job.running && job.kind === "generate";
+  const main = $("d-main"), second = $("d-second");
+  second.hidden = true; $("d-found").innerHTML = "";
+  const missing = ALL_CARDS.filter((c) => !have.has(c));
+  if (!d.table) {
+    $("d-step").textContent = "Step 1 · the empty table";
+    $("d-say").textContent = "Take every card off the table. Leave the camera and the light as they will be at the booth.";
+    main.textContent = "Photograph the empty table"; main.disabled = false; main.onclick = deckTable;
+  } else if (found) {
+    $("d-step").textContent = `Step 2 · name the ${found.length} card${found.length === 1 ? "" : "s"} found`;
+    $("d-say").innerHTML = found.length ? "Check each name; type the right one if it's wrong (5H, 10C, KS…), or clear it to skip that card. A yellow box replaces a card scanned before."
+                                        : "No cards found. Lay them flat, face up, apart (not touching), inside the camera's view.";
+    $("d-found").innerHTML = found.map((f) => `<div><img src="${f.thumb}"><br><input id="dn-${f.i}" value="${esc(f.guess || "")}" list="names" class="${f.scanned ? "replace" : ""}"></div>`).join("")
+      + `<datalist id="names">${ALL_CARDS.map((c) => `<option value="${c}">`).join("")}</datalist>`;
+    main.textContent = found.length ? `Save these ${found.length} cards` : "Try again"; main.disabled = false;
+    main.onclick = found.length ? deckSave : deckFind;
+    second.hidden = false; second.textContent = "Discard and find again"; second.onclick = deckFind;
+  } else if (missing.length) {
+    $("d-step").textContent = `Step 2 · scan the cards (${d.scanned.length} of 52)`;
+    $("d-say").innerHTML = `Lay 6 to 8 cards on the table, <b>face up, flat, apart</b> (not touching). Then click <b>Find the cards</b>.`
+      + (d.scanned.length ? ` Still to scan: ${cards(missing.slice(0, 12).map(asCard))}${missing.length > 12 ? ` and ${missing.length - 12} more` : ""}.` : "");
+    main.textContent = "Find the cards"; main.disabled = false; main.onclick = deckFind;
+    if (d.scanned.length >= 40) { second.hidden = false; second.textContent = "Generate with these cards"; second.onclick = deckGenerate; }
+  } else if (busy || generating) {
+    $("d-step").textContent = "Step 3 · generating training photos";
+    $("d-say").textContent = "Making about 1,200 photos of overlapped hands on your table. A few minutes; the log is under 2. Train.";
+    main.textContent = "Generating…"; main.disabled = true;
+  } else {
+    $("d-step").textContent = d.generated ? "Step 4 · train" : "Step 3 · generate training photos";
+    $("d-say").innerHTML = d.generated
+      ? `${d.generated} photos generated. Now click <b>Train cards</b> under 2. Train (about 30 to 60 minutes on this computer), then <b>Use the new model</b> and check it on /detect.`
+      : "All 52 cards are scanned. Generate the training photos.";
+    main.textContent = d.generated ? "Generate again" : "Generate training photos"; main.disabled = false; main.onclick = deckGenerate;
+  }
+  $("d-progress").innerHTML = `Empty table: ${d.table ? '<span class="ok">✓</span>' : "not yet"} · cards scanned: <b>${d.scanned.length}</b> of 52`
+    + ` · generated photos: <b>${d.generated}</b>`;
+}
+async function deckTable() {
+  try { await api("/api/train/deck/table", {}); say("Empty table saved.", "ok"); await poll(); } catch (e) { say(e.message, "bad"); }
+}
+async function deckFind() {
+  try { found = (await api("/api/train/deck/find", {})).cards; say(""); renderDeck(); } catch (e) { say(e.message, "bad"); }
+}
+async function deckSave() {
+  try {
+    const names = found.map((f) => ($(`dn-${f.i}`).value || "").trim().toUpperCase());
+    const r = await api("/api/train/deck/save", { names });
+    found = null; say(`Saved. ${r.scanned.length} of 52 scanned. Pick those cards up and lay the next ones.`, "ok"); await poll();
+  } catch (e) { say(e.message, "bad"); }
+}
+async function deckGenerate() {
+  try { generating = true; await api("/api/train/generate", { n: 1200 }); say("Generating…", "ok"); await poll(); }
+  catch (e) { say(e.message, "bad"); }
+  setTimeout(() => { generating = false; }, 4000);
+}
+
 // Retake a card: delete every photo that shows it (a hand photo goes whole, see dataset.py).
 for (const k of ["cards", "hand"]) {
   $(`delete-${k}`).onclick = async () => {
@@ -272,10 +355,10 @@ $("use").onclick = async () => {
 };
 
 async function poll() {
-  try { status = await api("/api/train/status"); renderPickers(); renderTraining(); renderGuide(); } catch (e) {}
+  try { status = await api("/api/train/status"); renderPickers(); renderTraining(); renderGuide(); renderDeck(); } catch (e) {}
 }
 // Before a hand is started, the Hand tab shows the plain camera ("view" has no boxes to propose).
-setInterval(() => { $("frame").src = `/api/train/preview.jpg?kind=${kind === "hand" && !handOn ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
+setInterval(() => { $("frame").src = `/api/train/preview.jpg?kind=${(kind === "hand" && !handOn) || kind === "deck" ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
 setInterval(poll, 2000);
 poll();
 renderPickers();

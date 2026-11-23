@@ -9,6 +9,10 @@ whatever is new and round.
 Hand: lay a hand card by card, overlapped as in a game, saying which card you add;
 each photo names the new boxes after it and keeps the earlier cards' names.
 
+Deck: scan each card once (flat, apart, on the empty table), then generate overlapped hands
+from those scans on the booth's own table (``booth.training.synth``), so training needs
+minutes of photos, not hours.
+
 Train: runs ``booth.training.train`` in the background and shows its log.
 """
 
@@ -25,6 +29,7 @@ from pydantic import BaseModel
 from ..config import HOME, REPO
 from ..training.autolabel import MAX_NEW_BOXES, card_boxes, hand_boxes, marker_boxes
 from ..training.dataset import CARD_CLASSES, MARKER_CLASSES, Dataset
+from ..training.deck import Deck, find_cards, guess, straighten
 
 STATIC = Path(__file__).parent / "static"
 DATASETS = HOME / "datasets"
@@ -198,6 +203,99 @@ async def hand_finish(request: Request):
     return {"finished": built, "cards": hand["cards"], "built": getattr(request.app.state, "hands_built", 0)}
 
 
+# ---- the Deck tab: scan each card once, then generate training photos ---------------
+
+def _deck() -> Deck:
+    return Deck(DATASETS / "deck")
+
+
+@router.post("/api/train/deck/table")
+async def deck_table(request: Request):
+    """Photograph the empty table: the background for the scan and for the generated photos."""
+    cam = _camera(request)
+    with cam.lock:
+        frame = cam.frame
+    if frame is None:
+        raise HTTPException(409, "no camera picture yet")
+    request.app.state.booth.empty_table = frame.copy()
+    _deck().save_table(frame)
+    return {"ok": True}
+
+
+@router.post("/api/train/deck/find")
+async def deck_find(request: Request):
+    """Find the cards lying on the table, cut each one out upright, and guess its name."""
+    import base64
+
+    import cv2
+
+    cam = _camera(request)
+    empty = request.app.state.booth.empty_table
+    if empty is None:
+        raise HTTPException(409, "photograph the empty table first")
+    if not cam.cards:
+        cam.load_detectors()
+    with cam.lock:
+        frame = cam.frame.copy() if cam.frame is not None else None
+    if frame is None:
+        raise HTTPException(409, "no camera picture yet")
+    h, w = frame.shape[:2]
+    found = []
+    for quad in find_cards(frame, empty):
+        xs, ys = quad[:, 0], quad[:, 1]
+        region = (max(0.0, xs.min() / w - 0.01), max(0.0, ys.min() / h - 0.01),
+                  min(1.0, xs.max() / w + 0.01), min(1.0, ys.max() / h + 0.01))
+        detections = cam.cards.detect(frame, region) if cam.cards else []
+        name, rel = guess(quad, detections)
+        image = straighten(frame, quad)
+        ok, jpg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        found.append({"quad": quad, "image": image, "rel": rel, "guess": name,
+                      "thumb": "data:image/jpeg;base64," + base64.b64encode(jpg.tobytes()).decode()})
+    request.app.state.deck_found = found
+    have = set(_deck().cards())
+    return {"cards": [{"i": i, "guess": f["guess"], "thumb": f["thumb"], "scanned": f["guess"] in have}
+                      for i, f in enumerate(found)]}
+
+
+class DeckNames(BaseModel):
+    names: list[str]   # one per card found, in order; "" to skip one
+
+
+@router.post("/api/train/deck/save")
+async def deck_save(body: DeckNames, request: Request):
+    """Keep the cards found, under the names he confirmed."""
+    found = getattr(request.app.state, "deck_found", [])
+    names = [n.strip().upper() for n in body.names]
+    bad = [n for n in names if n and n not in CARD_CLASSES]
+    if bad:
+        raise HTTPException(400, f"not a card name: {', '.join(bad)} (use 5H, 10C, KS…)")
+    if len([n for n in names if n]) != len({n for n in names if n}):
+        raise HTTPException(400, "the same card is named twice")
+    deck = _deck()
+    for f, name in zip(found, names):
+        if name:
+            deck.save_card(name, f["image"], f["quad"], f["rel"])
+    request.app.state.deck_found = []
+    return {"scanned": deck.cards()}
+
+
+class GenerateIn(BaseModel):
+    n: int = 1200
+
+
+@router.post("/api/train/generate")
+async def generate(body: GenerateIn):
+    """Generate training photos from the scanned deck, in the background (booth.training.synth)."""
+    if job.get("process") and job["process"].poll() is None:
+        raise HTTPException(409, f"busy: {job['kind']} is running")
+    log = DATASETS / "deck" / "generate.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    process = subprocess.Popen([sys.executable, "-m", "booth.training.synth", "--n", str(max(100, min(body.n, 5000)))],
+                               cwd=REPO, stdout=log.open("w"), stderr=subprocess.STDOUT)
+    job.update(kind="generate", process=process, log=log)
+    return {"started": "generate"}
+
+
 @router.post("/api/train/empty-table")
 async def empty_table(request: Request):
     cam = _camera(request)
@@ -253,6 +351,8 @@ async def status(request: Request):
                  "log": [ln for ln in lines if ln.strip()][-12:]}
     return {
         "cards": cards.counts(), "marker": marker.counts(), "hands": cards.hand_counts(),
+        "deck": {"scanned": _deck().cards(), "table": (_deck().root / "table.jpg").exists(),
+                 "generated": sum(1 for _ in (DATASETS / "cards").glob("images/*/synth_*.jpg"))},
         "hand": {"cards": _hand(request)["cards"], "built": getattr(request.app.state, "hands_built", 0)},
         "photos": {"cards": cards.photos(), "marker": marker.photos()},
         "empty_table": request.app.state.booth.empty_table is not None,

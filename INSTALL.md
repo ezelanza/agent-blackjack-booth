@@ -99,6 +99,17 @@ The booth reads each zone on its own, at the camera's full resolution, so every 
 
 Do this at the booth, with its table, light, and camera position. Open <http://localhost:8000/train>.
 
+**Deck (fast): the quickest way to a model for your deck**
+
+Photograph each card once, flat, and let the booth make the training photos. About 10 minutes at the table, then the computer works on its own.
+
+1. Open the **Deck (fast)** tab. Take every card off the table and click **Photograph the empty table**. Keep the camera and the light as they will be at the booth.
+2. Lay 6 to 8 cards **face up, flat, apart** (not touching) and click **Find the cards**. Each card is cut out and shown with the name the current model guesses; type the right name where it's wrong (5H, 10C, KS…), or clear it to skip that card. Click **Save these cards**, pick them up, and lay the next ones. The page lists the cards still to scan.
+3. When all 52 are scanned (40 or more works), click **Generate training photos**. The booth deals your scanned cards into about 1,200 overlapped hands on the photo of your own table, in every zone, with the light, blur and angle varied, and labels every visible corner exactly. A few minutes.
+4. Click **Train cards** under **2. Train**: about 30 to 60 minutes on the booth PC, from the current card model. Then **Use the new model**, and check it on `/detect`.
+
+Generating again replaces the generated photos (`synth_*`) and keeps your own. Real photos from the **Cards** and **Hand** tabs are trained together with the generated ones, so a few of them help with what your camera does that a generated photo can't.
+
 **Cards** (about 20 minutes for the deck)
 
 1. Pick a card in the grid.
