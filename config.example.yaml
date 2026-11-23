@@ -26,6 +26,7 @@ vision:
   confidence: 0.5        # cards: boxes below this are ignored
   marker_confidence: 0.25 # the turn marker's own threshold; raise it once the marker model is trained on more photos
   marker_reach: 0.06     # the marker counts for the nearest seat or dealer zone this close, as a fraction of the frame width
+  agent_marker_reach: 0.3 # the marker calls Ace when it is in Ace's zone, or Ace's zone is the nearest one, up to this far
   camera:
     source: 0            # OpenCV index, stream URL, or a video file (loops) for rehearsals
     fps: 6

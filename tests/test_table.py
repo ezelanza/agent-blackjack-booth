@@ -289,3 +289,26 @@ def test_a_marker_left_on_the_agent_does_not_call_it_next_hand():
     obs.marker = 2                                 # put back: now it calls Ace
     t.observe(obs)
     assert t.need_agent
+
+
+def test_a_second_dealer_card_ends_a_deal_the_camera_misread():
+    """The camera missed Bo's second card. When the dealer draws, the players are done anyway."""
+    t = table()
+    t.observe(Observation({0: C(["Ts", "9d"]), 1: C(["5c"]), 2: C(["Js", "8c"])}, C(["6h"])))
+    assert t.phase == "dealing"
+    t.observe(Observation({0: C(["Ts", "9d"]), 1: C(["5c"]), 2: C(["Js", "8c"])}, C(["6h", "Td"])))
+    assert t.phase == "dealer" and any("one card for Bo" in a for a in t.alerts)
+    t.observe(Observation({0: C(["Ts", "9d"]), 1: C(["5c"]), 2: C(["Js", "8c"])}, C(["6h", "Td", "2s"])))
+    res = {r["name"]: r["hand"]["outcome"] for r in t.last_round["results"]}
+    assert t.phase == "results" and res == {"Ana": "win", "Bo": "lose", "Ace": "push"}  # dealer 18
+
+
+def test_the_marker_counts_for_the_agent_when_its_zone_is_nearest():
+    from booth.vision.reading import marker_zone
+    from booth.vision.zones import Zone
+    zones = [Zone("seat0", [(0.0, .5), (.3, .5), (.3, 1), (0.0, 1)]), Zone("seat1", [(.35, .5), (.6, .5), (.6, 1), (.35, 1)]),
+             Zone("seat2", [(.7, .5), (1, .5), (1, 1), (.7, 1)]), Zone("dealer", [(.3, 0), (.7, 0), (.7, .3), (.3, .3)])]
+    assert marker_zone(.8, .7, zones, agent_zone="seat2") == "seat2"          # in Ace's box
+    assert marker_zone(.85, .4, zones, agent_zone="seat2") == "seat2"         # 0.1 above it, nearest zone: Ace
+    assert marker_zone(.85, .4, zones) is None                                 # without the agent rule: too far
+    assert marker_zone(.45, .4, zones, agent_zone="seat2") is None            # nearest is seat1/dealer, too far

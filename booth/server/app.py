@@ -159,7 +159,9 @@ class Booth:
     def camera(self) -> OverheadCamera:
         """The overhead camera, for camera mode and the tool pages. Opened on first use."""
         if self.cam is None:
-            self.cam = OverheadCamera(VisionSettings.from_config(self.cfg["vision"]))
+            settings = VisionSettings.from_config(self.cfg["vision"])
+            settings.agent_seat = self.table.agent_seat  # the marker reaches farther for the agent's zone
+            self.cam = OverheadCamera(settings)
             self.cam.start()
         return self.cam
 

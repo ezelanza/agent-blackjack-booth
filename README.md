@@ -93,7 +93,7 @@ Open `http://<booth-pc>:8000`. The home page links to every page, and every othe
 4. The dealer draws to 17 or more. `/play` shows the winner, each player's result, and Ace's count.
 5. The dealer clears the cards and takes the marker off Ace's spot. The next card starts the next hand.
 
-The camera infers every play from the cards (`booth/table.py`): a new card is one more, the next player's card means the player before stayed, and the first dealer card means every player stayed. The marker only calls Ace, and only when it is put on Ace's spot: a marker left there from the last hand calls nobody until it is lifted and put back.
+The camera infers every play from the cards (`booth/table.py`): a new card is one more, the next player's card means the player before stayed, and the first dealer card after the deal means every player stayed. The dealer then draws, and the round is scored when the dealer stands or busts. A dealer card while the screen still shows the deal (the camera missed a player's card) also ends the players' turns, and the screen names the hand it read short. The marker only calls Ace: inside Ace's zone, or anywhere Ace's zone is the nearest one (`vision.agent_marker_reach`). It counts when it is put there: a marker left there from the last hand calls nobody until it is lifted and put back.
 
 | Result | Points |
 |---|---|

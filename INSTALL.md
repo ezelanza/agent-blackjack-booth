@@ -84,7 +84,7 @@ This needs the camera (see [Cameras and the container](#cameras-and-the-containe
    - **Seat 3 (agent)**: the agent's cards.
 3. Click **Save zones**.
 
-Leave room in Ace's seat zone for the turn marker, in front of the cards: the marker is only put on Ace's spot, to ask for Ace's call. The marker does not need to be inside a zone: next to one, it counts for the nearest seat or the dealer within `vision.marker_reach` (0.06, about a card's width, as a fraction of the frame width). Farther from every zone, it counts for nobody.
+Leave room in Ace's seat zone for the turn marker, in front of the cards: the marker is only put on Ace's spot, to ask for Ace's call. It calls Ace when it is inside Ace's zone, or anywhere Ace's zone is the nearest zone, up to `vision.agent_marker_reach` (0.3 of the frame width) away. Keep the marker off the table, or nearer another zone, when it is not Ace's turn. For the other zones, the marker does not need to be inside a zone: next to one, it counts for the nearest seat or the dealer within `vision.marker_reach` (0.06, about a card's width, as a fraction of the frame width). Farther from every zone, it counts for nobody.
 
 ## 7. Test card detection
 

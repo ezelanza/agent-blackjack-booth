@@ -26,6 +26,7 @@ from .zones import Zone
 
 MARKER = "marker"
 MARKER_REACH = 0.06  # how close to a zone the marker counts as on it, as a fraction of the frame width
+AGENT_MARKER_REACH = 0.3  # the agent's zone: the marker counts for it this far away, if it is the nearest zone
 
 
 def kind_of(label: str) -> str:
@@ -56,13 +57,19 @@ def _distance_to(z: Zone, x: float, y: float) -> float:
     return best
 
 
-def marker_zone(x: float, y: float, zones: list[Zone], reach: float = MARKER_REACH) -> str | None:
-    """Whose turn the marker shows. Inside a seat's or the dealer's zone: that one. Next to one (the
-    dealer puts it by the player, not exactly in the box): the nearest within ``reach``, as a fraction
-    of the frame width (config ``vision.marker_reach``). Farther from every zone: nobody."""
+def marker_zone(x: float, y: float, zones: list[Zone], reach: float = MARKER_REACH,
+                agent_zone: str | None = None, agent_reach: float = AGENT_MARKER_REACH) -> str | None:
+    """Whose turn the marker shows. Inside a seat's or the dealer's zone: that one. The marker only calls
+    the agent, so it counts for the agent's zone whenever that zone is the nearest one, up to
+    ``agent_reach`` away (config ``vision.agent_marker_reach``, a fraction of the frame width). Next to
+    another zone: the nearest within ``reach`` (``vision.marker_reach``). Farther from every zone: nobody."""
     near = [(_distance_to(z, x, y), z.name) for z in zones if z.name == DEALER or seat_number(z.name) is not None]
-    near = [n for n in near if n[0] <= reach]
-    return min(near)[1] if near else None
+    if not near:
+        return None
+    dist, name = min(near)
+    if dist <= reach or (name == agent_zone and dist <= agent_reach):
+        return name
+    return None
 
 
 def seat_number(zone_name: str | None) -> int | None:
@@ -72,7 +79,8 @@ def seat_number(zone_name: str | None) -> int | None:
     return None
 
 
-def read_frame(detections: list[Detection], zones: list[Zone], marker_reach: float = MARKER_REACH) -> Observation:
+def read_frame(detections: list[Detection], zones: list[Zone], marker_reach: float = MARKER_REACH,
+               agent_seat: int | None = None, agent_marker_reach: float = AGENT_MARKER_REACH) -> Observation:
     """One frame's detections -> what is in each zone."""
     # 1. Merge boxes of the same card, and place each card in its zone.
     boxes_per_card: dict[Card, list[Detection]] = {}
@@ -89,10 +97,11 @@ def read_frame(detections: list[Detection], zones: list[Zone], marker_reach: flo
             cards_in_zone.setdefault(zone, []).append((x, card))
 
     obs = Observation()
-    for d in detections:
-        if kind_of(d.label) == "marker":
-            zone = marker_zone(d.x, d.y, zones, marker_reach)
-            obs.marker = DEALER if zone == DEALER else seat_number(zone)
+    agent_zone = f"seat{agent_seat}" if agent_seat is not None else None
+    markers = sorted((d for d in detections if kind_of(d.label) == "marker"), key=lambda d: d.conf)
+    for d in markers:  # the most confident one wins
+        zone = marker_zone(d.x, d.y, zones, marker_reach, agent_zone, agent_marker_reach)
+        obs.marker = DEALER if zone == DEALER else seat_number(zone)
 
     # 2. Each zone's cards, left to right.
     for zone, cards in cards_in_zone.items():

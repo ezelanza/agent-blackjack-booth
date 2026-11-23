@@ -293,6 +293,8 @@ class Table:
             self.shuffle_due = False
             if where == DEALER:
                 if self.dealer:
+                    if self._deal_over_early(card):  # a second dealer card: the players are done
+                        return
                     self._alert("No hole card: the dealer takes one card now and draws after the players.")
                     continue
                 self.dealer.append(card)
@@ -318,6 +320,23 @@ class Table:
                     s.hand.done = True
                     self._event(s, "blackjack")
             self._advance()
+
+    def _deal_over_early(self, card: Card) -> bool:
+        """The dealer draws while the screen still shows the deal (the camera missed a player's card).
+        The dealer only draws after the players, so the deal and every turn are over: score what is seen."""
+        if not self.agent.hand or not self.in_round():
+            return False
+        short = [s.name for s in self.in_round() if len(s.hand.cards) < 2]
+        if short:
+            self._alert(f"The camera sees one card for {', '.join(short)}. Scored as seen; check those cards.")
+        self.phase = "playing"
+        for s in self.in_round():
+            if s.hand.blackjack:
+                s.hand.done = True
+        self._stand_all(unseen=card)
+        self._advance()
+        self._dealer_card(card)
+        return True
 
     def _take_back(self, obs: Observation) -> None:
         """During the deal, what the camera sees is the truth: nobody has played yet. A card taken

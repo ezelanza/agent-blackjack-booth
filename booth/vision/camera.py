@@ -42,6 +42,8 @@ class VisionSettings:
     confidence: float = 0.5               # card boxes below this are ignored
     marker_confidence: float = 0.25       # the turn marker's own threshold (its model is trained on few photos)
     marker_reach: float = 0.06            # the marker counts for the nearest zone this close (fraction of frame width)
+    agent_marker_reach: float = 0.3       # ...and for the agent's zone this far, whenever it is the nearest zone
+    agent_seat: int | None = None         # set by the booth from the table
     device: str | None = None             # OpenVINO device, e.g. "GPU"; None: default
     zones_file: str = "zones.yaml"
     zones: dict[str, Any] = field(default_factory=dict)  # rectangles used until zones_file exists
@@ -53,7 +55,8 @@ class VisionSettings:
                    width=cam.get("width", 1920), height=cam.get("height", 1080),
                    read_by_zone=v.get("read_by_zone", True),
                    cards_model=v.get("cards_model"), marker_model=v.get("marker_model"),
-                   confidence=v.get("confidence", 0.5), marker_confidence=v.get("marker_confidence", 0.25), marker_reach=v.get("marker_reach", 0.06), device=v.get("device"),
+                   confidence=v.get("confidence", 0.5), marker_confidence=v.get("marker_confidence", 0.25), marker_reach=v.get("marker_reach", 0.06),
+                   agent_marker_reach=v.get("agent_marker_reach", 0.3), device=v.get("device"),
                    zones_file=v.get("zones_file", "zones.yaml"),
                    zones=v.get("zones") or {})
 
@@ -156,7 +159,8 @@ class OverheadCamera(threading.Thread):
             if not self.cards and not self.marker:
                 return  # no models yet: only pictures for /setup
             confident = [d for d in detections if d.conf >= self.threshold(d.label)]
-            self.reading = read_frame(confident, self.zones, self.settings.marker_reach)
+            s = self.settings
+            self.reading = read_frame(confident, self.zones, s.marker_reach, s.agent_seat, s.agent_marker_reach)
             self.stabilizer.push(self.reading)
 
     # ---- for the booth and the web pages -------------------------------------
