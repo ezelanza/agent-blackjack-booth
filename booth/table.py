@@ -259,12 +259,12 @@ class Table:
     def observe(self, obs: Observation) -> None:
         seen = obs.all_cards()
         for c in {c for c in seen if seen.count(c) > 1}:
-            self._alert(f"The camera reads {c} in two places, but the deck has one {c}. Check those cards.")
+            self._alert(f"The camera reads {c.name} in two places, but the deck has one {c.name}. Check those cards.")
         for c in seen:
             if c not in self.on_table:
                 self.on_table.add(c)
                 if not self.count.see(c):
-                    self._alert(f"{c} was already seen since the shuffle. Check the camera's read of that card.")
+                    self._alert(f"{c.name} was already seen since the shuffle. Check the camera's read of that card.")
         self.agent_cards_on_table = bool(obs.seats.get(self.agent_seat))
         handler = getattr(self, f"_on_{self.phase}")
         handler(obs)
@@ -351,7 +351,7 @@ class Table:
                 if where == DEALER:
                     self._dealer_card(card)
                 else:
-                    self._alert(f"{card} reached a player after the players finished.")
+                    self._alert(f"{card.name} reached a player after the players finished.")
                 continue
             if where == DEALER:  # a dealer card ends the players' turns
                 self._stand_all(unseen=card)
@@ -380,10 +380,10 @@ class Table:
     def _player_card(self, seat: Seat, card: Card) -> None:
         hand = seat.hand
         if not hand:
-            self._alert(f"{card} was dealt to {seat.name}, who is not in this round.")
+            self._alert(f"{card.name} was dealt to {seat.name}, who is not in this round.")
             return
         if hand.done:
-            self._alert(f"{card} was dealt to {seat.name}, who already played. Take it back.")
+            self._alert(f"{card.name} was dealt to {seat.name}, who already played. Take it back.")
             return
         self._stand_before(seat.index, unseen=card)  # anyone skipped stayed
 
@@ -426,13 +426,13 @@ class Table:
             if where == DEALER:
                 self._dealer_card(card)
             else:
-                self._alert(f"{card} reached a player after the players finished.")
+                self._alert(f"{card.name} reached a player after the players finished.")
 
     def _dealer_card(self, card: Card) -> None:
         if self.phase != "dealer":
             return
         if not self.dealer_needs_card():
-            self._alert(f"The dealer stands on {hand_value(self.dealer)[0]}; {card} is extra.")
+            self._alert(f"The dealer stands on {hand_value(self.dealer)[0]}; {card.name} is extra.")
             return
         self.dealer.append(card)
         self._event(None, "draws", card=str(card), total=hand_value(self.dealer)[0])

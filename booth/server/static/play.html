@@ -38,7 +38,15 @@
     .felt { border: 1px solid var(--line); background: radial-gradient(ellipse at 50% -20%, #003a86 0%, var(--panel) 60%); padding: 24px; }
     .dealer { text-align: center; padding-bottom: 20px; border-bottom: 1px solid var(--line-soft); }
     .label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
-    .total { margin-top: 6px; color: var(--muted); font-size: 15px; min-height: 1.2em; }
+    /* Hand totals: read from across the table at the booth */
+    .total { margin-top: 10px; color: var(--text); font-family: var(--display); font-size: 48px; font-weight: 600;
+             line-height: 1; min-height: 1em; letter-spacing: -.01em; }
+    .total .soft { font-size: 22px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+    .total .result { font-size: 22px; font-weight: 500; }
+    .total.out { font-size: 18px; font-weight: 300; color: var(--muted); }
+    /* Comments are notes: a box with a coloured edge, readable text, not grey fine print */
+    .notebox { border-left: 4px solid var(--accent); background: rgba(255,255,255,.06); padding: 10px 14px;
+               border-radius: 0 6px 6px 0; color: var(--text); font-size: 17px; line-height: 1.35; }
     .seats { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
     .seat { border: 1px solid var(--line-soft); background: rgba(0, 20, 60, .35); padding: 14px 16px; min-height: 150px; }
     .seat.agent { background: rgba(0, 199, 253, .07); border-color: var(--line); }
@@ -59,7 +67,7 @@
     .call .says { font-family: var(--display); font-size: 34px; font-weight: 500; line-height: 1.15; }
     .call.live .says { color: var(--accent); }
     .call .says small { display: block; font-size: 18px; font-weight: 300; color: var(--text); margin-top: 4px; }
-    .call .talk { grid-column: 1; color: var(--muted); font-style: italic; font-size: 16px; }
+    .call .talk { grid-column: 1; border-left: 4px solid var(--accent); background: rgba(255,255,255,.06); padding: 8px 14px; border-radius: 0 6px 6px 0; color: var(--text); font-style: italic; font-size: 19px; }
     .call .waiting { color: var(--muted); font-family: var(--display); font-size: 22px; font-weight: 300; }
     .thinking { display: flex; align-items: center; gap: 16px; }
     .spinner { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 3px solid var(--line-soft);
@@ -69,14 +77,19 @@
     .seat.deciding { animation: pulse 1.4s ease-in-out infinite; }
     @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 0 rgba(0, 199, 253, .45); }
                        50% { box-shadow: 0 0 0 1px var(--accent) inset, 0 0 22px 4px rgba(0, 199, 253, .35); } }
-    .route { grid-column: 1; font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .route { grid-column: 1; font-size: 16px; color: var(--text); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .badge { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; border: 1px solid var(--line); }
     .badge.hard { border-color: var(--gold); color: var(--gold); }
     #do { grid-row: 1 / span 2; grid-column: 2; background: var(--accent); color: #00133a; border: 0;
           padding: 16px 28px; font-size: 18px; font-weight: 500; }
     #do:hover { background: var(--accent-hover); }
     #do:disabled { display: none; }
-    .status { display: flex; justify-content: space-between; margin-top: 12px; color: var(--dim); font-size: 14px; }
+    .status { display: flex; justify-content: space-between; align-items: stretch; gap: 12px; margin-top: 12px; }
+    .status #what { flex: 1; border-left: 4px solid #ffd100; background: rgba(255,209,0,.10); padding: 12px 16px;
+                    border-radius: 0 6px 6px 0; color: var(--text); font-size: 20px; font-weight: 500; }   /* the dealer's next step */
+    .status #what:empty { display: none; }
+    .status #deck { border-left: 4px solid var(--line); background: rgba(255,255,255,.05); padding: 12px 16px;
+                    border-radius: 0 6px 6px 0; color: var(--text); font-size: 17px; white-space: nowrap; }
     #alerts div { margin-top: 12px; border-left: 3px solid var(--bad); background: #3c3e42; padding: 10px 14px; font-size: 14px; }
 
     /* sidebar */
@@ -200,8 +213,8 @@ async function saveNames(e) {
 }
 
 function handHtml(h) {
-  if (!h) return `<div class="cards"></div><div class="total">not in this round</div>`;
-  const total = h.cards.length ? h.total + (h.soft && h.total < 21 ? " soft" : "") : "";
+  if (!h) return `<div class="cards"></div><div class="total out">not in this round</div>`;
+  const total = h.cards.length ? h.total + (h.soft && h.total < 21 ? `<span class="soft">soft</span>` : "") : "";
   const pts = h.points == null ? "" : " " + signed(h.points);  // points come with the round's result
   const out = h.outcome ? ` · <span class="result ${h.points > 0 ? "pos" : h.points < 0 ? "neg" : ""}">${OUTCOME[h.outcome]}${pts}</span>`
     : h.left ? ` · <span class="result">Left</span>` : "";

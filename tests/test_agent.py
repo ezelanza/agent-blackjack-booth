@@ -104,7 +104,8 @@ def test_the_math_makes_the_call_and_the_llm_only_talks():
     assert d.source == "llm" and d.table_talk == "Sixteen against a ten? I'm out."
     system, user = (m["content"] for m in gw.calls[0]["messages"])
     assert '"one more"' in system and "a leave -0.5" in system
-    assert "Your hand: Ts 6d (16)" in user and "Your call: leave." in user
+    assert "Your hand: 10 of spades, 6 of diamonds (16)" in user and "Your call: leave." in user
+    assert " Ts " not in user and "6d" not in user  # cards by their names, never codes
     assert "against you so far: 0 beat" in user
 
 

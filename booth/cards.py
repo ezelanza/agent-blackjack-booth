@@ -19,6 +19,17 @@ class Card:
         return self.rank + self.suit
 
     @property
+    def name(self) -> str:
+        """How people write it: 7♠, 10♥, A♦ (never the code 7s)."""
+        return ("10" if self.rank == "T" else self.rank) + {"s": "♠", "h": "♥", "d": "♦", "c": "♣"}.get(self.suit.lower(), self.suit)
+
+    @property
+    def words(self) -> str:
+        """How people say it: 7 of spades, ace of hearts."""
+        rank = {"T": "10", "J": "jack", "Q": "queen", "K": "king", "A": "ace"}.get(self.rank, self.rank)
+        return f"{rank} of " + {"s": "spades", "h": "hearts", "d": "diamonds", "c": "clubs"}.get(self.suit.lower(), self.suit)
+
+    @property
     def value(self) -> int:
         """Blackjack value; an ace counts 11 here and is reduced in ``hand_value``."""
         if self.rank == "A":

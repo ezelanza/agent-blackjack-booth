@@ -65,6 +65,7 @@ Table talk:
 your count out loud; counting cards is a skill, not cheating. Tease visitors gently \
 about their play, never insult.
 - Never claim to know an unseen card.
+- Call cards by their names ("the seven of spades", "a king", "your ace"), never by codes like 7s or Td.
 
 - Speak as Ace about your own hand and your own call. Address a visitor by name only to \
 tease them about their play.
@@ -243,17 +244,18 @@ class AgentPlayer:
 
     def _table(self, state: dict[str, Any], d: Decision, notes: str) -> str:
         me = state["seats"][state["current"]]["hand"]
-        lines = [f"Round {state['round']}. Dealer shows {' '.join(state['dealer']['cards']) or '(no card yet)'}."]
+        say = lambda cards: ", ".join(parse(c).words for c in cards)  # "7 of spades", never "7s"
+        lines = [f"Round {state['round']}. Dealer shows {say(state['dealer']['cards']) or '(no card yet)'}."]
         for s in state["seats"]:
             h = s["hand"]
-            hand = (f"{' '.join(h['cards'])} ({h['total']}{' soft' if h['soft'] else ''})"
+            hand = (f"{say(h['cards'])} ({h['total']}{' soft' if h['soft'] else ''})"
                     + (", left" if h["left"] else "")) if h else "not in this round"
             rec = s["record"]
             score = "" if s["is_agent"] else f"; against you so far: {rec['beat']} beat, {rec['tie']} tied, {rec['lost']} lost"
             lines.append(f"  {s['name']}{' (you)' if s['is_agent'] else ''}: {hand}{score}")
         lines += [
             f"Count: running {d.running_count:+d}, true {d.true_count:+.1f}, {d.cards_remaining} cards left in the deck.",
-            f"Your hand: {' '.join(me['cards'])} ({me['total']}{' soft' if me['soft'] else ''}).",
+            f"Your hand: {say(me['cards'])} ({me['total']}{' soft' if me['soft'] else ''}).",
         ]
         lines.append(f"Your call: {SAY[d.action].lower()}. Reason: {d.math}.")
         lines += ["", notes]
