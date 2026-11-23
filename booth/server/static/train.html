@@ -283,7 +283,7 @@ function renderDeck() {
   const missing = ALL_CARDS.filter((c) => !have.has(c));
   if (!d.table) {
     $("d-step").textContent = "Step 1 · the empty table";
-    $("d-say").textContent = "Take every card off the table. Leave the camera and the light as they will be at the booth.";
+    $("d-say").textContent = "Take every card off the table. Anything else on it can stay, but must not move afterwards. Leave the camera and the light as they will be at the booth.";
     main.textContent = "Photograph the empty table"; main.disabled = false; main.onclick = deckTable;
   } else if (found) {
     $("d-step").textContent = `Step 2 · name the ${found.length} card${found.length === 1 ? "" : "s"} found`;
@@ -296,10 +296,12 @@ function renderDeck() {
     second.hidden = false; second.textContent = "Discard and find again"; second.onclick = deckFind;
   } else if (missing.length) {
     $("d-step").textContent = `Step 2 · scan the cards (${d.scanned.length} of 52)`;
-    $("d-say").innerHTML = `Lay 6 to 8 cards on the table, <b>face up, flat, apart</b> (not touching). Then click <b>Find the cards</b>.`
+    $("d-say").innerHTML = `Lay 6 to 8 cards on the table, <b>face up, flat, apart</b> (not touching). Don't move anything else. Then click <b>Find the cards</b>.`
       + (d.scanned.length ? ` Still to scan: ${cards(missing.slice(0, 12).map(asCard))}${missing.length > 12 ? ` and ${missing.length - 12} more` : ""}.` : "");
     main.textContent = "Find the cards"; main.disabled = false; main.onclick = deckFind;
-    if (d.scanned.length >= 40) { second.hidden = false; second.textContent = "Generate with these cards"; second.onclick = deckGenerate; }
+    second.hidden = false;
+    if (d.scanned.length >= 40) { second.textContent = "Generate with these cards"; second.onclick = deckGenerate; }
+    else { second.textContent = "Retake the empty-table photo"; second.onclick = deckRetake; }
   } else if (busy || generating) {
     $("d-step").textContent = "Step 3 · generating training photos";
     $("d-say").textContent = "Making about 1,200 photos of overlapped hands on your table. A few minutes; the log is under 2. Train.";
@@ -313,6 +315,10 @@ function renderDeck() {
   }
   $("d-progress").innerHTML = `Empty table: ${d.table ? '<span class="ok">✓</span>' : "not yet"} · cards scanned: <b>${d.scanned.length}</b> of 52`
     + ` · generated photos: <b>${d.generated}</b>`;
+}
+async function deckRetake() {
+  if (!confirm("Take every card off the table first. Anything else on the table (a keyboard, a mat) can stay, but must not move afterwards. Retake the empty-table photo now?")) return;
+  await deckTable();
 }
 async function deckTable() {
   try { await api("/api/train/deck/table", {}); say("Empty table saved.", "ok"); await poll(); } catch (e) { say(e.message, "bad"); }

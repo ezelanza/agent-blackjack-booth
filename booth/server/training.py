@@ -243,8 +243,11 @@ def _deck_find(request: Request) -> dict:
 
     cam = _camera(request)
     empty = request.app.state.booth.empty_table
-    if empty is None:
-        raise HTTPException(409, "photograph the empty table first")
+    if empty is None:  # after a restart, the empty-table photo is still on disk
+        empty = cv2.imread(str(_deck().root / "table.jpg"))
+        if empty is None:
+            raise HTTPException(409, "photograph the empty table first")
+        request.app.state.booth.empty_table = empty
     if not cam.cards:
         cam.load_detectors()
     with cam.lock:
