@@ -229,7 +229,9 @@ class Booth:
                                  "agent_platform": d.agent_platform}
             await asyncio.sleep(max(0.0, self.cfg["agent"].get("min_think_seconds", 1.5) - (time.monotonic() - started)))
             async with self.lock:
-                if self.table is not t or t.round_no != rnd or not t.need_agent or len(t.agent.hand.cards) != cards:
+                # A decision once started is finished even if the marker flickers; not if the table moved on.
+                if (self.table is not t or t.round_no != rnd or t.phase != "playing" or t.current is not t.agent
+                        or t.agent_action is not None or len(t.agent.hand.cards) != cards):
                     return  # the table moved on, or the booth switched tables
                 t.set_agent_action(d.action)
                 if self.hold_for_agent:

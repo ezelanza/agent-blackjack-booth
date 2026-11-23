@@ -146,7 +146,8 @@ class Table:
         self.alerts: list[str] = []
         self.agent_action: str | None = None
         self.agent_cards_on_table = False
-        self.agent_called = False  # the dealer put the marker on the agent this round
+        self.agent_called = False  # the dealer put the marker on the agent this round (during play)
+        self.marker_off_in_play = False  # the marker was away from the agent at some point during play
         self.shuffle_due = False
         for s in self.seats:
             s.hand = None
@@ -176,7 +177,7 @@ class Table:
     def need_agent(self) -> bool:
         """True when it is the agent's turn and it has not made its call yet."""
         return (self.phase == "playing" and self.current is self.agent and self.agent_called
-                and self.agent_action is None)
+                and self.marker_seen == self.agent_seat and self.agent_action is None)
 
     def set_agent_action(self, action: str) -> None:
         if self.current is not self.agent:
@@ -271,13 +272,18 @@ class Table:
                 if not self.count.see(c):
                     self._alert(f"{c.name} was already seen since the shuffle. Check the camera's read of that card.")
         self.agent_cards_on_table = bool(obs.seats.get(self.agent_seat))
-        # The marker counts when it ARRIVES on the agent's spot, so one left there from the last hand calls nobody.
-        if obs.marker == self.agent_seat and self.marker_seen != self.agent_seat and self.phase in ("dealing", "playing"):
+        # The marker calls the agent only when it is put on (or near) the agent's spot during play: one left
+        # there from the deal or the last hand calls nobody until it is lifted and put back. The agent then
+        # decides only while the marker is there; the visitors are never assumed done before that.
+        on_agent = obs.marker == self.agent_seat
+        if self.phase == "playing" and on_agent and self.marker_off_in_play and not self.agent_called:
             self.agent_called = True
             self._event(self.agent, "is called (marker)")
         self.marker_seen = obs.marker
         handler = getattr(self, f"_on_{self.phase}")
         handler(obs)
+        if self.phase == "playing" and not on_agent:
+            self.marker_off_in_play = True
 
     def _new_cards(self, obs: Observation) -> list[tuple[int | str, Card]]:
         """Cards not seen in this round yet, as (seat or "dealer", card), in turn order."""
@@ -495,7 +501,7 @@ class Table:
     def instruction(self) -> str:
         a = self.agent
         if self.phase == "dealing":
-            lift = f"Take the marker off {a.name}'s spot. " if self.marker_seen == self.agent_seat and not self.agent_called else ""
+            lift = f"Take the marker off {a.name}'s spot. " if self.marker_seen == self.agent_seat else ""
             return lift + self._deal_instruction()
         take_away = (f"Take {a.name}'s cards off the table. "
                      if a.hand and a.hand.left and self.agent_cards_on_table else "")
@@ -504,10 +510,14 @@ class Table:
             if seat.is_agent:
                 if not self.agent_called:
                     return f"Players are done? Put the marker on {seat.name} for its call."
+                if self.agent_action is None and self.marker_seen != self.agent_seat:
+                    return f"Put the marker back on {seat.name} for its next call."
                 if self.agent_action is None:
                     return f"{seat.name} is deciding."
                 return f"{seat.name} says ONE MORE. Deal {seat.name} one card."
-            return (take_away + f"{seat.name}: one more or stay. Deal a card for one more; the next player's card "
+            lift = (f"The marker is by {a.name} since the deal: lift it, and put it back when the players are done. "
+                    if self.marker_seen == self.agent_seat and not self.marker_off_in_play else "")
+            return (take_away + lift + f"{seat.name}: one more or stay. Deal a card for one more; the next player's card "
                     f"means {seat.name} stayed. When the players are done, put the marker on {a.name}.")
         if self.phase == "dealer":
             return take_away + ("Dealer: draw a card." if self.dealer_needs_card() else "Dealer stands.")

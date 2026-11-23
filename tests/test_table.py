@@ -329,3 +329,26 @@ def test_the_camera_gets_the_agent_seat_before_any_table_exists():
         assert b.camera().settings.agent_seat == 2
     finally:
         booth_app.OverheadCamera = real
+
+
+def test_the_agent_never_decides_without_the_marker_during_play():
+    """Visitors on 18 and 19 are not assumed done: only the marker put by Ace during play calls Ace."""
+    t = table()
+    obs = Observation({0: C(["Ts", "8d"]), 1: C(["Tc", "9h"]), 2: C(["Js", "6c"])}, C(["7h"]), marker=2)  # marker by Ace in the deal
+    t.observe(obs)
+    assert t.phase == "playing" and not t.need_agent and t.current.index == 0
+    t.observe(obs)                                  # still there: still nobody called
+    assert not t.need_agent and not t.seats[0].hand.done and "lift it" in t.instruction
+    obs.marker = None
+    t.observe(obs)                                  # lifted
+    obs.marker = 2
+    t.observe(obs)                                  # put back during play: now Ace decides
+    assert t.need_agent and t.seats[0].hand.done and t.seats[1].hand.done
+    t.set_agent_action("hit")
+    obs.marker = None
+    obs.seats[2] = C(["Js", "6c", "2d"])            # Ace's card, marker taken away
+    t.observe(obs)
+    assert not t.need_agent and "Put the marker back" in t.instruction
+    obs.marker = 2
+    t.observe(obs)
+    assert t.need_agent

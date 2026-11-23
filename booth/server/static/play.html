@@ -303,7 +303,7 @@ function callHtml(v) {
       html: `<div class="says">${esc(a)}: ${c.big}<small>${c.say}</small></div>
              ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${bustHtml(v)}${routeHtml(v, true)}` };
   }
-  if (v.thinking || (s.phase === "playing" && cur && cur.is_agent && s.agent_called))
+  if (v.thinking || (s.phase === "playing" && cur && cur.is_agent && s.agent_called && s.marker === s.agent_seat))
     return { html: `<div class="thinking${v.turn && v.turn.hard_spot ? " hard" : ""}"><div class="spinner"></div>
                       <div class="waiting">${esc(a)} is deciding on the agent platform…</div></div>${bustHtml(v)}${routeHtml(v, false)}` };
   const d = v.link.last;
