@@ -136,34 +136,47 @@ label_model_slots() {
 # Fixes to Toolkit Manager the booth needs, kept in deploy/eks/toolkit-manager-patches until they
 # are upstream. Each is applied once; an update of Toolkit Manager that drops one gets it back.
 #   ai-inference-node-selector.patch   models.yaml node_selector: required node labels
+#                                      (.v1: the same fix for Inference Toolkit checkouts before 2026-11)
+#   seaweedfs-max-volumes.patch        seaweedfs_max_volumes, so SeaweedFS can store data on EFS
 #   nri-probe-wait-every-node.patch    the NRI role measures every node, not only the first to start
 #                                      (fixed upstream in toolkit-manager: skipped there)
+# A patch may come in versions (name.patch, name.v1.patch): the first that fits the checkout is used.
 # fixed_upstream PATCH DIR: the checkout already has the fix, in its own form.
 fixed_upstream() {
   case "$(basename "$1")" in
     nri-probe-wait-every-node.patch)
       docker exec -w "$2" "$TM" grep -q updatedNumberScheduled roles/nri_cpu_balloons/tasks/generate_balloon_types.yaml ;;
+    seaweedfs-max-volumes.patch)
+      docker exec -w "$2" "$TM" grep -q seaweedfs_max_volumes roles/seaweedfs/tasks/install.yaml ;;
     *) return 1 ;;
   esac
 }
 tm_patches() {
-  local p dir
+  local p name base dir done=" " failed=" "
   for p in deploy/eks/toolkit-manager-patches/*.patch; do
-    case "$(basename "$p")" in
+    name=$(basename "$p"); base=${name%%.*}
+    case "$done" in *" $base "*) continue ;; esac
+    case "$name" in
       ai-inference-*) dir=$TM_DIR/ext/enterprise.ai-inference ;;
       *)              dir=$TM_DIR ;;
     esac
-    docker cp "$p" "$TM:/tmp/$(basename "$p")" >/dev/null
-    if docker exec -w "$dir" "$TM" git apply --reverse --check "/tmp/$(basename "$p")" 2>/dev/null; then
-      continue  # already applied
-    elif fixed_upstream "$p" "$dir"; then
-      continue
-    elif docker exec -w "$dir" "$TM" git apply "/tmp/$(basename "$p")"; then
-      echo "  applied $(basename "$p")"
+    docker exec "$TM" test -d "$dir" || continue   # not cloned yet: init clones it, the next command patches it
+    docker cp "$p" "$TM:/tmp/$name" >/dev/null
+    if docker exec -w "$dir" "$TM" git apply --reverse --check "/tmp/$name" 2>/dev/null || fixed_upstream "$p" "$dir"; then
+      done="$done$base "
+    elif docker exec -w "$dir" "$TM" git apply "/tmp/$name" 2>/dev/null; then
+      echo "  applied $name"
+      done="$done$base "
     else
-      echo "  $(basename "$p") no longer applies: Toolkit Manager changed there. Check whether it is fixed upstream." >&2
-      exit 1
+      failed="$failed$base "
     fi
+  done
+  for base in $failed; do
+    case "$done" in
+      *" $base "*) ;;
+      *) echo "  $base: no version of this patch applies; Toolkit Manager changed there. Check whether it is fixed upstream." >&2
+         exit 1 ;;
+    esac
   done
 }
 
@@ -237,9 +250,11 @@ tidy() {
 
   # The agent keeps its connections to LiteLLM from before the stop, and its first calls fail
   # ("LLM unavailable"). A restart gives it fresh ones.
-  say "Restart the agent"
-  k rollout restart deployment/blackjack-agent -n blackjack-booth
-  k rollout status deployment/blackjack-agent -n blackjack-booth --timeout=10m
+  if k get deployment/blackjack-agent -n blackjack-booth >/dev/null 2>&1; then
+    say "Restart the agent"
+    k rollout restart deployment/blackjack-agent -n blackjack-booth
+    k rollout status deployment/blackjack-agent -n blackjack-booth --timeout=10m
+  fi
 
   # The first call to each model after a start is slow (up to 80 s): make it here, not at the table.
   say "Warm up the models"
@@ -248,9 +263,36 @@ tidy() {
 
 # The whole layer, never one component: a component alone can leave other namespaces wrong
 # (see "Keycloak" below). The rerun also writes NRI CPU policies for the new node names.
+# First install: the Toolkit Manager container, its checkout, configure and init. Every run: the
+# booth's settings in env/local (booth_settings.py). Each part is skipped when it is already there.
+tm_bootstrap() {
+  docker_up
+  if ! docker container inspect "$TM" >/dev/null 2>&1; then
+    say "Create the Toolkit Manager container"
+    docker build -f deploy/eks/toolkit-manager.Dockerfile -t toolkit-manager deploy/eks
+    mkdir -p "$HOME/toolkit-manager"
+    k config view --minify --flatten > "$HOME/toolkit-manager/eks-kubeconfig"
+    docker run -d --name "$TM" -v "$HOME/.aws:/home/tm/.aws" -v "$HOME/toolkit-manager:/work" \
+      -e AWS_PROFILE -e AWS_REGION -e KUBECONFIG=/work/eks-kubeconfig toolkit-manager sleep infinity >/dev/null
+  fi
+  docker start "$TM" >/dev/null
+  if ! tm_checkout >/dev/null 2>&1; then
+    say "Clone Toolkit Manager"
+    docker exec "$TM" git clone -q https://github.com/intel/toolkit-manager.git /work/toolkit-manager
+  fi
+  TM_DIR=$(tm_checkout)
+  tm test -d .venv || { say "Configure Toolkit Manager (once)"; tm_installer configure; }
+  tm test -f env/local/global_config.yaml || { say "Seed env/local"; tm_installer init agent-toolkit; }
+  say "Write the booth's settings into env/local"
+  docker cp deploy/eks/booth_settings.py "$TM:/tmp/booth_settings.py"
+  tm python3 /tmp/booth_settings.py env/local
+}
+
 install() {
   login
-  say "Rerun the install (about 20 minutes)"
+  tm_bootstrap
+  label_model_slots
+  say "Install Agent Toolkit (about 20 minutes; the first install about an hour)"
   tm_installer install agent-toolkit --force
 
   # The postgresql role labels every database consumer's namespace "restricted", but Keycloak's pods
@@ -267,7 +309,7 @@ install() {
   tidy
   status
   echo
-  echo "Next, on this Mac: deploy/eks/demo.sh start"
+  echo "Next: deploy/eks/README.md, step 4 (first install) or deploy/eks/demo.sh start (a restart, from a Mac)"
 }
 
 # The agent: build for the x86 nodes, push to ECR, apply deploy/eks/agent.yaml (its image tag).

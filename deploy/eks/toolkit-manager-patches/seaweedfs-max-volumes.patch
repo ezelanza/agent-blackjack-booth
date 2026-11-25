@@ -1,0 +1,30 @@
+diff --git a/roles/seaweedfs/defaults/main.yaml b/roles/seaweedfs/defaults/main.yaml
+index f392bab..57c0ecf 100644
+--- a/roles/seaweedfs/defaults/main.yaml
++++ b/roles/seaweedfs/defaults/main.yaml
+@@ -36,6 +36,12 @@ seaweedfs_master_storage_size: "1Gi"
+ seaweedfs_master_volume_size_limit_mb: 1024
+ seaweedfs_filer_storage_size: "5Gi"
+ seaweedfs_volume_storage_size: "10Gi"
++# Volumes the volume server may hold, each up to seaweedfs_master_volume_size_limit_mb.
++# 0 derives the count from the disk's free space. Set it to size / limit on storage
++# that reports no real size, such as NFS or AWS EFS (which reports 8 EiB free): there
++# the derived count comes out as 1, and every bucket after the first fails with
++# "No writable volumes and no free volumes".
++seaweedfs_max_volumes: 0
+ 
+ # ── Service ports ─────────────────────────────────────────────────────────────
+ seaweedfs_s3_port: 8333
+diff --git a/roles/seaweedfs/tasks/install.yaml b/roles/seaweedfs/tasks/install.yaml
+index d14d54d..1f3826e 100644
+--- a/roles/seaweedfs/tasks/install.yaml
++++ b/roles/seaweedfs/tasks/install.yaml
+@@ -141,7 +141,7 @@
+           - name: data
+             type: persistentVolumeClaim
+             size: "{{ seaweedfs_volume_storage_size }}"
+-            maxVolumes: 0
++            maxVolumes: "{{ seaweedfs_max_volumes | int }}"
+         podSecurityContext: "{{ _pod_security_context }}"
+         containerSecurityContext: "{{ _container_security_context }}"
+       filer:

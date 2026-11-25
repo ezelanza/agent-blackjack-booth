@@ -1,16 +1,16 @@
 diff --git a/model_manager/core/config.py b/model_manager/core/config.py
-index 6649352..11f44bc 100644
+index 5f22faf..993bd4a 100644
 --- a/model_manager/core/config.py
 +++ b/model_manager/core/config.py
-@@ -162,6 +162,7 @@ class Model:
-     memory: str = ""
-     replicas: str = "1"
+@@ -281,6 +281,7 @@ class Model:
+     scale_target: str = ""                    # per-replica threshold of the runtime's signal
+     scale_query: str = ""                     # PromQL of that signal ($namespace, $model)
      node: str = ""
 +    node_selector: dict = field(default_factory=dict)  # node labels the pod must run on (required)
      chat_template: str = ""
      args: list = field(default_factory=list)
      env: dict = field(default_factory=dict)
-@@ -244,6 +245,12 @@ def _from_catalog(catalog: Catalog, name: str, o: Any) -> Model:
+@@ -416,6 +417,12 @@ def _from_catalog(catalog: Catalog, name: str, o: Any) -> Model:
                chat_template=text(pick(e, "chat_template")).rstrip("\n"),  # as legacy $(jq) did
                env=shaped(f"model '{name}' env", pick(e, "env", {}), dict, catalog.path),
                args=shaped(f"model '{name}' args", pick(e, "args", []), list, catalog.path))
@@ -20,54 +20,45 @@ index 6649352..11f44bc 100644
 +        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", k) or not re.fullmatch(r"[A-Za-z0-9._-]*", v):
 +            abort(f"Invalid model '{name}' node_selector {k}: {v}: label keys and values may use letters, "
 +                  "digits, '.', '_', '-' (and '/' in keys).")
-     template_file = text(pick(e, "chat_template_file"))
-     if template_file:
-         if m.chat_template:
+     scaling = shaped(f"model '{name}' autoscaling", pick(e, "autoscaling", {}), dict, catalog.path)
+     m.min_replicas, m.max_replicas, m.scale_target = (
+         text(pick(scaling, k)) for k in ("min_replicas", "max_replicas", "scale_target"))
 diff --git a/model_manager/core/renderer.py b/model_manager/core/renderer.py
-index b360298..7c3f205 100644
+index 3628369..e00fee1 100644
 --- a/model_manager/core/renderer.py
 +++ b/model_manager/core/renderer.py
-@@ -88,12 +88,19 @@ def proxy_env(catalog: Catalog) -> list[tuple[str, str]]:
+@@ -156,10 +156,11 @@ def proxy_env(catalog: Catalog) -> list[tuple[str, str]]:
      return [(k, v) for key, v in pairs if v for k in (key, key.lower())]
  
  
 -def _affinity(node: str, require_amx: bool) -> str:
--    lines = ["    affinity:", "      nodeAffinity:"] if node or require_amx else []
--    if require_amx:
+-    """Required node affinity: --node pins (as every pre-flight check assumes), and AMX catalogs need AMX nodes."""
 +def _affinity(node: str, require_amx: bool, node_selector: dict | None = None) -> str:
-+    """Required: AMX and every node_selector label, ANDed in one term. Preferred: the named node."""
-+    node_selector = node_selector or {}
-+    lines = ["    affinity:", "      nodeAffinity:"] if node or require_amx or node_selector else []
-+    if require_amx or node_selector:
-         lines += ["        requiredDuringSchedulingIgnoredDuringExecution:", "          nodeSelectorTerms:",
--                  "            - matchExpressions:", "                - key: feature.node.kubernetes.io/cpu-cpuid.AMXBF16",
-+                  "            - matchExpressions:"]
-+    if require_amx:
-+        lines += ["                - key: feature.node.kubernetes.io/cpu-cpuid.AMXBF16",
-                   "                  operator: In", "                  values:", '                    - "true"']
-+    for key, value in node_selector.items():
-+        lines += [f"                - key: {key}", "                  operator: In", "                  values:",
-+                  f'                    - "{value}"']
-     if node:
-         lines += ["        preferredDuringSchedulingIgnoredDuringExecution:", "          - weight: 100",
-                   "            preference:", "              matchExpressions:",
-@@ -123,7 +130,7 @@ def manifest(m: Model, catalog: Catalog, o, annotations: dict, cpu: str, cli_arg
-         "MODEL_NAME": m.name, "NAMESPACE": m.namespace, "MODEL_URI": m.uri, "CPU": cpu, "MEMORY": m.memory,
-         "REPLICAS": m.replicas, "ARGS": _list([f"        - {quote(a)}" for a in dedupe_args(args + cli_args)]),
-         "ENV": _env(m, catalog, cli_args, o.env), "NRI_ANNOTATIONS": _annotations(annotations, m.kind),
--        "AFFINITY": _affinity(m.node, catalog.require_amx),
-+        "AFFINITY": _affinity(m.node, catalog.require_amx, m.node_selector),
++    """Required node affinity: --node pins (as every pre-flight check assumes), AMX catalogs need AMX nodes,
++    and every node_selector label of the model must match. All are ANDed in one term."""
+     match = ([("feature.node.kubernetes.io/cpu-cpuid.AMXBF16", "true")] if require_amx else []) + \
+-        ([("kubernetes.io/hostname", node)] if node else [])
++        ([("kubernetes.io/hostname", node)] if node else []) + list((node_selector or {}).items())
+     if not match:
+         return ""
+     lines = ["    affinity:", "      nodeAffinity:", "        requiredDuringSchedulingIgnoredDuringExecution:",
+@@ -287,7 +288,7 @@ def manifest(m: Model, catalog: Catalog, o, annotations: dict, cpu: str, cli_arg
+         "REPLICAS": m.replicas, "ARGS": _list([f"        - {quote(a)}" for a in args]),
+         "ENV": _env(m, catalog, cli_args, o.env, base_env, low_env),
+         "NRI_ANNOTATIONS": _annotations(annotations, m.kind) if annotations else "",
+-        "AFFINITY": _affinity(m.node, catalog.require_amx and not m.gpu),
++        "AFFINITY": _affinity(m.node, catalog.require_amx and not m.gpu, m.node_selector),
          "EXTRA_LABELS": "".join(f"\n    {p.split('=', 1)[0]}: {quote(p.split('=', 1)[1])}" for p in o.label),
      }
      if m.kind == "LLMInferenceService":
 diff --git a/model_manager/tests/test_units.py b/model_manager/tests/test_units.py
-index 338fae2..260457b 100644
+index fe9bd27..a64f0ee 100644
 --- a/model_manager/tests/test_units.py
 +++ b/model_manager/tests/test_units.py
-@@ -624,3 +624,14 @@ def test_router_ip_node_fallback_needs_host_network(monkeypatch, host_network, w
-     answers = {"deploy": host_network, "pods": "10.0.0.5"}
-     monkeypatch.setattr(k8s, "out", lambda *a: answers.get(a[1], ""))
-     assert platform.router_ip() == want
+@@ -1889,3 +1889,13 @@ def test_repo_root_found_by_either_installer_name(monkeypatch, tmp_path, install
+     monkeypatch.setattr(config, "MM_DIR", mm_dir)
+     monkeypatch.delenv("MM_GLOBAL_CONFIG_SEARCH", raising=False)
+     assert config._repo_roots()[0] == tmp_path / "checkout"
 +
 +
 +def test_affinity_node_selector_is_required_and_anded_with_amx():
@@ -76,6 +67,5 @@ index 338fae2..260457b 100644
 +    assert out.count("nodeSelectorTerms:") == 1 and out.count("- matchExpressions:") == 1  # one term: AND
 +    assert "requiredDuringSchedulingIgnoredDuringExecution" in out
 +    assert "key: feature.node.kubernetes.io/cpu-cpuid.AMXBF16" in out
-+    assert 'key: booth/model-slot' in out and '- "b"' in out
-+    assert "preferredDuringScheduling" not in out
++    assert "key: booth/model-slot" in out and '- "b"' in out
 +    assert _affinity("", True) == _affinity("", True, {})  # unchanged without node_selector

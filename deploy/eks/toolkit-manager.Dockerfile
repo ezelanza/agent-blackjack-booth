@@ -1,5 +1,5 @@
 # Ubuntu 24.04 workstation for running Toolkit Manager against the EKS cluster from a Mac.
-# Toolkit Manager supports Ubuntu and RHEL only; this gives it one, with the AWS CLI
+# Toolkit Manager runs on Ubuntu and RHEL only; this gives it one, with the AWS CLI
 # that the EKS kubeconfig calls for tokens.
 #   docker build -f deploy/eks/toolkit-manager.Dockerfile -t toolkit-manager deploy/eks
 FROM ubuntu:24.04

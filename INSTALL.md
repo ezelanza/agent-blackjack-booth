@@ -54,7 +54,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Expected: `53 passed`.
+Expected: the last line reports tests `passed` and none `failed`.
 
 ## 5. Watch a simulated game
 
@@ -151,11 +151,11 @@ Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and 
 
 ## 9. Connect the agent
 
-The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [README.md](README.md#2-deploy-the-agent), part 2. If the agent cannot be reached, the booth plays the agent's math for that decision, and **Decided by** on `/play` shows who decided instead of the agent's decide tool.
+The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [deploy/eks/README.md](deploy/eks/README.md); step 5 there runs `scripts/connect_agent.sh` on this computer. Until then, or when the agent cannot be reached, the booth plays the agent's math, and **Decided by** on `/play` says who decided.
 
-Once it is connected, `./booth.sh start` and `restart` open one Chrome window with the game, LiteLLM, and Langfuse. `./booth.sh start` and `restart` print the `platform-admin` login at the end, and `./booth.sh login` prints it any time. The password comes from the agent's token, so there is nothing to type or remember. Sign in to LiteLLM and Langfuse with it; the window keeps the login.
+Check it: open <http://localhost:8000/dealer> and click **Check agent**. Expected: `Health: ✔ up`. After the agent's next turn, the last decision shows `✔ agent service at <host>`, and `Table talk: ✔ written by <model>` when the model answered in time.
 
-To check the connection, open <http://localhost:8000/dealer> and click **Check agent**. Expected: `Health: ✔ up`. After the agent's next turn, the last decision shows `✔ agent service at <host>`, and `Table talk: ✔ written by <model>` when the model answered in time.
+Once it is connected, `./booth.sh start` and `restart` on Ubuntu open one Chrome window with the game, LiteLLM, and Langfuse, and print the `platform-admin` login for LiteLLM and Langfuse; `./booth.sh login` prints it any time. The password comes from the agent's token, so there is nothing to type or remember.
 
 ## Cameras and the container
 
@@ -168,19 +168,7 @@ To rehearse without a camera, copy a video of the table into `booth-data`, and s
 
 ## The booth's pages
 
-Open `http://<booth-pc>:8000`: the home page links to every page, and every other page has a **☰ Menu** button in its bottom-right corner.
-
-| Screen | Address |
-|---|---|
-| Home | `http://<booth-pc>:8000/` |
-| The game | `http://<booth-pc>:8000/play` |
-| Dealer screen | `http://<booth-pc>:8000/dealer` |
-| Camera view | `http://<booth-pc>:8000/camera` |
-| Table setup | `http://<booth-pc>:8000/setup` |
-| Detection test | `http://<booth-pc>:8000/detect` |
-| Train the models | `http://<booth-pc>:8000/train` |
-
-Replace `<booth-pc>` with the computer's IP address. All devices must be on the same network.
+Open `http://<booth-pc>:8000`, with the computer's IP address, from any device on the same network. Every page is listed in [README.md](README.md#the-booths-pages).
 
 ## If something goes wrong
 
@@ -195,4 +183,4 @@ Replace `<booth-pc>` with the computer's IP address. All devices must be on the 
 
 ## Next steps
 
-Playing with real cards needs two detectors: one for cards, which comes with the container, and one for the turn marker, which you train on `/train`. See **Set up the camera** in [README.md](README.md). Once they are installed, open <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of Ace's seat, and check that each seat shows the right cards and the marker shows on Ace's seat. Then run `./booth.sh restart`: the booth starts on the real table.
+Once the card model and the marker model are installed (steps 7 and 8), run `./booth.sh restart`. The booth starts on the real table. On <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of Ace's seat, and check that each seat shows the right cards and the marker shows on Ace's seat.

@@ -9,7 +9,7 @@ An overhead camera reads the cards, so nobody types during play. Ace is a LangCh
 | Part | Where it runs | Guide |
 |---|---|---|
 | 1. Run the booth; it plays on a simulated table until the camera is set up | Any computer with Docker | [Below](#1-run-the-booth) |
-| 2. Deploy the agent on Agent Toolkit | A Kubernetes cluster | [deploy/eks/README.md](deploy/eks/README.md) |
+| 2. Deploy the agent on Agent Toolkit | An AWS EKS cluster | [deploy/eks/README.md](deploy/eks/README.md) |
 | 3. Set up the real table: camera, zones, detectors | The booth PC | [INSTALL.md](INSTALL.md), steps 6 to 8 |
 
 Part 1 works on its own: until the agent is deployed, the booth plays Ace's math itself.
@@ -34,30 +34,7 @@ Expected: the `booth` service is `healthy`. Then open <http://localhost:8000/pla
 
 ### 2. Deploy the agent
 
-Follow [deploy/eks/README.md](deploy/eks/README.md). It creates an AWS EKS cluster, installs Agent Toolkit with Toolkit Manager, and deploys the agent. On a cluster that already runs Agent Toolkit, follow its step 5 only, with your own image registry.
-
-Then connect the booth to the agent, on a network that allows outbound HTTPS to the cluster's load balancer:
-
-```bash
-scripts/connect_agent.sh
-```
-
-The script asks for the agent's token (printed in the guide's step 5) and checks it with the agent. It then writes the agent's address, token, and load balancer IP to `.env`, trusts the cluster's root CA (`deploy/eks/gateway-ca.pem`), restarts the booth, and tests the link. It stops with the reason at the first step that fails. For another cluster, pass its load balancer: `scripts/connect_agent.sh <dns-name-or-ip>`, and replace `deploy/eks/gateway-ca.pem` with that cluster's `env/local/logs/toolkit-manager-ca.crt` (`ai-solutions-ca.crt` on installs from before the rename).
-
-What it sets:
-
-| Setting | Value | Why |
-|---|---|---|
-| `AGENT_URL` in `.env` | `https://agent.blackjack.example.com` | The agent's route on the gateway |
-| `AGENT_TOKEN` in `.env` | The agent's token | The agent refuses requests without it |
-| `AGENT_HOST_IP` in `.env` | The load balancer's IP | `booth.sh` then adds `docker-compose.agent.yml`, which maps the agent's name inside the container. A container does not read the computer's `/etc/hosts`. |
-| `agent.ca_bundle` in `booth-data/config.yaml` | `gateway.pem` | The gateway's certificate is signed by the cluster's own root CA |
-
-Check it: on `/play`, after Ace's next turn, **Agent platform** shows a green dot and **Decided by: the agent's decide tool**, the agent's pod, and the model that wrote Ace's line.
-
-On the booth PC (Ubuntu, with Chrome or Chromium), `./booth.sh start` opens the game, LiteLLM, and Langfuse in one browser window, once `scripts/connect_agent.sh` has run. `./booth.sh screens` opens it again.
-
-From a Mac on a network that blocks the cluster's load balancer, `deploy/eks/demo.sh start` opens tunnels to the cluster, starts the booth, and opens the game, LiteLLM, and Langfuse in one browser window.
+Follow [deploy/eks/README.md](deploy/eks/README.md). Its five steps create an AWS EKS cluster, install Agent Toolkit with Toolkit Manager, deploy the agent, and connect this booth to it. On a cluster that already runs Agent Toolkit, follow its steps 4 and 5, with your own image registry.
 
 ### 3. Set up the real table
 
@@ -75,7 +52,7 @@ Follow [INSTALL.md](INSTALL.md) from step 6: draw the camera's zones, test card 
 
 ## The booth's pages
 
-Open `http://<booth-pc>:8000`. The home page links to every page, and every other page has a **☰ Menu** button in its bottom-right corner.
+Open `http://<booth-pc>:8000`, with the booth PC's IP address, from any device on the same network. The home page links to every page, and every other page has a **☰ Menu** button in its bottom-right corner.
 
 | Page | For |
 |---|---|
@@ -173,3 +150,5 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 | `deploy/` | The agent's image (`agent.Dockerfile`), and a manifest for a cluster with an ingress (`blackjack-agent.yaml`) |
 | `deploy/eks/` | AWS EKS: the cluster, the toolkit settings, the agent's manifest, and the `cluster.sh` and `demo.sh` scripts |
 | `tests/` | Rules, table, simulation, the agent, and its service. Run `pytest`. |
+
+Intel, the Intel logo and Xeon are trademarks of Intel Corporation or its subsidiaries.

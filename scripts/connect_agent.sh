@@ -9,7 +9,7 @@
 # Run it again any time; it keeps a token that still works.
 #
 # load-balancer  the gateway's load balancer, a DNS name or an IP. Default: the
-#                one in deploy/eks/README.md, step 4. AGENT_LB also sets it.
+#                one in deploy/eks/README.md, step 5. AGENT_LB also sets it.
 set -e
 cd "$(dirname "$0")/.."
 
