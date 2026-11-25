@@ -21,7 +21,13 @@ cd "$(dirname "$0")/../.."
 if [ -n "${USE_INSTANCE_ROLE:-}" ]; then unset AWS_PROFILE; else export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}; fi
 export AWS_REGION=${CLUSTER_REGION:-us-east-1}   # the cluster's region, whatever the shell sets
 CLUSTER=${CLUSTER:-blackjack-booth}
-CTX=${KUBE_CONTEXT:-ezequiel.lanza@intel.com@blackjack-booth.us-east-1.eksctl.io}
+# The kubectl context eksctl (or `aws eks update-kubeconfig`) made for this cluster; KUBE_CONTEXT overrides.
+kube_context() {
+  kubectl config get-contexts -o name 2>/dev/null \
+    | grep -E "@${CLUSTER}\.${AWS_REGION}\.eksctl\.io\$|^arn:aws:eks:${AWS_REGION}:[0-9]+:cluster/${CLUSTER}\$" | head -1
+}
+CTX=${KUBE_CONTEXT:-$(kube_context || true)}
+[ -n "$CTX" ] || { echo "No kubectl context for cluster $CLUSTER in $AWS_REGION. Run: aws eks update-kubeconfig --name $CLUSTER --region $AWS_REGION, or set KUBE_CONTEXT." >&2; exit 1; }
 TM=${TM_CONTAINER:-toolkit-manager}
 HF_TOKEN=${HF_TOKEN:-$(cat "$HOME/.blackjack-demo/hf_token" 2>/dev/null || true)}
 export HF_TOKEN
@@ -80,13 +86,31 @@ for i in range(6):
         print("  hybrid-router did not answer: %s" % e)
 '
 
+# Toolkit Manager's checkout in the container: /work/toolkit-manager (a clone of intel/toolkit-manager)
+# or /work/enterprise-ai-solutions (a clone from before the rename). TM_CHECKOUT overrides.
+tm_checkout() {
+  local d
+  for d in ${TM_CHECKOUT:-} /work/toolkit-manager /work/enterprise-ai-solutions; do
+    docker exec "$TM" test -d "$d/.git" && { echo "$d"; return; }
+  done
+  echo "No Toolkit Manager checkout under /work in the $TM container (set TM_CHECKOUT)" >&2
+  return 1
+}
+
 # tm CMD...: run a command in the Toolkit Manager container, in its checkout
 tm() {
   docker_up
   docker start "$TM" >/dev/null
+  TM_DIR=${TM_DIR:-$(tm_checkout)}
   tm_patches
   docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig $([ -n "${AWS_PROFILE:-}" ] && echo -e AWS_PROFILE) -e AWS_REGION -e HF_TOKEN \
-    -w /work/enterprise-ai-solutions "$TM" "$@"
+    -w "$TM_DIR" "$TM" "$@"
+}
+
+# tm_installer ARGS...: Toolkit Manager's installer, toolkit_manager.sh, or es_auto_installer.sh
+# in a checkout from before the rename.
+tm_installer() {
+  tm sh -c 'if [ -x ./toolkit_manager.sh ]; then exec ./toolkit_manager.sh "$@"; else exec ./es_auto_installer.sh "$@"; fi' tm "$@"
 }
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
@@ -113,16 +137,27 @@ label_model_slots() {
 # are upstream. Each is applied once; an update of Toolkit Manager that drops one gets it back.
 #   ai-inference-node-selector.patch   models.yaml node_selector: required node labels
 #   nri-probe-wait-every-node.patch    the NRI role measures every node, not only the first to start
+#                                      (fixed upstream in toolkit-manager: skipped there)
+# fixed_upstream PATCH DIR: the checkout already has the fix, in its own form.
+fixed_upstream() {
+  case "$(basename "$1")" in
+    nri-probe-wait-every-node.patch)
+      docker exec -w "$2" "$TM" grep -q updatedNumberScheduled roles/nri_cpu_balloons/tasks/generate_balloon_types.yaml ;;
+    *) return 1 ;;
+  esac
+}
 tm_patches() {
   local p dir
   for p in deploy/eks/toolkit-manager-patches/*.patch; do
     case "$(basename "$p")" in
-      ai-inference-*) dir=/work/enterprise-ai-solutions/ext/enterprise.ai-inference ;;
-      *)              dir=/work/enterprise-ai-solutions ;;
+      ai-inference-*) dir=$TM_DIR/ext/enterprise.ai-inference ;;
+      *)              dir=$TM_DIR ;;
     esac
     docker cp "$p" "$TM:/tmp/$(basename "$p")" >/dev/null
     if docker exec -w "$dir" "$TM" git apply --reverse --check "/tmp/$(basename "$p")" 2>/dev/null; then
       continue  # already applied
+    elif fixed_upstream "$p" "$dir"; then
+      continue
     elif docker exec -w "$dir" "$TM" git apply "/tmp/$(basename "$p")"; then
       echo "  applied $(basename "$p")"
     else
@@ -216,7 +251,7 @@ tidy() {
 install() {
   login
   say "Rerun the install (about 20 minutes)"
-  tm ./es_auto_installer.sh install agent-toolkit --force
+  tm_installer install agent-toolkit --force
 
   # The postgresql role labels every database consumer's namespace "restricted", but Keycloak's pods
   # need "baseline", the level the keycloak role sets. When the keycloak role does not run after it,

@@ -14,9 +14,20 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}
 export AWS_REGION=${CLUSTER_REGION:-us-east-1}   # the cluster's region, whatever the shell sets
-CTX=${KUBE_CONTEXT:-ezequiel.lanza@intel.com@blackjack-booth.us-east-1.eksctl.io}
+CLUSTER=${CLUSTER:-blackjack-booth}
+# The kubectl context eksctl (or `aws eks update-kubeconfig`) made for this cluster; KUBE_CONTEXT overrides.
+CTX=${KUBE_CONTEXT:-$(kubectl config get-contexts -o name 2>/dev/null \
+  | grep -E "@${CLUSTER}\.${AWS_REGION}\.eksctl\.io\$|^arn:aws:eks:${AWS_REGION}:[0-9]+:cluster/${CLUSTER}\$" | head -1 || true)}
+[ -n "$CTX" ] || { echo "No kubectl context for cluster $CLUSTER in $AWS_REGION. Run: aws eks update-kubeconfig --name $CLUSTER --region $AWS_REGION, or set KUBE_CONTEXT." >&2; exit 1; }
 DOMAIN=${DOMAIN:-blackjack.example.com}
-CA=${CA_FILE:-$HOME/toolkit-manager/enterprise-ai-solutions/env/local/logs/ai-solutions-ca.crt}
+# The gateway's root CA, from Toolkit Manager's logs: toolkit-manager-ca.crt, or ai-solutions-ca.crt
+# from an install before the rename. CA_FILE overrides.
+CA=${CA_FILE:-}
+if [ -z "$CA" ]; then
+  for CA in "$HOME"/toolkit-manager/{toolkit-manager,enterprise-ai-solutions}/env/local/logs/{toolkit-manager-ca,ai-solutions-ca}.crt; do
+    [ -f "$CA" ] && break
+  done
+fi
 STATE=$HOME/.blackjack-demo
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 mkdir -p "$STATE"

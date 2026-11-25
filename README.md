@@ -2,7 +2,7 @@
 
 Visitors play blackjack with real cards next to an AI agent, Ace. Everyone plays against the house dealer, and there are no bets. Ace counts cards. Each round, a visitor beats Ace by finishing with a better result.
 
-An overhead camera reads the cards, so nobody types during play. Ace is a LangChain agent on [Intel® Agent Toolkit](https://github.com/intel/enterprise-agent-toolkit). The math makes its calls; a model writes its table talk through the toolkit's gateway, router, and guardrails; and the toolkit's Redis holds its memory.
+An overhead camera reads the cards, so nobody types during play. Ace is a LangChain agent on [Intel® Agent Toolkit](https://github.com/intel/agent-toolkit). The math makes its calls; a model writes its table talk through the toolkit's gateway, router, and guardrails; and the toolkit's Redis holds its memory.
 
 ## Install
 
@@ -42,7 +42,7 @@ Then connect the booth to the agent, on a network that allows outbound HTTPS to 
 scripts/connect_agent.sh
 ```
 
-The script asks for the agent's token (printed in the guide's step 5) and checks it with the agent. It then writes the agent's address, token, and load balancer IP to `.env`, trusts the cluster's root CA (`deploy/eks/gateway-ca.pem`), restarts the booth, and tests the link. It stops with the reason at the first step that fails. For another cluster, pass its load balancer: `scripts/connect_agent.sh <dns-name-or-ip>`, and replace `deploy/eks/gateway-ca.pem` with that cluster's `env/local/logs/ai-solutions-ca.crt`.
+The script asks for the agent's token (printed in the guide's step 5) and checks it with the agent. It then writes the agent's address, token, and load balancer IP to `.env`, trusts the cluster's root CA (`deploy/eks/gateway-ca.pem`), restarts the booth, and tests the link. It stops with the reason at the first step that fails. For another cluster, pass its load balancer: `scripts/connect_agent.sh <dns-name-or-ip>`, and replace `deploy/eks/gateway-ca.pem` with that cluster's `env/local/logs/toolkit-manager-ca.crt` (`ai-solutions-ca.crt` on installs from before the rename).
 
 What it sets:
 

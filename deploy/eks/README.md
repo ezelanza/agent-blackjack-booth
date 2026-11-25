@@ -1,6 +1,6 @@
 # Run the agent on AWS EKS
 
-Intel® Agent Toolkit and the booth's agent on an EKS cluster with Intel® Xeon® nodes, installed by [Toolkit Manager](https://github.com/intel/enterprise-ai-solutions) in bring-your-own-cluster mode (`existing_kubernetes`).
+Intel® Agent Toolkit and the booth's agent on an EKS cluster with Intel® Xeon® nodes, installed by [Toolkit Manager](https://github.com/intel/toolkit-manager) in bring-your-own-cluster mode (`existing_kubernetes`).
 
 ![Architecture](architecture.jpg)
 
@@ -9,13 +9,36 @@ Intel® Agent Toolkit and the booth's agent on an EKS cluster with Intel® Xeon�
 | `cluster.yaml` | eksctl: the cluster, its add-ons, and two node groups: `xeon` (2 × m8i.8xlarge, models) and `gateway` (1 × m8i.2xlarge, platform gateway) |
 | `agent.yaml` | kubectl: the booth's agent service, served at `agent.blackjack.example.com` on the toolkit's gateway |
 | `platform.yaml` | kubectl: the default EFS StorageClass, a gp3 StorageClass for databases, and the CoreDNS rule for the platform hostnames |
-| `toolkit-manager.Dockerfile` | Ubuntu 24.04 image to run Toolkit Manager from a Mac. Toolkit Manager supports Ubuntu and RHEL only. |
+| `toolkit-manager.Dockerfile` | Ubuntu 24.04 image to run Toolkit Manager from a Mac. Toolkit Manager runs on Ubuntu and RHEL only. |
 | `cluster.sh` | Start, stop, and check the cluster: `up`, `down`, `status`, `install`; build and deploy the agent: `agent`; stop serving a model: `undeploy <model>` |
 | `demo.sh` | Run the demo from a Mac: tunnels to the cluster, the booth, and a browser window with the game, LiteLLM, and Langfuse |
 | `litellm_calls.py` | The agent's recent calls through LiteLLM, for `demo.sh calls` |
-| `toolkit-manager-patches/` | Two fixes to Toolkit Manager, until they are upstream: `node_selector` for models (required node labels), and the NRI role measuring every node instead of only the first probe pod to start. `cluster.sh` applies them before every Toolkit Manager command, once. |
+| `toolkit-manager-patches/` | Two fixes to Toolkit Manager, until they are upstream: `node_selector` for models (required node labels), and the NRI role measuring every node instead of only the first probe pod to start. `cluster.sh` applies them before every Toolkit Manager command, once. Current Toolkit Manager already measures every node, so `cluster.sh` skips that patch there. |
 
 The examples use account `902415107800`, region `us-east-1`, and the domain `blackjack.example.com`. Each command block says where it runs: **Mac** or **container**.
+
+### Your own account and cluster
+
+`cluster.sh` and `demo.sh` read these settings from the environment. Export the ones that differ from the defaults before you run them:
+
+| Variable | Default | Set it when |
+|---|---|---|
+| `AWS_PROFILE` | `AWSAdministratorAccess-902415107800` | You sign in with another AWS profile |
+| `CLUSTER_REGION` | `us-east-1` | Your cluster runs in another region |
+| `CLUSTER` | `blackjack-booth` | You named the cluster differently in `cluster.yaml` |
+| `KUBE_CONTEXT` | The context `eksctl` or `aws eks update-kubeconfig` made for `CLUSTER` in `CLUSTER_REGION` | Your kubeconfig names it differently |
+| `HF_TOKEN` | Read from `~/.blackjack-demo/hf_token` | You keep the Hugging Face token elsewhere |
+| `TM_CONTAINER` | `toolkit-manager` | Your Toolkit Manager container has another name |
+| `TM_CHECKOUT` | `/work/toolkit-manager`, or `/work/enterprise-ai-solutions` from before the rename | Your checkout is elsewhere under `/work` |
+| `DOMAIN` (`demo.sh`) | `blackjack.example.com` | You set another `base_domain_name` |
+| `CA_FILE` (`demo.sh`) | The gateway CA in Toolkit Manager's `env/local/logs/` | It is somewhere else |
+
+For example:
+
+```bash
+export AWS_PROFILE=my-profile CLUSTER_REGION=us-west-2
+deploy/eks/cluster.sh status
+```
 
 ## Prerequisites
 
@@ -99,9 +122,9 @@ docker run -it --name toolkit-manager -v ~/.aws:/home/tm/.aws -v ~/toolkit-manag
 **Container:**
 
 ```bash
-git clone https://github.com/intel/enterprise-ai-solutions.git && cd enterprise-ai-solutions
-./es_auto_installer.sh configure
-./es_auto_installer.sh init agent-toolkit
+git clone https://github.com/intel/toolkit-manager.git && cd toolkit-manager
+./toolkit_manager.sh configure
+./toolkit_manager.sh init agent-toolkit
 ```
 
 Set these values in `env/local/` before installing. Leave everything else at its default.
@@ -125,7 +148,7 @@ Set these values in `env/local/` before installing. Leave everything else at its
 Keep `kubernetes_cpu_policy: nri-balloons`. EKS nodes run containerd 2.x, which has NRI enabled.
 
 ```bash
-./es_auto_installer.sh install agent-toolkit
+./toolkit_manager.sh install agent-toolkit
 ```
 
 The first install takes about an hour, most of it model downloads. If it stops, fix the cause and run the same command again; it resumes.
@@ -146,7 +169,7 @@ curl -s http://127.0.0.1:4000/v1/chat/completions -H "Authorization: Bearer $MAS
 
 The response's `choices[0].message.content` holds the reply.
 
-From a network that allows outbound HTTPS, the gateway is also reachable through the load balancer. Map the hostnames to its address in `/etc/hosts`, and trust `env/local/logs/ai-solutions-ca.crt`:
+From a network that allows outbound HTTPS, the gateway is also reachable through the load balancer. Map the hostnames to its address in `/etc/hosts`, and trust `env/local/logs/toolkit-manager-ca.crt` (`ai-solutions-ca.crt` on installs from before the rename):
 
 ```bash
 dig +short $(kubectl get svc -n envoy-gateway-system -l gateway.envoyproxy.io/owning-gateway-name=eg-gateway \
@@ -167,7 +190,7 @@ litellm_allowed_namespaces:
 ```
 
 ```bash
-./es_auto_installer.sh install agent-toolkit
+./toolkit_manager.sh install agent-toolkit
 ```
 
 Reinstall the whole layer, not only `litellm`. `install litellm` also runs the PostgreSQL role, which sets the `restricted` pod security level on every database consumer's namespace, Keycloak's included. Keycloak's pods need `baseline`, the level its own role sets, and only a full install runs that role again. Without it, Keycloak does not start after the next restart, and every login fails. `cluster.sh up` checks for this.
@@ -212,7 +235,7 @@ kubectl rollout status deploy/blackjack-agent -n blackjack-booth
 kubectl run bj-check -n blackjack-booth --rm -i --restart=Never --image=curlimages/curl -- curl -s http://blackjack-agent/healthz
 ```
 
-The response is `{"status":"ok"}`. The agent is served at `https://agent.blackjack.example.com` on the gateway. The booth PC connects to it with `scripts/connect_agent.sh` (the repository's README, part 2). `gateway-ca.pem` in this folder is this cluster's root CA, from `env/local/logs/ai-solutions-ca.crt`. Replace it after a new install.
+The response is `{"status":"ok"}`. The agent is served at `https://agent.blackjack.example.com` on the gateway. The booth PC connects to it with `scripts/connect_agent.sh` (the repository's README, part 2). `gateway-ca.pem` in this folder is this cluster's root CA, from `env/local/logs/toolkit-manager-ca.crt` (`ai-solutions-ca.crt` on installs from before the rename). Replace it after a new install.
 
 ## Stop and start
 
