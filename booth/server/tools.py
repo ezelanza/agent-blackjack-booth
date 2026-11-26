@@ -113,16 +113,24 @@ async def setup_detect_felt(request: Request):
 
 class ConfidenceIn(BaseModel):
     value: float
+    kind: str = "cards"  # "cards" or "marker"
 
 
 @router.put("/api/detect/confidence")
 async def detect_confidence(body: ConfidenceIn, request: Request):
-    """Change the card threshold live, until the booth restarts (config: ``vision.confidence``;
-    the marker has its own, ``vision.marker_confidence``)."""
-    if not 0.15 <= body.value <= 0.95:
-        raise HTTPException(400, "confidence must be between 0.15 and 0.95")
-    _booth(request).camera().settings.confidence = round(body.value, 2)
-    return {"confidence": round(body.value, 2)}
+    """Change a threshold live, until the booth restarts: the cards' (config ``vision.confidence``)
+    or the marker's (``vision.marker_confidence``)."""
+    if body.kind not in ("cards", "marker"):
+        raise HTTPException(400, "kind must be cards or marker")
+    low = 0.15 if body.kind == "cards" else 0.05
+    if not low <= body.value <= 0.95:
+        raise HTTPException(400, f"confidence must be between {low} and 0.95")
+    settings = _booth(request).camera().settings
+    if body.kind == "marker":
+        settings.marker_confidence = round(body.value, 2)
+    else:
+        settings.confidence = round(body.value, 2)
+    return {body.kind: round(body.value, 2)}
 
 
 @router.post("/api/detect/start")
@@ -146,7 +154,8 @@ async def detect_state(request: Request):
         "now": _reading(now),
         "stable": _reading(cam.observe()),
         "detections": [{"label": d.label, "conf": round(d.conf, 2), "kind": kind_of(d.label),
-                        "zone": zone_of(d.x, d.y, zones), "used": d.conf >= cam.threshold(d.label)}
+                        "zone": zone_of(d.x, d.y, zones), "used": d.conf >= cam.threshold(d.label),
+                        "threshold": cam.threshold(d.label)}
                        for d in sorted(detections, key=lambda d: -d.conf)],
     }
 
