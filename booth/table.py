@@ -151,7 +151,7 @@ class Table:
         self.shuffle_due = False
         for s in self.seats:
             s.hand = None
-        if self.count.remaining < self.rules.reshuffle_below:
+        if (self.rules.shuffle_every_round and self.count.seen) or self.count.remaining < self.rules.reshuffle_below:
             self.count.reset()
             self.shuffle_due = True
             self._event(None, "shuffle")

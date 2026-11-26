@@ -6,7 +6,8 @@ table:
   players: [Seat 1, Seat 2]   # visitor names in camera mode; the table has one more seat, for the agent
 
 rules:
-  reshuffle_below: 20    # shuffle before a round when fewer cards than this remain
+  shuffle_every_round: true  # the dealer puts the cards back and shuffles before every round: the count starts at 52
+  reshuffle_below: 20    # with shuffle_every_round false: shuffle before a round when fewer cards than this remain
   dealer_hits_soft_17: false
   count_bonus: 0.5       # points for a call the count changed (an index play); 0 turns it off
   leave: false           # true adds "leave" (give up the hand on the first two cards); the booth plays one more or stay

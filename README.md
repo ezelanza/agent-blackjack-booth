@@ -64,7 +64,7 @@ Open `http://<booth-pc>:8000`, with the booth PC's IP address, from any device o
 
 ## How a round works
 
-1. The dealer deals two face-up cards to each player and one to the dealer. There is no hole card. Ace sits in the last seat.
+1. The dealer shuffles the whole deck, then deals two face-up cards to each player and one to the dealer. There is no hole card. Ace sits in the last seat.
 2. Each visitor in turn says **one more** (take a card) or **stay**. The dealer deals the cards; nothing else is needed. A visitor over 21 busts and loses the round, and `/play` shows it.
 3. When the visitors are done, the dealer puts the turn marker on Ace's spot. `/play` shows Ace's call, one more or stay, while the marker is on Ace's spot, and the dealer carries it out. After each card, Ace calls again.
 4. The dealer draws to 17 or more. `/play` shows the winner, each player's result, and Ace's count.
@@ -133,7 +133,7 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 | `agent.url` | `null` | The agent service. `AGENT_URL` in `.env` overrides it. |
 | `agent.ca_bundle` | `null` | PEM file to trust the cluster's self-signed certificate |
 | `agent.timeout_seconds` | `20` | Time limit before the booth plays the math |
-| `rules.*` | one deck, dealer stands on soft 17 | Table rules and scoring |
+| `rules.*` | one deck, shuffled before every round, dealer stands on soft 17 | Table rules and scoring. `rules.shuffle_every_round: false` keeps the deck going between rounds until fewer than `rules.reshuffle_below` cards are left |
 | `simulation.*` | two visitors | Pace and visitors for the simulated table |
 
 ## Project layout

@@ -2,8 +2,9 @@
 
 Booth rules (all set in ``config.yaml`` under ``rules``):
 
-- One 52-card deck, reshuffled when fewer than ``reshuffle_below`` cards remain
-  before a round.
+- One 52-card deck. At the booth the dealer puts the cards back and shuffles before every round
+  (``shuffle_every_round``, on unless config.yaml turns it off), so the count starts again at 52.
+  With it off, the deck is reshuffled only when fewer than ``reshuffle_below`` cards remain.
 - No bets. Each player's turn has two calls: **one more** (take a card) or
   **stay** (keep the hand). With ``leave: true`` there is a third, **leave**
   (give up the hand, on the first two cards only); the booth plays without it.
@@ -42,12 +43,14 @@ class Rules:
     decks: int = 1
     dealer_hits_soft_17: bool = False
     reshuffle_below: int = 20
+    shuffle_every_round: bool = False  # config.yaml default: on (the booth reshuffles before every round)
     count_bonus: float = 0.5  # points for each count play; 0 turns it off
     leave: bool = False       # allow "leave" on the first two cards (off at the booth: one more or stay)
 
     @classmethod
     def from_config(cls, cfg: dict[str, Any] | None) -> "Rules":
         cfg = dict(cfg or {})
+        cfg.setdefault("shuffle_every_round", True)
         unused = sorted(k for k in cfg if k not in cls.__dataclass_fields__)
         if unused:  # e.g. min_bet from before the game dropped bets
             print(f"config.yaml rules: ignoring {', '.join(unused)}", flush=True)
