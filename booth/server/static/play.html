@@ -93,7 +93,6 @@
     .status #deck { border-left: 4px solid var(--line); background: rgba(255,255,255,.05); padding: 12px 16px;
                     border-radius: 0 6px 6px 0; color: var(--text); font-size: 22px; white-space: nowrap; }
     .status #deck b { font-family: var(--display); font-size: 30px; }
-    #alerts div { margin-top: 12px; border-left: 3px solid var(--bad); background: #3c3e42; padding: 10px 14px; font-size: 14px; }
 
     /* sidebar */
     aside section { border-top: 1px solid var(--line); padding: 18px 0 22px; }
@@ -172,7 +171,6 @@
       </div>
       <div class="call" id="call"></div>
       <div class="status"><span id="what"></span><span id="deck"></span></div>
-      <div id="alerts"></div>
     </div>
 
     <aside>
@@ -459,7 +457,6 @@ connect((v) => {
   call.innerHTML = c.html + (v.simulated ? `<button id="do" onclick="act()" ${c.button ? "" : "disabled"}>${esc(c.button || "")}</button>` : "");
   document.getElementById("what").textContent = (v.simulated ? v.last_action : s.instruction) || "";
   document.getElementById("deck").innerHTML = `<b>${s.cards_remaining}</b> cards left in the deck`;
-  document.getElementById("alerts").innerHTML = s.alerts.map((a) => `<div>${esc(a)}</div>`).join("");
   drawScore(s);
   drawPlayers(s);
   drawAgent(v);
