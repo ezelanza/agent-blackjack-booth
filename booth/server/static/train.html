@@ -415,6 +415,49 @@ async function deckGenerate() {
   setTimeout(() => { generating = false; }, 4000);
 }
 
+// Cards tab: Record 30 photos of the picked card (a second click stops).
+$("record").onclick = async () => {
+  if (busy) { busy = false; return; }  // a second click stops
+  busy = true; $("record").textContent = "Stop";
+  let saved = 0;
+  const skipped = {};  // reason -> frames
+  const why = () => Object.entries(skipped).map(([reason, n]) => `${n} skipped (${reason})`).join(", ");
+  try {
+    for (let tries = 0; busy && saved < GOAL && tries < GOAL * 4; tries++) {
+      const r = await api("/api/train/photo", { kind: "cards", label });
+      if (r.saved) saved++; else skipped[r.problem] = (skipped[r.problem] || 0) + 1;
+      say(`${label}: ${saved} of ${GOAL} saved` + (why() ? `, ${why()}` : ""), "dim");
+      await new Promise((ok) => setTimeout(ok, 300));
+    }
+    const advice = skipped["more than one card in view"] ? " Hold up only one card."
+                 : skipped["no card found"] ? " Hold the card closer, or in better light." : "";
+    say(`${label}: ${saved} photos saved` + (why() ? `, ${why()}.${advice}` : "."), saved ? "ok" : "bad");
+  } catch (e) { say(e.message, "bad"); }
+  busy = false; $("record").textContent = `Record ${GOAL} photos`; poll();
+};
+
+// Turn marker tab, and Undo on the Cards and Turn marker tabs. These and Record were lost when the Hand tab was rewritten (fae792e).
+$("save-marker").onclick = async () => {
+  try {
+    const r = await api("/api/train/photo", { kind: "marker", label: "marker" });
+    say(r.saved ? `Saved. ${r.count} photos so far. Move the marker and save again.`
+                : "No marker found. Check the green box; photograph the empty table again if the light changed.",
+        r.saved ? "ok" : "bad");
+    poll();
+  } catch (e) { say(e.message, "bad"); }
+};
+$("empty").onclick = async () => {
+  try { await api("/api/train/empty-table", {}); say("Empty table saved. Now put the marker on the table.", "ok"); poll(); }
+  catch (e) { say(e.message, "bad"); }
+};
+for (const k of ["cards", "marker"]) {
+  $(`undo-${k}`).onclick = async () => {
+    try {
+      const r = await api("/api/train/undo", { kind: k, label: k === "marker" ? "marker" : label });
+      say(r.removed ? "Last photo deleted." : "No photos to delete."); poll();
+    } catch (e) { say(e.message, "bad"); }
+  };
+}
 // Retake a card: delete every photo that shows it (a hand photo goes whole, see dataset.py).
 for (const k of ["cards", "hand"]) {
   $(`delete-${k}`).onclick = async () => {
