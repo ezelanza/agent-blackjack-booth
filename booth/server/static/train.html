@@ -51,7 +51,7 @@
       <div class="dim">Green boxes: what the next photo will be saved with.</div>
     </div>
     <div id="side">
-      <div class="tabs"><button id="tab-deck">Deck (fast)</button><button id="tab-cards" class="on">One card</button><button id="tab-marker">Turn marker</button><button id="tab-hand">Hand (old way)</button></div>
+      <div class="tabs"><button id="tab-deck">Deck (fast)</button><button id="tab-cards" class="on">One card</button><button id="tab-marker">Turn marker</button><button id="tab-hand">Hand</button></div>
 
       <section id="cards">
         <h3>1. Scan one card at a time</h3>
@@ -63,12 +63,6 @@
           <button class="secondary" id="c-second" hidden></button>
         </div>
         <div class="grid" id="card-grid"></div>
-        <details class="dim"><summary>Old way: photos held in front of the camera</summary>
-          <p>Hold only the picked card in front of the camera and click Record; move and tilt it slowly.</p>
-          <button id="record">Record 30 photos</button>
-          <button id="undo-cards" class="secondary">Undo last photo</button>
-          <button id="delete-cards" class="secondary">Delete this card's photos</button>
-        </details>
       </section>
 
       <section id="deck" hidden>
@@ -121,11 +115,6 @@
           <button class="main" id="m-main"></button>
           <div id="mscan-thumb"></div>
         </div>
-        <details class="dim"><summary>Old way: 30 photos, moving the marker <span id="marker-count"></span></summary>
-          <p>Put the marker on the table, check that it has a green box, Save photo, move it, save again.</p>
-          <button id="save-marker">Save photo</button>
-          <button id="undo-marker" class="secondary">Undo last photo</button>
-        </details>
         <p><button id="marker-start-over" class="secondary">Start over with a new marker</button></p>
         <div class="dim">Deletes every marker photo, and the next training starts fresh instead of from the old marker.
           The booth keeps the current marker model until you train and click <b>Use the new model</b>.</div>
@@ -170,7 +159,6 @@ function renderPickers() {
   }).join("")).join("");
   $(kind === "hand" ? "hand-grid" : "card-grid").innerHTML = grid;
   $(kind === "hand" ? "card-grid" : "hand-grid").innerHTML = "";
-  $("marker-count").innerHTML = countTag(status ? status.marker.marker : 0);
   document.querySelectorAll(".pick").forEach((b) => b.onclick = () => { label = b.dataset.label; picked = true; renderPickers(); renderGuide(); renderSteps(); });
 }
 
@@ -436,37 +424,7 @@ async function scanOne() {
   say(`Scanned ${label}. ${saved.scanned.length} of 52 scanned.` + (g && g !== label ? ` (The current model read it as ${g}; saved as ${label}.)` : ""), "ok");
 }
 
-// Cards tab: Record 30 photos of the picked card (a second click stops).
-$("record").onclick = async () => {
-  if (busy) { busy = false; return; }  // a second click stops
-  busy = true; $("record").textContent = "Stop";
-  let saved = 0;
-  const skipped = {};  // reason -> frames
-  const why = () => Object.entries(skipped).map(([reason, n]) => `${n} skipped (${reason})`).join(", ");
-  try {
-    for (let tries = 0; busy && saved < GOAL && tries < GOAL * 4; tries++) {
-      const r = await api("/api/train/photo", { kind: "cards", label });
-      if (r.saved) saved++; else skipped[r.problem] = (skipped[r.problem] || 0) + 1;
-      say(`${label}: ${saved} of ${GOAL} saved` + (why() ? `, ${why()}` : ""), "dim");
-      await new Promise((ok) => setTimeout(ok, 300));
-    }
-    const advice = skipped["more than one card in view"] ? " Hold up only one card."
-                 : skipped["no card found"] ? " Hold the card closer, or in better light." : "";
-    say(`${label}: ${saved} photos saved` + (why() ? `, ${why()}.${advice}` : "."), saved ? "ok" : "bad");
-  } catch (e) { say(e.message, "bad"); }
-  busy = false; $("record").textContent = `Record ${GOAL} photos`; poll();
-};
 
-// Turn marker tab, and Undo on the Cards and Turn marker tabs. These and Record were lost when the Hand tab was rewritten (fae792e).
-$("save-marker").onclick = async () => {
-  try {
-    const r = await api("/api/train/photo", { kind: "marker", label: "marker" });
-    say(r.saved ? `Saved. ${r.count} photos so far. Move the marker and save again.`
-                : "No marker found. Check the green box; photograph the empty table again if the light changed.",
-        r.saved ? "ok" : "bad");
-    poll();
-  } catch (e) { say(e.message, "bad"); }
-};
 async function scanMarker() {
   const r = await api("/api/train/marker/scan", {});
   $("mscan-thumb").innerHTML = `<img src="${r.thumb}" alt="the marker as scanned" style="max-height:90px;margin-top:6px;border:2px solid #7be38f">`;
@@ -558,16 +516,8 @@ function renderSteps() {
   if (kind === "marker") drawSteps("m", markerSteps(status), [null, null, "generate-marker", "marker", null]);
   if (kind === "cards") drawSteps("c", cardSteps(status), [null, null, "generate", "cards", null]);
 }
-for (const k of ["cards", "marker"]) {
-  $(`undo-${k}`).onclick = async () => {
-    try {
-      const r = await api("/api/train/undo", { kind: k, label: k === "marker" ? "marker" : label });
-      say(r.removed ? "Last photo deleted." : "No photos to delete."); poll();
-    } catch (e) { say(e.message, "bad"); }
-  };
-}
 // Retake a card: delete every photo that shows it (a hand photo goes whole, see dataset.py).
-for (const k of ["cards", "hand"]) {
+for (const k of ["hand"]) {
   $(`delete-${k}`).onclick = async () => {
     try {
       const n = await api(`/api/train/photos-of?kind=cards&label=${encodeURIComponent(label)}`);

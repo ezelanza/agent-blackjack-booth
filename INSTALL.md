@@ -110,7 +110,7 @@ Photograph each card once, flat, and let the booth make the training photos. Abo
 
 You can scan the cards anywhere (at home, on any surface: each card is cut out and straightened), and do the rest at the booth: retake the empty-table photo on the booth's table, lay 6 to 8 cards and click **Find the cards** once so it measures their size there (a new empty-table photo forgets the old size), draw the zones on `/setup`, then generate. A dark surface, like the booth's green mat, makes white cards easiest to find.
 
-Generating again replaces the generated photos (`synth_*`) and keeps your own. Real photos from the **One card** (old way) and **Hand** tabs are trained together with the generated ones, so a few of them help with what your camera does that a generated photo can't.
+Generating again replaces the generated photos (`synth_*`) and keeps your own. Real photos from the **Hand** tab are trained together with the generated ones, so a few of them help with what your camera does that a generated photo can't.
 
 Changing to a different deck? Click **Start over with a new deck** first. It deletes the scanned cards and their generated photos, and the next card training starts from the model that came with the booth instead of from the old deck (the trained one is kept as `cards.replaced-<time>.pt`). The empty-table photo stays. Tick **also delete the Cards and Hand tab photos** to remove those too. The booth keeps the current card model until you train and click **Use the new model**.
 
@@ -123,9 +123,7 @@ The same scan as Deck (fast), one card at a time: use it when one card is missin
 3. Lay only that card on the table, face up, flat, and click **Scan this card**.
 4. Click **Generate training photos**, then **Train cards**. Training always teaches the whole deck at once, starting from the current card model, so fixing one card is: scan it again, generate, train.
 
-The old way, photos of a card held in front of the camera, is still under **Old way** on this tab.
-
-**Hand (old way)** (overlapped cards from real photos)
+**Hand** (overlapped cards from real photos)
 
 Deck (fast) and One card already generate overlapped hands, so you rarely need this tab. It builds real photos of overlapped hands, one step at a time:
 
@@ -144,7 +142,6 @@ One photo of the marker is enough: the booth makes the training photos from it. 
 3. Click **Generate training photos** (about 300, a minute or two). The booth pastes your marker on the empty-table photo, mostly in and around Ace's zone, turned and scaled a little, in different light, with scanned cards around it (if the deck is scanned on Deck (fast)), and some photos with no marker at all, so the model also learns what is not a marker.
 4. Click **Train marker** under **2. Train**.
 
-The old way, 30 photos moving the marker by hand, is still under **Old way** on the tab. Those photos are trained together with the generated ones.
 
 Changing to a different marker object? Click **Start over with a new marker** first. It deletes the marker scan and every marker photo, and the next training starts fresh instead of from the old marker. The booth keeps the current marker model until you train the new one and click **Use the new model**.
 
