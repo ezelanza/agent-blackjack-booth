@@ -27,6 +27,10 @@
     #msg { min-height: 1.3em; margin-top: .4em; }
     pre { background: #111; padding: .6em; border-radius: .3em; font-size: .78em; max-height: 14em; overflow: auto; white-space: pre-wrap; }
     ol { padding-left: 1.2em; margin: .3em 0; } li { margin: .25em 0; }
+    .steps { margin: .3em 0 .2em; padding-left: 1.4em; }
+    .steps li { margin: .15em 0; color: #666; }
+    .steps li.done { color: #7be38f; } .steps li.now { color: #fff; font-weight: bold; }
+    .steps li .redo { background: none; color: #00a3f6; padding: 0 .3em; font-size: .85em; text-decoration: underline; }
     .guide { background: #13324a; border-left: 4px solid #00a3f6; border-radius: .4em; padding: .8em 1em; margin: .4em 0 .8em; }
     .guide .step { color: #ffd100; font-size: .8em; text-transform: uppercase; letter-spacing: .05em; }
     .guide .say { font-size: 1.25em; line-height: 1.4; margin: .3em 0 .5em; }
@@ -50,18 +54,15 @@
       <div class="tabs"><button id="tab-deck">Deck (fast)</button><button id="tab-cards" class="on">One card</button><button id="tab-marker">Turn marker</button><button id="tab-hand">Hand (old way)</button></div>
 
       <section id="cards">
-        <h3>1. Scan one card, then generate photos</h3>
-        <ol class="dim">
-          <li>The empty table must be photographed first <span id="one-table"></span>.</li>
-          <li>Pick a card below. A green 1 means it is scanned already; scanning it again replaces it.</li>
-          <li>Lay <b>only that card</b> on the table, face up, flat, and click <b>Scan this card</b>.</li>
-          <li>Click <b>Generate training photos</b>: like Deck (fast), it deals all your scanned cards into overlapped
-            hands on your table. Then <b>Train cards</b> under 2. Train.</li>
-        </ol>
+        <h3>1. Scan one card at a time</h3>
+        <ol class="steps" id="c-steps"></ol>
+        <div class="guide">
+          <div class="step" id="c-step"></div>
+          <div class="say" id="c-say"></div>
+          <button class="main" id="c-main"></button>
+          <button class="secondary" id="c-second" hidden></button>
+        </div>
         <div class="grid" id="card-grid"></div>
-        <button id="one-table-btn" class="secondary">Photograph the empty table</button>
-        <button id="scan-one">Scan this card</button>
-        <button id="generate-one" class="secondary">Generate training photos</button>
         <details class="dim"><summary>Old way: photos held in front of the camera</summary>
           <p>Hold only the picked card in front of the camera and click Record; move and tilt it slowly.</p>
           <button id="record">Record 30 photos</button>
@@ -112,18 +113,14 @@
       </section>
 
       <section id="marker" hidden>
-        <h3>1. One photo of the marker, then generate</h3>
-        <ol class="dim">
-          <li>Clear the table and click <b>Photograph empty table</b>. <span id="empty-state"></span></li>
-          <li>Put the marker on Ace's spot, nothing else on the table, and click <b>Scan the marker</b>. <span id="mscan-state"></span></li>
-          <li>Click <b>Generate training photos</b>: the booth places your marker all around Ace's spot, turned
-            and in different light, with cards around it, and some photos without it. Then <b>Train marker</b> under 2. Train.</li>
-        </ol>
-        <button id="empty">Photograph empty table</button>
-        <button id="scan-marker">Scan the marker</button>
-        <button id="generate-marker" class="secondary">Generate training photos</button>
-        <div id="mscan-thumb"></div>
-        <div class="dim">If the light or the camera moves, photograph the empty table again, then scan the marker again.</div>
+        <h3>1. Teach the turn marker from one photo</h3>
+        <ol class="steps" id="m-steps"></ol>
+        <div class="guide">
+          <div class="step" id="m-step"></div>
+          <div class="say" id="m-say"></div>
+          <button class="main" id="m-main"></button>
+          <div id="mscan-thumb"></div>
+        </div>
         <details class="dim"><summary>Old way: 30 photos, moving the marker <span id="marker-count"></span></summary>
           <p>Put the marker on the table, check that it has a green box, Save photo, move it, save again.</p>
           <button id="save-marker">Save photo</button>
@@ -174,7 +171,7 @@ function renderPickers() {
   $(kind === "hand" ? "hand-grid" : "card-grid").innerHTML = grid;
   $(kind === "hand" ? "card-grid" : "hand-grid").innerHTML = "";
   $("marker-count").innerHTML = countTag(status ? status.marker.marker : 0);
-  document.querySelectorAll(".pick").forEach((b) => b.onclick = () => { label = b.dataset.label; picked = true; renderPickers(); renderGuide(); });
+  document.querySelectorAll(".pick").forEach((b) => b.onclick = () => { label = b.dataset.label; picked = true; renderPickers(); renderGuide(); renderSteps(); });
 }
 
 function renderTraining() {
@@ -196,17 +193,14 @@ function renderTraining() {
     $("log").textContent = job.log.join("\n") || "starting…";
     $("log").scrollTop = $("log").scrollHeight;
   }
-  $("use").hidden = !(job && job.kind !== "generate" && !job.running && job.exit_code === 0);  // not after generating photos
-  $("empty-state").innerHTML = s.empty_table ? `<span class="ok">✓ done</span>` : "";
-  $("mscan-state").innerHTML = s.marker_scan.scanned
-    ? `<span class="ok">✓ scanned${s.marker_scan.generated ? `, ${s.marker_scan.generated} photos generated` : ""}</span>` : "";
-  $("one-table").innerHTML = s.deck.table ? `<span class="ok">✓ done</span>` : "(not yet)";
+  $("use").hidden = !(job && !job.kind.startsWith("generate") && !job.running && job.exit_code === 0);  // not after generating photos
+  renderSteps();
 }
 
 function setTab(k) {
   kind = k; label = k === "marker" ? "marker" : "AS";
   for (const t of ["deck", "cards", "hand", "marker"]) { $(t).hidden = k !== t; $(`tab-${t}`).classList.toggle("on", k === t); }
-  say(""); renderPickers(); renderGuide(); renderDeck();
+  say(""); renderPickers(); renderGuide(); renderDeck(); renderSteps();
 }
 $("tab-cards").onclick = () => setTab("cards");
 $("tab-hand").onclick = () => setTab("hand");
@@ -432,25 +426,15 @@ async function deckGenerate() {
 }
 
 // One card tab: scan the picked card alone, flat on the table, with the Deck (fast) scan.
-$("one-table-btn").onclick = deckRetake;
-$("generate-one").onclick = deckGenerate;
-$("scan-one").onclick = async () => {
-  const b = $("scan-one");
+async function scanOne() {
   if (status && !status.deck.table) { say("Photograph the empty table first.", "bad"); return; }
-  b.disabled = true; b.textContent = "Looking for the card…";
-  try {
-    const r = await api("/api/train/deck/find", {});
-    if (!r.cards.length) say("No card found. Lay it face up, flat, inside the camera's view, with nothing else new on the table.", "bad");
-    else if (r.cards.length > 1) say(`Found ${r.cards.length} cards. Leave only ${label} on the table and scan again.`, "bad");
-    else {
-      const s = await api("/api/train/deck/save", { names: [label] });
-      const g = r.cards[0].guess;
-      say(`Scanned ${label}. ${s.scanned.length} of 52 scanned.` + (g && g !== label ? ` (The current model read it as ${g}; saved as ${label}.)` : "")
-          + " Generate training photos when you're done scanning.", "ok");
-    }
-  } catch (e) { say(e.message, "bad"); }
-  b.disabled = false; b.textContent = "Scan this card"; poll();
-};
+  const r = await api("/api/train/deck/find", {});
+  if (!r.cards.length) { say("No card found. Lay it face up, flat, inside the camera's view, with nothing else new on the table.", "bad"); return; }
+  if (r.cards.length > 1) { say(`Found ${r.cards.length} cards. Leave only ${label} on the table and scan again.`, "bad"); return; }
+  const saved = await api("/api/train/deck/save", { names: [label] });
+  const g = r.cards[0].guess;
+  say(`Scanned ${label}. ${saved.scanned.length} of 52 scanned.` + (g && g !== label ? ` (The current model read it as ${g}; saved as ${label}.)` : ""), "ok");
+}
 
 // Cards tab: Record 30 photos of the picked card (a second click stops).
 $("record").onclick = async () => {
@@ -483,24 +467,97 @@ $("save-marker").onclick = async () => {
     poll();
   } catch (e) { say(e.message, "bad"); }
 };
-$("scan-marker").onclick = async () => {
-  const b = $("scan-marker");
-  b.disabled = true; b.textContent = "Looking for the marker…";
-  try {
-    const r = await api("/api/train/marker/scan", {});
-    $("mscan-thumb").innerHTML = `<img src="${r.thumb}" alt="the marker as scanned" style="max-height:90px;margin-top:6px;border:2px solid #7be38f">`;
-    say(`Marker scanned (${r.size[0]}×${r.size[1]} px). Now click Generate training photos.`, "ok");
-  } catch (e) { say(e.message, "bad"); }
-  b.disabled = false; b.textContent = "Scan the marker"; poll();
-};
-$("generate-marker").onclick = async () => {
-  try { await api("/api/train/marker/generate", { n: 300 }); say("Generating marker photos… the log is under 2. Train.", "ok"); poll(); }
-  catch (e) { say(e.message, "bad"); }
-};
-$("empty").onclick = async () => {
-  try { await api("/api/train/empty-table", {}); say("Empty table saved. Now put the marker on the table.", "ok"); poll(); }
-  catch (e) { say(e.message, "bad"); }
-};
+async function scanMarker() {
+  const r = await api("/api/train/marker/scan", {});
+  $("mscan-thumb").innerHTML = `<img src="${r.thumb}" alt="the marker as scanned" style="max-height:90px;margin-top:6px;border:2px solid #7be38f">`;
+  say(`Marker scanned (${r.size[0]}×${r.size[1]} px).`, "ok");
+}
+async function emptyTable() { await api("/api/train/empty-table", {}); say("Empty table saved.", "ok"); }
+async function trainKind(k) { await api("/api/train/run", { kind: k }); say("Training started. It runs on this computer; the booth keeps working.", "ok"); }
+async function useModel() {
+  const models = await api("/api/train/use-new-model", {});
+  say(`Loaded. Cards: ${models.cards}. Turn marker: ${models.marker}. Check it on /detect.`, "ok");
+}
+
+// ---- guided steps: one step at a time, the others greyed out ------------------------------------
+const jobOf = (s, k) => s.job && s.job.kind === k ? s.job : null;
+const running = (s, k) => !!(jobOf(s, k) && jobOf(s, k).running);
+const failed = (s, k) => !!(jobOf(s, k) && !jobOf(s, k).running && jobOf(s, k).exit_code);
+function markerSteps(s) {
+  const t = s.times;
+  return [
+    { title: "Photograph the empty table", done: s.empty_table || s.deck.table,
+      say: "Take everything off the table. Leave the camera and the light as they will be at the booth.",
+      button: "Photograph the empty table", run: emptyTable },
+    { title: "Scan the marker", done: t.marker_scan > 0,
+      say: "Put the marker on Ace's spot, with nothing else on the table.", button: "Scan the marker", run: scanMarker },
+    { title: "Generate training photos", done: t.marker_generated > t.marker_scan, busy: running(s, "generate-marker"),
+      say: "About 300 photos: your marker all around Ace's spot, turned, in different light, with cards around it, and some photos without it. A minute or two.",
+      button: "Generate training photos", busyText: "Generating…", run: () => api("/api/train/marker/generate", { n: 300 }) },
+    { title: "Train the marker", done: t.marker_trained > t.marker_generated, busy: running(s, "marker"),
+      say: "10 to 30 minutes on this computer; the booth keeps working. The log is under 2. Train.",
+      button: "Train marker", busyText: "Training…", run: () => trainKind("marker") },
+    { title: "Use the new model", done: t.models_used > t.marker_trained,
+      say: "Load the new marker model, then check it on /detect with the Marker confidence slider.",
+      button: "Use the new model", run: useModel },
+  ];
+}
+function cardSteps(s) {
+  const t = s.times, n = s.deck.scanned.length;
+  return [
+    { title: "Photograph the empty table", done: s.deck.table,
+      say: "Take every card off the table. Anything else can stay, but must not move afterwards.",
+      button: "Photograph the empty table", run: deckTable },
+    { title: "Scan the cards you want to add or fix", done: n >= 10 && (oneScanDone || t.cards_generated > t.cards_scan),
+      say: `Pick a card in the grid below (green 1: scanned already; scanning again replaces it), lay <b>only that card</b> on the table, face up, flat, and click Scan. ${n} of 52 scanned.`
+           + (n < 10 ? " Scan at least 10 before generating (all 52 is best; Deck (fast) does 6 to 8 at once)." : " When you're done, click Done scanning."),
+      button: `Scan ${label}`, run: scanOne,
+      second: n >= 10 ? { text: "Done scanning", run: async () => { oneScanDone = true; } } : null },
+    { title: "Generate training photos", done: t.cards_generated > t.cards_scan, busy: running(s, "generate"),
+      say: "About 1,200 photos: your scanned cards dealt into overlapped hands on your table. A few minutes.",
+      button: "Generate training photos", busyText: "Generating…", run: deckGenerate },
+    { title: "Train cards", done: t.cards_trained > t.cards_generated, busy: running(s, "cards"),
+      say: "Teaches the whole deck at once, from the current card model: 30 to 60 minutes on the booth PC. The log is under 2. Train.",
+      button: "Train cards", busyText: "Training…", run: () => trainKind("cards") },
+    { title: "Use the new model", done: t.models_used > t.cards_trained,
+      say: "Load the new card model, then check it on /detect.", button: "Use the new model", run: useModel },
+  ];
+}
+let oneScanDone = false;
+function drawSteps(prefix, steps, kindForFailure) {
+  let now = steps.findIndex((x) => !x.done);
+  if (now < 0) now = steps.length;
+  $(`${prefix}-steps`).innerHTML = steps.map((x, i) =>
+    `<li class="${i < now ? "done" : i === now ? "now" : "later"}">${i < now ? "✓ " : ""}${esc(x.title)}${i < now ? ` <button class="redo" data-redo="${i}">redo</button>` : ""}</li>`).join("");
+  document.querySelectorAll(`#${prefix}-steps [data-redo]`).forEach((b) => b.onclick = () => runStep(steps[+b.dataset.redo]));
+  const main = $(`${prefix}-main`), second = $(`${prefix}-second`);
+  if (second) second.hidden = true;
+  if (now >= steps.length) {
+    $(`${prefix}-step`).textContent = "All done";
+    $(`${prefix}-say`).innerHTML = "The new model is in use. To change it again, use redo on any step above.";
+    main.hidden = true; return;
+  }
+  const x = steps[now];
+  main.hidden = false;
+  $(`${prefix}-step`).textContent = `Step ${now + 1} of ${steps.length} · ${x.title}`;
+  const fail = x.busy === undefined ? "" : (failed(status, kindForFailure[now]) ? " <span class=\"bad\">The last run failed: see the log under 2. Train.</span>" : "");
+  $(`${prefix}-say`).innerHTML = x.say + fail;
+  main.textContent = x.busy ? x.busyText : x.button;
+  main.disabled = !!x.busy || stepBusy;
+  main.onclick = () => runStep(x);
+  if (second && x.second) { second.hidden = false; second.textContent = x.second.text; second.onclick = () => runStep(x.second); }
+}
+let stepBusy = false;
+async function runStep(x) {
+  stepBusy = true; renderSteps();
+  try { await x.run(); } catch (e) { say(e.message, "bad"); }
+  stepBusy = false; await poll();
+}
+function renderSteps() {
+  if (!status) return;
+  if (kind === "marker") drawSteps("m", markerSteps(status), [null, null, "generate-marker", "marker", null]);
+  if (kind === "cards") drawSteps("c", cardSteps(status), [null, null, "generate", "cards", null]);
+}
 for (const k of ["cards", "marker"]) {
   $(`undo-${k}`).onclick = async () => {
     try {
@@ -531,7 +588,7 @@ $("use").onclick = async () => {
 };
 
 async function poll() {
-  try { status = await api("/api/train/status"); renderPickers(); renderTraining(); renderGuide(); renderDeck(); } catch (e) {}
+  try { status = await api("/api/train/status"); renderPickers(); renderTraining(); renderGuide(); renderDeck(); renderSteps(); } catch (e) {}
 }
 // Before a hand is started, the Hand tab shows the plain camera ("view" has no boxes to propose).
 setInterval(() => { $("frame").src = `/api/train/preview.jpg?kind=${(kind === "hand" && !handOn) || kind === "deck" || kind === "cards" ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);

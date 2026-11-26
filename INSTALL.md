@@ -116,7 +116,7 @@ Changing to a different deck? Click **Start over with a new deck** first. It del
 
 **One card** (to add or fix a single card)
 
-The same scan as Deck (fast), one card at a time: use it when one card is missing or keeps being misread.
+The same scan as Deck (fast), one card at a time: use it when one card is missing or keeps being misread. Like the Turn marker tab, it guides you one step at a time, through **Train cards** and **Use the new model**.
 
 1. The empty table must be photographed (on this tab or on Deck (fast)).
 2. Pick the card in the grid. A green 1 means it is scanned already; scanning it again replaces it.
@@ -137,7 +137,7 @@ Mostly 2-card and 3-card hands, like a game: a hand built to 3 cards saves photo
 
 **Turn marker**
 
-One photo of the marker is enough: the booth makes the training photos from it.
+One photo of the marker is enough: the booth makes the training photos from it. The tab guides you one step at a time: the current step's button is the only one active, done steps show ✓ with **redo**, and later steps are greyed out until their turn. The steps go all the way to **Use the new model**.
 
 1. Open the **Turn marker** tab. Clear the table and click **Photograph empty table**.
 2. Put the marker on Ace's spot, with nothing else on the table, and click **Scan the marker**. The page shows the marker it cut out.

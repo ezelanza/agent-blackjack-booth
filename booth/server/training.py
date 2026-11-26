@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -396,8 +397,8 @@ async def marker_generate(body: GenerateIn):
     log.parent.mkdir(parents=True, exist_ok=True)
     process = subprocess.Popen([sys.executable, "-m", "booth.training.marker_synth", "--n", str(max(50, min(body.n, 2000)))],
                                cwd=REPO, stdout=log.open("w"), stderr=subprocess.STDOUT)
-    job.update(kind="generate", process=process, log=log)
-    return {"started": "generate"}
+    job.update(kind="generate-marker", process=process, log=log)
+    return {"started": "generate-marker"}
 
 
 @router.post("/api/train/marker/start-over")
@@ -446,10 +447,23 @@ async def run(body: TrainIn):
     return {"started": body.kind}
 
 
+STARTED = time.time()  # the booth loads its models at start: that counts as "used" for models older than this
+
+
+def _mtime(p: Path) -> float:
+    return p.stat().st_mtime if p.exists() else 0.0
+
+
+def _newest(paths) -> float:
+    return max((p.stat().st_mtime for p in paths), default=0.0)
+
+
 @router.post("/api/train/use-new-model")
 async def use_new_model(request: Request):
     """Load the freshly trained models into the running camera."""
-    return _camera(request).load_detectors(reload=True)
+    result = _camera(request).load_detectors(reload=True)
+    request.app.state.models_used_at = time.time()
+    return result
 
 
 @router.get("/api/train/status")
@@ -465,6 +479,15 @@ async def status(request: Request):
         "cards": cards.counts(), "marker": marker.counts(), "hands": cards.hand_counts(),
         "marker_scan": {"scanned": (DATASETS / "marker_scan" / "marker.png").exists(),
                         "generated": sum(1 for _ in (DATASETS / "marker").glob("images/*/synth_*.jpg"))},
+        # When each step last happened, so /train can tell which step is next (a newer scan makes
+        # Generate the next step again, and so on).
+        "times": {"marker_scan": _mtime(DATASETS / "marker_scan" / "marker.png"),
+                  "marker_generated": _newest((DATASETS / "marker").glob("images/*/synth_*.jpg")),
+                  "marker_trained": _mtime(HOME / "models" / "marker.pt"),
+                  "cards_scan": _newest(_deck().root.glob("*.png")),
+                  "cards_generated": _newest((DATASETS / "cards").glob("images/*/synth_*.jpg")),
+                  "cards_trained": _mtime(HOME / "models" / "cards.pt"),
+                  "models_used": getattr(request.app.state, "models_used_at", STARTED)},
         "deck": {"scanned": _deck().cards(), "table": (_deck().root / "table.jpg").exists(),
                  "size_known": bool(_deck().card_height_px()),
                  "generated": sum(1 for _ in (DATASETS / "cards").glob("images/*/synth_*.jpg"))},
