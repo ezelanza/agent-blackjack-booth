@@ -140,13 +140,15 @@ Mostly 2-card and 3-card hands, like a game: a hand built to 3 cards saves photo
 3. Check that it has a green box, and click **Save photo**.
 4. Move the marker and save again, 30 to 50 times: around Ace's seat, inside the zone and next to it, at a few angles, under the booth's light, and with cards on the table too. A few photos at the other seats help the model, but only Ace's spot is used in the game.
 
+Changing to a different marker object? Click **Start over with a new marker** first. It deletes every marker photo, and the next training starts fresh instead of from the old marker. The booth keeps the current marker model until you train the new one and click **Use the new model**.
+
 **Train**
 
 Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and the log shows its progress. When it finishes, click **Use the new model**, and check it on <http://localhost:8000/detect>.
 
 - Training runs inside the container, on the CPU. Card training starts from `booth-data/models/cards.pt`.
 - The new model is installed in `booth-data/models/`, and the previous one is kept as `cards.previous.pt` or `marker.previous.pt`.
-- Marker training starts from a small pretrained model, `yolo11n.pt`, which Ultralytics downloads once.
+- The first marker training starts from a small pretrained model, `yolo11n.pt`, which Ultralytics downloads once. Later ones start from `booth-data/models/marker.pt`, unless **Start over with a new marker** moved it aside (as `marker.replaced-<time>.pt`).
 - After marker training, `booth-data/config.yaml` points `vision.marker_model` at the new model. Run `./booth.sh restart` to use the marker.
 
 ## 9. Connect the agent

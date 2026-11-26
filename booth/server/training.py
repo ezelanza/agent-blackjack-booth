@@ -324,6 +324,21 @@ async def empty_table(request: Request):
     return {"ok": True}
 
 
+@router.post("/api/train/marker/start-over")
+async def marker_start_over():
+    """For a new marker object: delete every marker photo, and move the trained marker weights aside
+    (models/marker.pt -> marker.replaced-<time>.pt), so the next training starts fresh from yolo11n
+    instead of from the old marker. The model the booth is using stays loaded until "Use the new model"."""
+    import datetime as dt
+    deleted = _dataset("marker").delete_class("marker")
+    weights = HOME / "models" / "marker.pt"
+    moved = None
+    if weights.exists():
+        moved = weights.with_name(f"marker.replaced-{dt.datetime.now():%Y%m%d-%H%M%S}.pt")
+        weights.rename(moved)
+    return {"deleted": deleted, "weights_moved_to": moved.name if moved else None}
+
+
 @router.post("/api/train/undo")
 async def undo(body: PhotoIn):
     """Delete the most recent photo of this kind."""

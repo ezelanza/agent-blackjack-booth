@@ -112,6 +112,9 @@
         <button id="save-marker">Save photo</button>
         <button id="undo-marker" class="secondary">Undo last photo</button>
         <div class="dim">If the light or the camera moves, photograph the empty table again.</div>
+        <p><button id="marker-start-over" class="secondary">Start over with a new marker</button></p>
+        <div class="dim">Deletes every marker photo, and the next training starts fresh instead of from the old marker.
+          The booth keeps the current marker model until you train and click <b>Use the new model</b>.</div>
       </section>
 
       <div id="msg" class="dim"></div>
@@ -188,6 +191,15 @@ $("tab-cards").onclick = () => setTab("cards");
 $("tab-hand").onclick = () => setTab("hand");
 $("tab-deck").onclick = () => setTab("deck");
 $("tab-marker").onclick = () => setTab("marker");
+$("marker-start-over").onclick = async () => {
+  if (!confirm("Delete every marker photo and train the next marker from scratch?")) return;
+  try {
+    const r = await api("/api/train/marker/start-over", {});
+    const n = (r.deleted.alone || 0) + (r.deleted.in_hands || 0);
+    say(`Deleted ${n} marker photo${n === 1 ? "" : "s"}. Photograph the new marker (goal 30), then train the turn marker.`, "ok");
+  } catch (e) { say(e.message, "bad"); }
+  poll();
+};
 
 // ---- the Hand tab's guide: one instruction and one button at a time ----------------
 const HAND_GOAL = 5, HAND_MAX = 4;
