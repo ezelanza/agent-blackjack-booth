@@ -350,7 +350,6 @@ function drawAgent(v) {
       text.textContent = d.remote_ok ? "Agent platform · up" : "Agent platform not answering";
       if (d.agent_pod) rows.push(["Agent pod", esc(d.agent_pod)]);
       if (d.agent_node) rows.push(["Node", esc(d.agent_node) + (d.agent_platform ? `<br><span class="note">${esc(d.agent_platform)}</span>` : "")]);
-      rows.push(["Last call", `Round ${d.round} · ${CALL[d.action].big}`]);
       rows.push(["Decided by", d.remote_ok ? `<span class="ok">the agent's decide tool</span>` : `<span class="bad">${esc(d.served_by)}</span>`]);
       rows.push(["Model", d.source === "llm"
         ? `<span class="ok">${esc(d.model || "the model")}</span>${d.route && d.route !== d.model ? ` <span class="note">picked by ${esc(d.route)}</span>` : ""}`
@@ -456,7 +455,8 @@ connect((v) => {
   const call = document.getElementById("call");
   call.className = `call${c.live ? " live" : ""}`;
   call.innerHTML = c.html + (v.simulated ? `<button id="do" onclick="act()" ${c.button ? "" : "disabled"}>${esc(c.button || "")}</button>` : "");
-  document.getElementById("what").textContent = (v.simulated ? v.last_action : s.instruction) || "";
+  // Ace's call is in the big panel above; here keep only what the dealer does ("Deal Ace one card.").
+  document.getElementById("what").textContent = (v.simulated ? v.last_action : (s.instruction || "").replace(/^\S+ says [A-Z ]+\. /, "")) || "";
   document.getElementById("deck").innerHTML = `<b>${s.cards_remaining}</b> cards left in the deck`;
   drawScore(s);
   drawPlayers(s);
