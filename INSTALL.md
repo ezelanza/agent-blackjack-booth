@@ -137,12 +137,16 @@ Mostly 2-card and 3-card hands, like a game: a hand built to 3 cards saves photo
 
 **Turn marker**
 
-1. Open the **Turn marker** tab. Clear the table and click **Photograph empty table**.
-2. Put the marker on the table, in front of Ace's seat.
-3. Check that it has a green box, and click **Save photo**.
-4. Move the marker and save again, 30 to 50 times: around Ace's seat, inside the zone and next to it, at a few angles, under the booth's light, and with cards on the table too. A few photos at the other seats help the model, but only Ace's spot is used in the game.
+One photo of the marker is enough: the booth makes the training photos from it.
 
-Changing to a different marker object? Click **Start over with a new marker** first. It deletes every marker photo, and the next training starts fresh instead of from the old marker. The booth keeps the current marker model until you train the new one and click **Use the new model**.
+1. Open the **Turn marker** tab. Clear the table and click **Photograph empty table**.
+2. Put the marker on Ace's spot, with nothing else on the table, and click **Scan the marker**. The page shows the marker it cut out.
+3. Click **Generate training photos** (about 300, a minute or two). The booth pastes your marker on the empty-table photo, mostly in and around Ace's zone, turned and scaled a little, in different light, with scanned cards around it (if the deck is scanned on Deck (fast)), and some photos with no marker at all, so the model also learns what is not a marker.
+4. Click **Train marker** under **2. Train**.
+
+The old way, 30 photos moving the marker by hand, is still under **Old way** on the tab. Those photos are trained together with the generated ones.
+
+Changing to a different marker object? Click **Start over with a new marker** first. It deletes the marker scan and every marker photo, and the next training starts fresh instead of from the old marker. The booth keeps the current marker model until you train the new one and click **Use the new model**.
 
 **Train**
 

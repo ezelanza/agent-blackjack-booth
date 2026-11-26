@@ -365,13 +365,52 @@ async def deck_start_over(body: DeckStartOverIn):
             "weights_moved_to": moved.name if moved else None}
 
 
+@router.post("/api/train/marker/scan")
+async def marker_scan(request: Request):
+    """Cut the marker out of the camera picture against the empty table: one photo is enough."""
+    import base64
+
+    import cv2
+
+    from ..training.marker_synth import scan
+
+    cam = _camera(request)
+    empty = request.app.state.booth.empty_table
+    if empty is None:
+        empty = cv2.imread(str(_deck().root / "table.jpg"))
+    with cam.lock:
+        frame = cam.frame.copy() if cam.frame is not None else None
+    try:
+        r = scan(frame, empty)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    return {"size": r["size"], "at": r["at"], "thumb": "data:image/jpeg;base64," + base64.b64encode(r["thumb"]).decode()}
+
+
+@router.post("/api/train/marker/generate")
+async def marker_generate(body: GenerateIn):
+    """Generate marker training photos from the one scan, in the background (booth.training.marker_synth)."""
+    if job.get("process") and job["process"].poll() is None:
+        raise HTTPException(409, f"busy: {job['kind']} is running")
+    log = DATASETS / "marker_scan" / "generate.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    process = subprocess.Popen([sys.executable, "-m", "booth.training.marker_synth", "--n", str(max(50, min(body.n, 2000)))],
+                               cwd=REPO, stdout=log.open("w"), stderr=subprocess.STDOUT)
+    job.update(kind="generate", process=process, log=log)
+    return {"started": "generate"}
+
+
 @router.post("/api/train/marker/start-over")
 async def marker_start_over():
     """For a new marker object: delete every marker photo, and move the trained marker weights aside
     (models/marker.pt -> marker.replaced-<time>.pt), so the next training starts fresh from yolo11n
     instead of from the old marker. The model the booth is using stays loaded until "Use the new model"."""
     import datetime as dt
+    import shutil
     deleted = _dataset("marker").delete_class("marker")
+    for p in list((DATASETS / "marker").glob("images/*/synth_*.jpg")) + list((DATASETS / "marker").glob("labels/*/synth_*.txt")):
+        p.unlink(missing_ok=True)  # generated photos without a marker have no marker box, so delete_class misses them
+    shutil.rmtree(DATASETS / "marker_scan", ignore_errors=True)
     weights = HOME / "models" / "marker.pt"
     moved = None
     if weights.exists():
@@ -424,6 +463,8 @@ async def status(request: Request):
                  "log": [ln for ln in lines if ln.strip()][-12:]}
     return {
         "cards": cards.counts(), "marker": marker.counts(), "hands": cards.hand_counts(),
+        "marker_scan": {"scanned": (DATASETS / "marker_scan" / "marker.png").exists(),
+                        "generated": sum(1 for _ in (DATASETS / "marker").glob("images/*/synth_*.jpg"))},
         "deck": {"scanned": _deck().cards(), "table": (_deck().root / "table.jpg").exists(),
                  "size_known": bool(_deck().card_height_px()),
                  "generated": sum(1 for _ in (DATASETS / "cards").glob("images/*/synth_*.jpg"))},

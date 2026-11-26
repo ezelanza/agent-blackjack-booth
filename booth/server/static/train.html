@@ -112,17 +112,23 @@
       </section>
 
       <section id="marker" hidden>
-        <h3>1. Take photos of the turn marker</h3>
+        <h3>1. One photo of the marker, then generate</h3>
         <ol class="dim">
           <li>Clear the table and click <b>Photograph empty table</b>. <span id="empty-state"></span></li>
-          <li>Put the marker on the table, in front of a seat or the dealer.</li>
-          <li>Check that it has a green box, and click <b>Save photo</b>.</li>
-          <li>Move the marker and save again. Goal: 30 photos <span id="marker-count"></span>.</li>
+          <li>Put the marker on Ace's spot, nothing else on the table, and click <b>Scan the marker</b>. <span id="mscan-state"></span></li>
+          <li>Click <b>Generate training photos</b>: the booth places your marker all around Ace's spot, turned
+            and in different light, with cards around it, and some photos without it. Then <b>Train marker</b> under 2. Train.</li>
         </ol>
         <button id="empty">Photograph empty table</button>
-        <button id="save-marker">Save photo</button>
-        <button id="undo-marker" class="secondary">Undo last photo</button>
-        <div class="dim">If the light or the camera moves, photograph the empty table again.</div>
+        <button id="scan-marker">Scan the marker</button>
+        <button id="generate-marker" class="secondary">Generate training photos</button>
+        <div id="mscan-thumb"></div>
+        <div class="dim">If the light or the camera moves, photograph the empty table again, then scan the marker again.</div>
+        <details class="dim"><summary>Old way: 30 photos, moving the marker <span id="marker-count"></span></summary>
+          <p>Put the marker on the table, check that it has a green box, Save photo, move it, save again.</p>
+          <button id="save-marker">Save photo</button>
+          <button id="undo-marker" class="secondary">Undo last photo</button>
+        </details>
         <p><button id="marker-start-over" class="secondary">Start over with a new marker</button></p>
         <div class="dim">Deletes every marker photo, and the next training starts fresh instead of from the old marker.
           The booth keeps the current marker model until you train and click <b>Use the new model</b>.</div>
@@ -192,6 +198,8 @@ function renderTraining() {
   }
   $("use").hidden = !(job && job.kind !== "generate" && !job.running && job.exit_code === 0);  // not after generating photos
   $("empty-state").innerHTML = s.empty_table ? `<span class="ok">✓ done</span>` : "";
+  $("mscan-state").innerHTML = s.marker_scan.scanned
+    ? `<span class="ok">✓ scanned${s.marker_scan.generated ? `, ${s.marker_scan.generated} photos generated` : ""}</span>` : "";
   $("one-table").innerHTML = s.deck.table ? `<span class="ok">✓ done</span>` : "(not yet)";
 }
 
@@ -474,6 +482,20 @@ $("save-marker").onclick = async () => {
         r.saved ? "ok" : "bad");
     poll();
   } catch (e) { say(e.message, "bad"); }
+};
+$("scan-marker").onclick = async () => {
+  const b = $("scan-marker");
+  b.disabled = true; b.textContent = "Looking for the marker…";
+  try {
+    const r = await api("/api/train/marker/scan", {});
+    $("mscan-thumb").innerHTML = `<img src="${r.thumb}" alt="the marker as scanned" style="max-height:90px;margin-top:6px;border:2px solid #7be38f">`;
+    say(`Marker scanned (${r.size[0]}×${r.size[1]} px). Now click Generate training photos.`, "ok");
+  } catch (e) { say(e.message, "bad"); }
+  b.disabled = false; b.textContent = "Scan the marker"; poll();
+};
+$("generate-marker").onclick = async () => {
+  try { await api("/api/train/marker/generate", { n: 300 }); say("Generating marker photos… the log is under 2. Train.", "ok"); poll(); }
+  catch (e) { say(e.message, "bad"); }
 };
 $("empty").onclick = async () => {
   try { await api("/api/train/empty-table", {}); say("Empty table saved. Now put the marker on the table.", "ok"); poll(); }
