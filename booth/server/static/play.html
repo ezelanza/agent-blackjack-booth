@@ -305,7 +305,8 @@ function callHtml(v) {
     return { html: `<div class="thinking${v.turn && v.turn.hard_spot ? " hard" : ""}"><div class="spinner"></div>
                       <div class="waiting">${esc(a)} is deciding on the agent platform…</div></div>${bustHtml(v)}${routeHtml(v, false)}` };
   const d = v.link.last;
-  if (!v.simulated && d && d.round === s.round && (s.phase === "playing" || s.phase === "dealer") && CALL[d.action]) {  // the dealer carries out the call at the real table
+  // At the real table, Ace's call shows only while the marker is on Ace's spot: the dealer carries it out, then lifts the marker.
+  if (!v.simulated && d && d.round === s.round && s.phase === "playing" && s.marker === s.agent_seat && CALL[d.action]) {
     const c = CALL[d.action];
     return { html: `<div class="says">${esc(a)}: ${c.big}<small>${c.say}</small></div>
                     ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${routeHtml(v, true)}` };
