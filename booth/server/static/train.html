@@ -47,21 +47,27 @@
       <div class="dim">Green boxes: what the next photo will be saved with.</div>
     </div>
     <div id="side">
-      <div class="tabs"><button id="tab-deck">Deck (fast)</button><button id="tab-cards" class="on">Cards</button><button id="tab-hand">Hand</button><button id="tab-marker">Turn marker</button></div>
+      <div class="tabs"><button id="tab-deck">Deck (fast)</button><button id="tab-cards" class="on">One card</button><button id="tab-marker">Turn marker</button><button id="tab-hand">Hand (old way)</button></div>
 
       <section id="cards">
-        <h3>1. Take photos of each card</h3>
+        <h3>1. Scan one card, then generate photos</h3>
         <ol class="dim">
-          <li>Pick a card below.</li>
-          <li>Hold <b>only that card</b> in front of the camera.</li>
-          <li>Click <b>Record</b>, and move and tilt the card slowly until it stops.</li>
+          <li>The empty table must be photographed first <span id="one-table"></span>.</li>
+          <li>Pick a card below. A green 1 means it is scanned already; scanning it again replaces it.</li>
+          <li>Lay <b>only that card</b> on the table, face up, flat, and click <b>Scan this card</b>.</li>
+          <li>Click <b>Generate training photos</b>: like Deck (fast), it deals all your scanned cards into overlapped
+            hands on your table. Then <b>Train cards</b> under 2. Train.</li>
         </ol>
         <div class="grid" id="card-grid"></div>
-        <button id="record">Record 30 photos</button>
-        <button id="undo-cards" class="secondary">Undo last photo</button>
-        <button id="delete-cards" class="secondary">Delete this card's photos</button>
-        <div class="dim">The boxes come from the current card model, renamed to the card you picked. A frame where it
-          finds no card is skipped. Goal: 30 photos per card, with the light and table of the booth.</div>
+        <button id="one-table-btn" class="secondary">Photograph the empty table</button>
+        <button id="scan-one">Scan this card</button>
+        <button id="generate-one" class="secondary">Generate training photos</button>
+        <details class="dim"><summary>Old way: photos held in front of the camera</summary>
+          <p>Hold only the picked card in front of the camera and click Record; move and tilt it slowly.</p>
+          <button id="record">Record 30 photos</button>
+          <button id="undo-cards" class="secondary">Undo last photo</button>
+          <button id="delete-cards" class="secondary">Delete this card's photos</button>
+        </details>
       </section>
 
       <section id="deck" hidden>
@@ -153,10 +159,11 @@ async function api(path, body) {
 }
 
 function renderPickers() {
-  const counts = status ? (kind === "hand" ? status.hands : status.cards) : {};
+  const scanned = new Set(status ? status.deck.scanned : []);
+  const counts = status ? (kind === "hand" ? status.hands : Object.fromEntries(ALL_CARDS.map((c) => [c, scanned.has(c) ? 1 : 0]))) : {};
   const grid = SUITS.map((s) => RANKS.map((r) => {
     const c = r + s;
-    return `<button class="pick${kind !== "marker" && label === c ? " on" : ""}" data-label="${c}">${cards([asCard(c)])}${countTag(counts[c] || 0, kind === "hand" ? HAND_GOAL : GOAL)}</button>`;
+    return `<button class="pick${kind !== "marker" && label === c ? " on" : ""}" data-label="${c}">${cards([asCard(c)])}${countTag(counts[c] || 0, kind === "hand" ? HAND_GOAL : 1)}</button>`;
   }).join("")).join("");
   $(kind === "hand" ? "hand-grid" : "card-grid").innerHTML = grid;
   $(kind === "hand" ? "card-grid" : "hand-grid").innerHTML = "";
@@ -185,6 +192,7 @@ function renderTraining() {
   }
   $("use").hidden = !(job && job.kind !== "generate" && !job.running && job.exit_code === 0);  // not after generating photos
   $("empty-state").innerHTML = s.empty_table ? `<span class="ok">✓ done</span>` : "";
+  $("one-table").innerHTML = s.deck.table ? `<span class="ok">✓ done</span>` : "(not yet)";
 }
 
 function setTab(k) {
@@ -415,6 +423,27 @@ async function deckGenerate() {
   setTimeout(() => { generating = false; }, 4000);
 }
 
+// One card tab: scan the picked card alone, flat on the table, with the Deck (fast) scan.
+$("one-table-btn").onclick = deckRetake;
+$("generate-one").onclick = deckGenerate;
+$("scan-one").onclick = async () => {
+  const b = $("scan-one");
+  if (status && !status.deck.table) { say("Photograph the empty table first.", "bad"); return; }
+  b.disabled = true; b.textContent = "Looking for the card…";
+  try {
+    const r = await api("/api/train/deck/find", {});
+    if (!r.cards.length) say("No card found. Lay it face up, flat, inside the camera's view, with nothing else new on the table.", "bad");
+    else if (r.cards.length > 1) say(`Found ${r.cards.length} cards. Leave only ${label} on the table and scan again.`, "bad");
+    else {
+      const s = await api("/api/train/deck/save", { names: [label] });
+      const g = r.cards[0].guess;
+      say(`Scanned ${label}. ${s.scanned.length} of 52 scanned.` + (g && g !== label ? ` (The current model read it as ${g}; saved as ${label}.)` : "")
+          + " Generate training photos when you're done scanning.", "ok");
+    }
+  } catch (e) { say(e.message, "bad"); }
+  b.disabled = false; b.textContent = "Scan this card"; poll();
+};
+
 // Cards tab: Record 30 photos of the picked card (a second click stops).
 $("record").onclick = async () => {
   if (busy) { busy = false; return; }  // a second click stops
@@ -483,7 +512,7 @@ async function poll() {
   try { status = await api("/api/train/status"); renderPickers(); renderTraining(); renderGuide(); renderDeck(); } catch (e) {}
 }
 // Before a hand is started, the Hand tab shows the plain camera ("view" has no boxes to propose).
-setInterval(() => { $("frame").src = `/api/train/preview.jpg?kind=${(kind === "hand" && !handOn) || kind === "deck" ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
+setInterval(() => { $("frame").src = `/api/train/preview.jpg?kind=${(kind === "hand" && !handOn) || kind === "deck" || kind === "cards" ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
 setInterval(poll, 2000);
 poll();
 renderPickers();
