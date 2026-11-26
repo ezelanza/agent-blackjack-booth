@@ -77,6 +77,11 @@
         <div class="dim">How it works: you photograph each card once, flat. The booth then deals those real card
           images into thousands of overlapped hands on your own table photo, and knows where every corner is, so
           training needs about 10 minutes of your time instead of hours of photos.</div>
+        <p><button id="deck-start-over" class="secondary">Start over with a new deck</button>
+          <label class="dim"><input type="checkbox" id="deck-photos-too"> also delete the Cards and Hand tab photos</label></p>
+        <div class="dim">Deletes the scanned cards and the photos generated from them, and the next card training starts
+          from the model that came with the booth, not from the old deck. The empty-table photo stays.
+          The booth keeps the current card model until you train and click <b>Use the new model</b>.</div>
       </section>
 
       <section id="hand" hidden>
@@ -191,6 +196,16 @@ $("tab-cards").onclick = () => setTab("cards");
 $("tab-hand").onclick = () => setTab("hand");
 $("tab-deck").onclick = () => setTab("deck");
 $("tab-marker").onclick = () => setTab("marker");
+$("deck-start-over").onclick = async () => {
+  const too = $("deck-photos-too").checked;
+  if (!confirm(`Delete the scanned deck and its generated photos${too ? ", and every photo from the Cards and Hand tabs" : ""}?`)) return;
+  try {
+    const r = await api("/api/train/deck/start-over", { photos_too: too });
+    say(`Deleted ${r.scans} scanned cards, ${r.generated} generated photos${too ? ` and ${r.photos} other photos` : ""}. `
+        + "Scan the new deck, generate, then train cards.", "ok");
+  } catch (e) { say(e.message, "bad"); }
+  poll();
+};
 $("marker-start-over").onclick = async () => {
   if (!confirm("Delete every marker photo and train the next marker from scratch?")) return;
   try {

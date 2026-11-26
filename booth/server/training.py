@@ -18,6 +18,7 @@ Train: runs ``booth.training.train`` in the background and shows its log.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -322,6 +323,46 @@ async def empty_table(request: Request):
         raise HTTPException(409, "no camera picture yet")
     request.app.state.booth.empty_table = frame.copy()
     return {"ok": True}
+
+
+class DeckStartOverIn(BaseModel):
+    photos_too: bool = False  # also delete the photos taken on the Cards and Hand tabs
+
+
+@router.post("/api/train/deck/start-over")
+async def deck_start_over(body: DeckStartOverIn):
+    """For a new deck: delete the scanned cards and the photos generated from them, forget the card size
+    and corner spots measured from the old scans (the empty-table photo stays), and put the card model
+    that came with the booth back as models/cards.pt (the trained one is kept as cards.replaced-<time>.pt),
+    so training starts from it, not from the old deck. The loaded model keeps working until "Use the new model"."""
+    import datetime as dt
+    import shutil
+    deck = _deck()
+    scans = deck.cards()
+    for name in scans:
+        (deck.root / f"{name}.png").unlink(missing_ok=True)
+    meta = deck.meta()
+    meta.update(card_px=[], corners=[])
+    deck.meta_file.write_text(json.dumps(meta))
+    cards = DATASETS / "cards"
+    generated = list(cards.glob("images/*/synth_*.jpg"))
+    for p in generated + list(cards.glob("labels/*/synth_*.txt")):
+        p.unlink(missing_ok=True)
+    photos = 0
+    if body.photos_too:
+        for p in list(cards.glob("images/*/*.jpg")):
+            p.unlink(missing_ok=True)
+            photos += 1
+        for p in cards.glob("labels/*/*.txt"):
+            p.unlink(missing_ok=True)
+    weights, original = HOME / "models" / "cards.pt", REPO / "models" / "cards.pt"
+    moved = None
+    if weights.exists() and original.exists() and weights.resolve() != original.resolve():
+        moved = weights.with_name(f"cards.replaced-{dt.datetime.now():%Y%m%d-%H%M%S}.pt")
+        weights.rename(moved)
+        shutil.copy2(original, weights)
+    return {"scans": len(scans), "generated": len(generated), "photos": photos,
+            "weights_moved_to": moved.name if moved else None}
 
 
 @router.post("/api/train/marker/start-over")

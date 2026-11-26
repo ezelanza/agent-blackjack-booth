@@ -112,6 +112,8 @@ You can scan the cards anywhere (at home, on any surface: each card is cut out a
 
 Generating again replaces the generated photos (`synth_*`) and keeps your own. Real photos from the **Cards** and **Hand** tabs are trained together with the generated ones, so a few of them help with what your camera does that a generated photo can't.
 
+Changing to a different deck? Click **Start over with a new deck** first. It deletes the scanned cards and their generated photos, and the next card training starts from the model that came with the booth instead of from the old deck (the trained one is kept as `cards.replaced-<time>.pt`). The empty-table photo stays. Tick **also delete the Cards and Hand tab photos** to remove those too. The booth keeps the current card model until you train and click **Use the new model**.
+
 **Cards** (about 20 minutes for the deck)
 
 1. Pick a card in the grid.
