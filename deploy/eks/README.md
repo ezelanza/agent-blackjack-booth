@@ -202,7 +202,7 @@ On Ubuntu with Chrome or Chromium, `./booth.sh start` and `restart` now also ope
 | `status` shows `keycloak` `NOT READY` and logins fail | Run `deploy/eks/cluster.sh install`. It puts back Keycloak's pod security level ([Keycloak](#keycloaks-pod-security-level)). |
 | `connect_agent.sh`: `no answer from … on port 443` | The network blocks the load balancer, or the cluster is stopped. Use another network, or run the demo from the Mac ([below](#run-the-demo-from-a-mac)). |
 | `connect_agent.sh`: `The agent refused it` | Type the token from `~/.blackjack-agent-token` on the Mac, without `AGENT_TOKEN=`. |
-| **Model: not used** on `/play` right after a start | The first model calls are slow. Run `deploy/eks/cluster.sh tidy` to warm the models. |
+| **Model: not used** (`LLM unavailable: APITimeoutError`) on `/play` right after a start | The first calls with the agent's long prompt are slow. Run `deploy/eks/cluster.sh tidy`: it warms the models and plays two real turns through the agent. |
 
 </details>
 
@@ -221,7 +221,7 @@ Each part is skipped when it is already done, so `install` is safe to rerun, for
 5. Labels the two model nodes `booth/model-slot=a` and `=b`, by name order.
 6. Applies the [patches](#toolkit-manager-patches) and runs `./toolkit_manager.sh install agent-toolkit --force` (`--force` skips the confirmation prompt).
 7. Puts back Keycloak's pod security level if needed.
-8. Runs `tidy`: removes duplicate models in LiteLLM, restarts the agent if it is deployed, and warms the models. Then prints `status`.
+8. Runs `tidy`: removes duplicate models in LiteLLM, restarts the agent if it is deployed, warms the models, and plays two real turns through the agent. Then prints `status`.
 
 ### What cluster.sh install sets, and why
 
@@ -262,7 +262,7 @@ deploy/eks/cluster.sh down     # stop the nodes, about 15 minutes to drain
 deploy/eks/cluster.sh up       # start them again, about 30 minutes
 deploy/eks/cluster.sh status   # nodes, and the services the booth needs
 deploy/eks/cluster.sh install  # rerun the install, after a settings change, with the nodes running
-deploy/eks/cluster.sh tidy     # remove duplicate models, restart the agent, warm the models
+deploy/eks/cluster.sh tidy     # remove duplicate models, restart the agent, warm the models and the agent
 deploy/eks/cluster.sh agent    # after a code change: build, push, and deploy the image named in agent.yaml
 deploy/eks/cluster.sh undeploy qwen2-5-coder-14b   # stop serving a model, before replacing it
 ```
@@ -277,7 +277,7 @@ deploy/eks/cluster.sh undeploy qwen2-5-coder-14b   # stop serving a model, befor
 | Label and taint the gateway node, delete its NRI pod, label the model slots | Nodes come back with new names. The NRI pod starts on the gateway node before the taint and crash-loops: the node has 8 vCPUs and the default policy reserves 16. |
 | Take cert-manager out of the mesh, renew the Istio certificates, restart `istiod` | The certificates last one hour, so they expire while the nodes are off, and cert-manager cannot start in the mesh until they are valid |
 | Undeploy `llama-3-1-8b`, `qwen3-4b`, and `qwen3guard` | Their pods would come back on whichever node is free, and the install could not place them on their slots. The weights stay on the volume. |
-| `install`, which includes `tidy` | Puts cert-manager back in the mesh, writes NRI CPU policies for the new node names, and fixes Keycloak. `tidy` removes the second copy of each model, gives the agent fresh connections to LiteLLM, and warms the models past the agent's 20-second limit. |
+| `install`, which includes `tidy` | Puts cert-manager back in the mesh, writes NRI CPU policies for the new node names, and fixes Keycloak. `tidy` removes the second copy of each model, gives the agent fresh connections to LiteLLM, warms the models, and plays two real turns through the agent, so the first visitor's turn stays under the agent's 20-second limit. |
 | `admin-password` | Sets the `platform-admin` password ([below](#run-the-demo-from-a-mac)) |
 
 **Delete everything.** Delete the EFS mount targets, the file system, and the `blackjack-booth-efs` security group, then:

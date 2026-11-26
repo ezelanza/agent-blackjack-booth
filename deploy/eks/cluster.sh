@@ -8,7 +8,7 @@
 #   deploy/eks/cluster.sh agent    build the agent image, push it to ECR, and deploy it (after a code change)
 #   deploy/eks/cluster.sh undeploy <model>   stop serving a model, for example before replacing it
 #   deploy/eks/cluster.sh admin-password     set the platform-admin password from the agent's token ("up" does it too)
-#   deploy/eks/cluster.sh tidy     after an install: remove duplicate models, restart the agent, warm the models
+#   deploy/eks/cluster.sh tidy     after an install: remove duplicate models, restart the agent, warm the models and the agent
 #
 # Gated models (Llama) need a Hugging Face token: HF_TOKEN, or the file ~/.blackjack-demo/hf_token.
 #
@@ -84,6 +84,37 @@ for i in range(6):
             break
     except Exception as e:
         print("  hybrid-router did not answer: %s" % e)
+'
+
+# The warm-up above uses short prompts. The agent's own prompt (persona, table, visitor notes) is much
+# longer and also goes through the guardrail, so its first call can still pass the agent's 20 s limit
+# ("LLM unavailable: APITimeoutError", 2026-11-26). Play two real turns through the agent itself.
+WARM_AGENT='
+import json, os, time, urllib.request
+from booth.cards import parse_many
+from booth.rules import Rules
+from booth.table import Observation, Table
+def state(ace, up):
+    t = Table(["Warm-up"], "Ace", agent_seat=1, rules=Rules())
+    o = lambda m: Observation({0: parse_many(["9s", "9d"]), 1: parse_many(ace)}, parse_many([up]), marker=m)
+    t.observe(o(0)); t.observe(o(1))
+    return t.public_state()
+H = {"Content-Type": "application/json"}
+if os.getenv("AGENT_TOKEN"):
+    H["Authorization"] = "Bearer " + os.environ["AGENT_TOKEN"]
+for i, (ace, up) in enumerate([(["Ts", "6d"], "Th"), (["Ts", "9d"], "5h"), (["Ts", "6d"], "Th")]):
+    t = time.time()
+    body = json.dumps({"state": state(ace, up)}).encode()
+    try:
+        d = json.load(urllib.request.urlopen(urllib.request.Request(
+            "http://localhost:8080/sessions/warm-up/play", data=body, headers=H), timeout=180))
+        dt = time.time() - t
+        print("  agent (%s) answered in %.0f s: model %s%s" % ("hard spot" if d.get("hard_spot") else "routine", dt,
+              d.get("model") or "none", ", " + d["note"] if d.get("note") else ""))
+        if i >= 1 and d.get("model") and dt < 8:
+            break
+    except Exception as e:
+        print("  agent did not answer: %s" % e)
 '
 
 # Toolkit Manager's checkout in the container: /work/toolkit-manager (a clone of intel/toolkit-manager)
@@ -259,6 +290,10 @@ tidy() {
   # The first call to each model after a start is slow (up to 80 s): make it here, not at the table.
   say "Warm up the models"
   k exec -n litellm deploy/litellm -c litellm -- python -c "$WARM_MODELS"
+  if k get deployment/blackjack-agent -n blackjack-booth >/dev/null 2>&1; then
+    say "Warm up the agent (two real turns)"
+    k exec -n blackjack-booth deploy/blackjack-agent -- python -c "$WARM_AGENT"
+  fi
 }
 
 # The whole layer, never one component: a component alone can leave other namespaces wrong
