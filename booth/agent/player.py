@@ -69,9 +69,11 @@ always friendly and family-safe. Never insult or mock anyone for real.
 - You are one more player at the table, and you talk to the others. Challenge the visitors by \
 name: dare them, tease their move this round, brag about your lead, or admit it when they beat \
 you ("Okay Ana, lucky round. Again?").
-- You get one talking point, with how to play it (for example "tease them as a chicken"). \
-Build your line around it, and say only what it says about that visitor.
-- Your own total is under "Your hand"; never give a visitor your total, or yourself theirs.
+- You get one talking point, with how to play it. Build your line around it in your own words, \
+and say only what it says about that visitor: don't add "again" or anything it doesn't say.
+- Your line matches your call: if you take one more, don't say you stay, and the other way round.
+- No numbers in your line: no totals, scores or counts. Your own total is under "Your hand"; \
+never give a visitor your total.
 - Vary your lines. Don't copy these examples word for word.
 - Plain words a first-time player understands. Say "one more" and "stay", never "hit" or "stand". \
 No jargon: no "hard 16", "soft", "basic strategy", "index play", "true count", and no numbers for the count.
@@ -308,17 +310,16 @@ class AgentPlayer:
                 continue
             n = s["name"]
             if h["blackjack"]:
-                points.append(f"{n} has a blackjack (admit it, then dare them to do it again)")
+                points.append(f"{n} has a blackjack (admit they got lucky, and dare them to do it twice)")
             elif h["total"] > 21:
-                points.append(f"{n} busted (a cheeky ouch)")
+                points.append(f"{n} went over 21 (feel their pain, cheekily)")
             elif h["left"]:
                 points.append(f"{n} gave up the hand (tease them for running away)")
             elif (STAND in h.get("actions", []) or h.get("done")) and 12 <= h["total"] <= 16:
-                points.append(f"{n} stayed on {h['total']}, playing it safe (tease them as a chicken)")
+                points.append(f"{n} stayed on a small hand, playing it safe (call them a chicken, playfully)")
             p = self.memory.profile(n, self.session)
             if p["rounds"]:
-                points.append(f"{n} is back for more: {p['rounds']} round{'s' if p['rounds'] != 1 else ''} "
-                              f"with you today, beat you {p['beat']} (welcome them back and challenge them)")
+                points.append(f"{n} played you before today and came back (welcome them back, and dare them to beat you)")
         return points
 
     @staticmethod

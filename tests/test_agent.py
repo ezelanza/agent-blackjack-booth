@@ -221,7 +221,7 @@ def test_talking_points_say_who_played_it_safe_and_who_is_back():
     obs.marker = 1                                     # Ana stayed on 12
     t.observe(obs)
     a = player()
-    assert "Ana stayed on 12, playing it safe (tease them as a chicken)" in a._talking_points(t.public_state())
+    assert "Ana stayed on a small hand, playing it safe (call them a chicken, playfully)" in a._talking_points(t.public_state())
     a.memory._save(a.memory._key("visitor", "Ana", "s1"), dict(EMPTY, rounds=2, beat=1, examples=[]))
-    assert "Ana is back for more: 2 rounds with you today, beat you 1 (welcome them back and challenge them)" \
+    assert "Ana played you before today and came back (welcome them back, and dare them to beat you)" \
         in a._talking_points(t.public_state())
