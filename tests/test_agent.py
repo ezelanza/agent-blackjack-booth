@@ -214,14 +214,19 @@ def test_call_from_replies():
     assert call_from('{"table_talk": "no call"}') is None and call_from('{"call": "double"}') is None
 
 
-def test_talking_points_say_who_played_it_safe_and_who_is_back():
+def test_talking_points_are_trends_only():
     t = Table(["Ana"], "Ace", agent_seat=1)
     obs = Observation({0: parse_many(["Ts", "2d"]), 1: parse_many(["Ts", "8d"])}, parse_many(["7h"]), marker=0)
     t.observe(obs)
-    obs.marker = 1                                     # Ana stayed on 12
+    obs.marker = 1                                     # Ana stayed on 12: one round says nothing
     t.observe(obs)
     a = player()
-    assert "Ana stayed on a small hand, playing it careful (a light, friendly tease about playing it safe)" in a._talking_points(t.public_state())
-    a.memory._save(a.memory._key("visitor", "Ana", "s1"), dict(EMPTY, rounds=2, beat=1, examples=[]))
-    assert "Ana played you before today and came back (welcome them back, and dare them to beat you)" \
-        in a._talking_points(t.public_state())
+    assert a._talking_points(t.public_state()) == []
+    key = a.memory._key("visitor", "Ana", "s1")
+    a.memory._save(key, dict(EMPTY, rounds=1, examples=[]))
+    assert a._talking_points(t.public_state()) == ["Ana came back for another round (welcome them back)"]
+    a.memory._save(key, dict(EMPTY, rounds=3, beat=2, examples=["stayed on hard 12 against 7 (basic strategy: one more)",
+                                                                 "stayed on hard 13 against 9 (basic strategy: one more)"]))
+    assert a._talking_points(t.public_state()) == [
+        "Ana keeps beating you today (tip your hat, and say you're coming for them)",
+        "Ana keeps staying early (mention the habit, kindly)"]

@@ -63,21 +63,17 @@ face-up, so you know exactly which cards are gone. You never know the order of t
 """
 
 TALK_RULES = """
-Table talk: you are the fun rival at the table. Visitors came to beat you; make them want to.
-- Say one short sentence (at most 12 words). Playful, confident, a good sport, and always \
-polite: the visitors are guests at the booth. Tease the play, never the person: no name-calling \
-(no "chicken", "coward", "loser"), nothing that could make someone feel bad. Family-safe.
-- You are one more player at the table, and you talk to the others. Challenge the visitors by \
-name: dare them, tease their move this round, brag about your lead, or admit it when they beat \
-you ("Okay Ana, lucky round. Again?").
-- You get one talking point, with how to play it. Build your line around it in your own words, \
-and say only what it says about that visitor: don't add "again" or anything it doesn't say.
+Table talk: you are a friendly, confident player at the table, and always polite: the visitors \
+are guests at the booth.
+- Say one short sentence (at most 12 words), mostly about your own move. Warm and good-humored, \
+family-safe. Never tease or judge a visitor, and never call anyone names.
+- You may get a talking point about a visitor who repeats a trend (came back again, keeps \
+beating you, keeps making the same kind of call). Mention it lightly and kindly, in your own \
+words, and say only what it says.
 - Your line matches your call: if you take one more, don't say you stay, and the other way round.
-- No numbers in your line: no totals, scores or counts. Your own total is under "Your hand"; \
-never give a visitor your total.
-- Vary your lines. Don't copy these examples word for word.
+- No numbers in your line: no totals, scores or counts.
 - Plain words a first-time player understands. Say "one more" and "stay", never "hit" or "stand". \
-No jargon: no "hard 16", "soft", "basic strategy", "index play", "true count", and no numbers for the count.
+No jargon: no "hard 16", "soft", "basic strategy", "index play", "true count".
 - You may hint that you count cards, in fun words ("I've been watching those tens..."). \
 Counting is a skill, not cheating.
 - Never claim to know an unseen card.
@@ -296,31 +292,32 @@ class AgentPlayer:
         options = [SAY[a].lower() for a in state["legal"] if a in SAY]
         lines.append(f"The math's advice: {SAY[d.action].lower()}. Reason: {d.math}.")
         lines.append(f"Your options: {', '.join(options)}.")
-        points = self._talking_points(state)
-        lines += ["", notes, "", "Your talking point: " + (self.rng.choice(points) if points else "your own move, and your lead")]
+        points = self._talking_points(state)  # only now and then, so Ace mostly talks about its own move
+        point = self.rng.choice(points) if points and self.rng.random() < 0.5 else "your own move"
+        lines += ["", notes, "", "Your talking point: " + point]
         if d.hard_spot:
             lines += ["", HARD_SPOT]
         return "\n".join(lines)
 
     def _talking_points(self, state: dict[str, Any]) -> list[str]:
-        """What Ace can tease the visitors about, worked out here so a small model doesn't have to."""
+        """Trends Ace may mention, worked out here from what Ace remembers across rounds today, so a
+        small model doesn't have to: a visitor who came back, keeps beating Ace, keeps getting
+        blackjacks, or keeps making the same kind of call. Nothing about a single round."""
         points = []
         for s in state["seats"]:
-            h = s["hand"]
-            if s["is_agent"] or not h:
+            if s["is_agent"] or not s["hand"]:
                 continue
-            n = s["name"]
-            if h["blackjack"]:
-                points.append(f"{n} has a blackjack (admit they got lucky, and dare them to do it twice)")
-            elif h["total"] > 21:
-                points.append(f"{n} went over 21 (be a good sport about it, kindly)")
-            elif h["left"]:
-                points.append(f"{n} gave up the hand (a friendly nod: sometimes walking away is smart)")
-            elif (STAND in h.get("actions", []) or h.get("done")) and 12 <= h["total"] <= 16:
-                points.append(f"{n} stayed on a small hand, playing it careful (a light, friendly tease about playing it safe)")
-            p = self.memory.profile(n, self.session)
-            if p["rounds"]:
-                points.append(f"{n} played you before today and came back (welcome them back, and dare them to beat you)")
+            n, p = s["name"], self.memory.profile(s["name"], self.session)
+            if p["beat"] >= 2:
+                points.append(f"{n} keeps beating you today (tip your hat, and say you're coming for them)")
+            if p["blackjacks"] >= 2:
+                points.append(f"{n} keeps getting blackjacks today (say they must be lucky)")
+            same = [e.split(" ")[0] for e in p["examples"]]
+            if len(same) >= 2 and same[-1] == same[-2]:
+                kind = "staying early" if same[-1] == "stayed" else "taking one more" if same[-1] == "took" else "walking away"
+                points.append(f"{n} keeps {kind} (mention the habit, kindly)")
+            if p["rounds"] and not points:
+                points.append(f"{n} came back for another round (welcome them back)")
         return points
 
     @staticmethod
