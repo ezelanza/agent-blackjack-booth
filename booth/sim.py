@@ -1,6 +1,6 @@
 """A simulated table for rehearsals and demos, with no cameras.
 
-It plays the human side of the booth: a dealer who follows the dealer screen
+It plays the human side of the booth: a dealer who follows the next step on /play
 and visitors who play (mostly basic strategy, with mistakes at a set rate).
 After every physical action it reports what the overhead camera would see, as
 the same ``Observation`` the vision pipeline produces, and draws that camera

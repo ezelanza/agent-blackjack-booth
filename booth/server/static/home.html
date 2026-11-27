@@ -43,6 +43,7 @@
   </header>
   <main id="main"></main>
 <script>
+fitScreen();
 document.getElementById("main").innerHTML = BOOTH_PAGES.map((group) => `
   <h2>${esc(group.title)}</h2>
   <div class="tiles">${group.pages.map((p) => `

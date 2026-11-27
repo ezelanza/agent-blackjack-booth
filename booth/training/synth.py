@@ -151,9 +151,9 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None, focus: 
     names = deck.cards()
     table = cv2.imread(str(deck.root / "table.jpg"))
     if table is None:
-        sys.exit("No empty-table photo yet: scan the deck on the /train page's Deck tab first.")
+        sys.exit("No empty-table photo yet: scan the deck on the Whole deck tab of /train first.")
     if len(names) < 10:
-        sys.exit(f"Only {len(names)} cards scanned; scan at least 10 (all 52 is best) on the Deck tab.")
+        sys.exit(f"Only {len(names)} cards scanned; scan at least 10 (all 52 is best) on the Whole deck tab.")
     cfg = load_config()
     zones = list(load_zones(HOME / cfg["vision"].get("zones_file", "zones.yaml"), cfg["vision"].get("zones")).values())
     regions = _regions(zones)

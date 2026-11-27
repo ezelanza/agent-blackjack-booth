@@ -51,7 +51,7 @@ def _dataset(kind: str) -> Dataset:
 
 
 def _hand(request: Request) -> dict:
-    """The hand being built on the Hand tab: its boxes so far, with names, and its cards in order."""
+    """The hand being built on the Real hands tab: its boxes so far, with names, and its cards in order."""
     st = request.app.state
     if not hasattr(st, "hand"):
         st.hand = {"known": [], "cards": []}
@@ -144,7 +144,7 @@ async def take_photo(body: PhotoIn, request: Request):
 
 @router.post("/api/train/hand/start")
 async def hand_start(request: Request):
-    """Start a new hand on the Hand tab."""
+    """Start a new hand on the Real hands tab."""
     request.app.state.hand = {"known": [], "cards": []}
     return {"cards": []}
 
@@ -205,7 +205,7 @@ async def hand_finish(request: Request):
     return {"finished": built, "cards": hand["cards"], "built": getattr(request.app.state, "hands_built", 0)}
 
 
-# ---- the Deck tab: scan each card once, then generate training photos ---------------
+# ---- the Whole deck tab: scan each card once, then generate training photos ---------------
 
 def _deck() -> Deck:
     return Deck(DATASETS / "deck")
@@ -327,7 +327,7 @@ async def empty_table(request: Request):
 
 
 class DeckStartOverIn(BaseModel):
-    photos_too: bool = False  # also delete the photos taken on the Cards and Hand tabs
+    photos_too: bool = False  # also delete the photos taken on the One card and Real hands tabs
 
 
 @router.post("/api/train/deck/start-over")

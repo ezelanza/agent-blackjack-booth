@@ -45,7 +45,7 @@
     .felt { border: 1px solid #1f8a52; background: radial-gradient(ellipse at 50% 35%, #0f7a43 0%, #0a5f33 55%, #06401f 100%);
             padding: 24px; position: relative; box-shadow: inset 0 0 60px rgba(0, 0, 0, .45); }
     .felt::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22;
-                    background: url(/intel-logo.svg) center 3% / min(20%, 320px) no-repeat; }
+                    background: url(/intel-logo.svg) left 22px top 18px / min(15%, 240px) no-repeat; }
     .felt > * { position: relative; }
     .dealer { text-align: center; padding-bottom: 20px; border-bottom: 1px solid rgba(255, 255, 255, .14); }
     .label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
@@ -104,6 +104,9 @@
     .status #what { flex: 1; border-left: 4px solid #ffd100; background: rgba(255,209,0,.10); padding: 12px 16px;
                     border-radius: 0 6px 6px 0; color: var(--text); font-size: 20px; font-weight: 500; }   /* the dealer's next step */
     .status #what:empty { display: none; }
+    /* What the camera got wrong (a misread, a card it can't place): the dealer fixes the table */
+    #alerts div { margin-top: 12px; border-left: 6px solid var(--bad); background: rgba(248,143,143,.14); padding: 10px 16px;
+                  border-radius: 0 6px 6px 0; font-size: 20px; font-weight: 500; }
     .status #deck { border-left: 4px solid var(--line); background: rgba(255,255,255,.05); padding: 12px 16px;
                     border-radius: 0 6px 6px 0; color: var(--text); font-size: 22px; white-space: nowrap; }
     .status #deck b { font-family: var(--display); font-size: 30px; }
@@ -190,6 +193,7 @@
         <div class="seats" id="seats"></div>
       </div>
       <div class="call" id="call"></div>
+      <div id="alerts"></div>
       <div class="status"><span id="what"></span><span id="deck"></span></div>
       <div class="build"><h2>Build your own agent</h2><div class="qr" id="qr"></div></div>
     </div>
@@ -227,26 +231,7 @@
 <div id="popup" onclick="closePopup()"><div class="box" id="popup-box"></div></div>
 
 <script>
-// Fill the screen, whatever its size: zoom the page up until its content just fits the screen's height
-// (and width), then let the table stretch to the bottom. Checked again on resize and every few seconds,
-// because the content grows and shrinks during a round.
-let fitZoom = 0;
-function fitScreen() {
-  const root = document.documentElement, body = document.body;
-  const overflows = () => root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1;
-  root.style.zoom = 1; body.style.minHeight = "0px";
-  let z = Math.max(1, Math.min(innerHeight / body.scrollHeight, innerWidth / 1150) * 0.97);
-  root.style.zoom = z;
-  while (z > 1 && overflows()) { z = Math.max(1, z * 0.96); root.style.zoom = z; }
-  fitZoom = z;
-  body.style.minHeight = `${Math.floor(innerHeight / z) - 1}px`;
-}
-addEventListener("load", fitScreen);
-addEventListener("resize", fitScreen);
-setInterval(() => {  // the round's content changed size: fit again only if it no longer fits
-  const root = document.documentElement;
-  if (root.scrollHeight > root.clientHeight + 1) fitScreen();
-}, 3000);
+fitScreen({ fill: true });  // common.js: zoom the page to fill the screen, the table stretches to the bottom
 const OUTCOME = { blackjack: "Blackjack", win: "Win", push: "Push", left: "Left", lose: "Lose", bust: "Bust" };
 const CALL = {
   hit: { big: "One more", say: "I need a card.", button: "Deal {a} a card" },
@@ -514,6 +499,7 @@ connect((v) => {
   call.innerHTML = c.html + (v.simulated ? `<button id="do" onclick="act()" ${c.button ? "" : "disabled"}>${esc(c.button || "")}</button>` : "");
   document.getElementById("what").textContent = (v.simulated ? v.last_action : "") || "";  // the real table's next step is in the big panel
   document.getElementById("deck").innerHTML = `<b>${s.cards_remaining}</b> cards left in the deck`;
+  document.getElementById("alerts").innerHTML = (s.alerts || []).map((a) => `<div>⚠ ${esc(a)}</div>`).join("");
   drawScore(s);
   drawPlayers(s);
   drawAgent(v);

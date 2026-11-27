@@ -30,11 +30,31 @@ const BASE_CSS = `
 `;
 document.head.insertAdjacentHTML("beforeend", `<style>${BASE_CSS}</style>`);
 
+// Big screens (a 4K TV, or a TV that says it is 1080p): zoom the page up so it reads from across the booth.
+// fill: true (/play, /report): zoom until the content just fits one screen, and stretch the page to the bottom;
+// it fits again on resize, and when a round makes the content taller.
+// Otherwise (pages that scroll): zoom with the screen width, from 1 at 1440 px wide.
+function fitScreen({ fill = false } = {}) {
+  const root = document.documentElement;
+  const overflows = () => root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1;
+  const fit = () => {
+    const body = document.body;
+    if (!fill) { root.style.zoom = Math.max(1, innerWidth / 1440); return; }
+    root.style.zoom = 1; body.style.minHeight = "0px";
+    let z = Math.max(1, Math.min(innerHeight / body.scrollHeight, innerWidth / 1150) * 0.97);
+    root.style.zoom = z;
+    while (z > 1 && overflows()) { z = Math.max(1, z * 0.96); root.style.zoom = z; }
+    body.style.minHeight = `${Math.floor(innerHeight / z) - 1}px`;
+  };
+  if (document.readyState === "complete") fit(); else addEventListener("load", fit);
+  addEventListener("resize", fit);
+  if (fill) setInterval(() => { if (root.scrollHeight > root.clientHeight + 1) fit(); }, 3000);
+}
+
 // Every page of the booth, for the home page (/) and the ☰ Menu on every other page.
 const BOOTH_PAGES = [
   { title: "At the booth", pages: [
     { name: "Play", url: "/play", what: "The game, for the TV: Ace's call, the scoreboard, player names, and the agent platform" },
-    { name: "Dealer", url: "/dealer", what: "The dealer's next step and any misread card" },
     { name: "Camera", url: "/camera", what: "What the overhead camera sees, with detections" },
     { name: "Report", url: "/report", what: "How many people played, how they did against Ace, and the agent's calls" },
   ] },

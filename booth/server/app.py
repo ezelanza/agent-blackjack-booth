@@ -5,9 +5,6 @@ Pages:
 - ``/``        Home: links to every page.
 - ``/play``    The game for the TV: the table, Ace's call, the scoreboard, and the agent platform.
                Its Simulation button switches between the real table and the simulated one.
-- ``/dealer``  Dealer screen: what to do next and any problem the camera found.
-               With a real table it has no inputs; the dealer only follows it. In simulated
-               mode it can pause the virtual dealer and deal one action at a time.
 - ``/camera``  What the overhead camera sees, with detections.
 - ``/train``    Set up the table: draw the zones, test detection (``tools.py``), and teach the models your
                own cards and turn marker (``training.py``). ``/setup`` and ``/detect`` redirect to its tabs.
@@ -31,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 
 from ..agent.memory import Memory
 from ..agent.player import AgentPlayer
@@ -192,7 +189,7 @@ class Booth:
                 if need and not self.thinking:
                     asyncio.create_task(self.run_agent())
                 await self.broadcast()
-            except Exception as exc:  # keep the booth alive; show the problem on the dealer screen
+            except Exception as exc:  # keep the booth alive; show the problem on /play
                 self.table.alerts.append(f"Server error: {type(exc).__name__}: {exc}")
             await asyncio.sleep(max(0.0, self.game.period - (time.monotonic() - t0)))
 
@@ -298,6 +295,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Agent Blackjack Booth", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def no_stale_pages(request, call_next):
+    """Browsers check for a newer page, script or picture on every load, so an update shows at once."""
+    response = await call_next(request)
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
 app.include_router(tools.router)
 app.include_router(training.router)
 
@@ -477,7 +483,8 @@ async def home_page():
 
 @app.get("/dealer")
 async def dealer_page():
-    return FileResponse(STATIC / "dealer.html")
+    """The dealer screen is gone: its next step and warnings are on /play."""
+    return RedirectResponse("/play")
 
 
 @app.get("/play")

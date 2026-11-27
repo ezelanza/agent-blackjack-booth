@@ -12,7 +12,7 @@ empty-table photo, finds what changed, and keeps the marker as a cut-out with it
 **Train marker** uses both. Each photo is the whole empty table, as the camera sees it, with the
 marker pasted in: mostly in and around the agent's zone, where the game looks for it, and sometimes
 elsewhere. It is turned and scaled a little, and the light, blur and noise vary. Some photos also get
-scanned cards (from the Deck tab) as distractors, and some have no marker at all, so the model also
+scanned cards (from the Whole deck tab) as distractors, and some have no marker at all, so the model also
 learns what is not a marker. Each run replaces the previous ``synth_*`` photos.
 """
 
@@ -105,7 +105,7 @@ def _paste(canvas, cut, cx: float, cy: float):
 
 
 def _card_cutouts(datasets: Path) -> list:
-    """Scanned cards from the Deck tab, as BGRA cut-outs, for distractors (none if nothing is scanned)."""
+    """Scanned cards from the Whole deck tab, as BGRA cut-outs, for distractors (none if nothing is scanned)."""
     import cv2
 
     out = []

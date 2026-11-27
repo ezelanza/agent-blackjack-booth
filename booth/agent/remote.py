@@ -55,7 +55,7 @@ class RemoteAgent:
         return d
 
     def health(self) -> dict[str, Any]:
-        """Ask the agent service's /healthz, for the check button on the dealer screen."""
+        """Ask the agent service's /healthz, for the Check agent button on /play."""
         started = time.monotonic()
         try:
             with urllib.request.urlopen(self.url + "/healthz", timeout=self.timeout_s, context=self.ssl) as resp:

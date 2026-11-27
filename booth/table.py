@@ -24,7 +24,7 @@ out. With ``rules.leave``, a visitor's cards taken away on the first two cards
 is a leave.
 
 Because there is one deck, every card is unique. A card seen twice before a
-shuffle is a misread, and the dealer screen says so.
+shuffle is a misread, and /play says so.
 """
 
 from __future__ import annotations

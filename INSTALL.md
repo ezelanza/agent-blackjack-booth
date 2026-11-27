@@ -8,7 +8,7 @@ You need:
 - This folder, `agent-blackjack-booth`.
 - A camera above the table. See [Cameras and the container](#cameras-and-the-container): on macOS and Windows the camera must be a network stream.
 
-The container holds the table side of the booth: the table state, the game and dealer screens, the camera and detection, and the simulated table. The agent runs elsewhere, and the booth reaches it with `AGENT_URL` (step 9). Until then, the booth plays the agent's math itself.
+The container holds the table side of the booth: the table state, the game screen, the camera and detection, and the simulated table. The agent runs elsewhere, and the booth reaches it with `AGENT_URL` (step 9). Until then, the booth plays the agent's math itself.
 
 ## 1. Start the booth
 
@@ -100,26 +100,26 @@ The booth reads each zone on its own, at the camera's full resolution, so every 
 
 Do this at the booth, with its table, light, and camera position. Open <http://localhost:8000/train>.
 
-**Deck (fast): the quickest way to a model for your deck**
+**Whole deck: the quickest way to a model for your deck**
 
 Photograph each card once, flat, and let the booth make the training photos. About 10 minutes at the table, then the computer works on its own.
 
-1. Open the **Deck (fast)** tab. Take every card off the table and click **Photograph the empty table**. Keep the camera and the light as they will be at the booth.
+1. Open the **Whole deck** tab. Take every card off the table and click **Photograph the empty table**. Keep the camera and the light as they will be at the booth.
 2. Lay 6 to 8 cards **face up, flat, apart** (not touching) and click **Find the cards**. Each card is cut out and shown with the name the current model guesses; if one is wrong, tap that card, then tap its right name in the grid (or Skip). Click **Save these cards**, pick them up, and lay the next ones. The page lists the cards still to scan.
 3. When all 52 are scanned (40 or more works), click **Generate training photos**. The booth deals your scanned cards into about 1,200 overlapped hands on the photo of your own table (half staggered, half in an abanico fanned around a point near the bottom), in every zone, with the light, blur and angle varied, and labels every visible corner exactly. A few minutes.
-4. Click **Train cards** under **2. Train**: about 30 to 60 minutes on the booth PC, from the current card model. Then **Use the new model**, and check it on the **Test detection** tab.
+4. Click **Train cards** under **Training and its log**: about 30 to 60 minutes on the booth PC, from the current card model. Then **Use the new model**, and check it on the **Test detection** tab.
 
 You can scan the cards anywhere (at home, on any surface: each card is cut out and straightened), and do the rest at the booth: retake the empty-table photo on the booth's table, lay 6 to 8 cards and click **Find the cards** once so it measures their size there (a new empty-table photo forgets the old size), draw the zones on the **Zones** tab, then generate. A dark surface, like the booth's green mat, makes white cards easiest to find.
 
-Generating again replaces the generated photos (`synth_*`) and keeps your own. Real photos from the **Hand** tab are trained together with the generated ones, so a few of them help with what your camera does that a generated photo can't.
+Generating again replaces the generated photos (`synth_*`) and keeps your own. Real photos from the **Real hands** tab are trained together with the generated ones, so a few of them help with what your camera does that a generated photo can't.
 
-Changing to a different deck? Click **Start over with a new deck** first. It deletes the scanned cards and their generated photos, and the next card training starts from the model that came with the booth instead of from the old deck (the trained one is kept as `cards.replaced-<time>.pt`). The empty-table photo stays. Tick **also delete the Cards and Hand tab photos** to remove those too. The booth keeps the current card model until you train and click **Use the new model**.
+Changing to a different deck? Click **Start over with a new deck** first. It deletes the scanned cards and their generated photos, and the next card training starts from the model that came with the booth instead of from the old deck (the trained one is kept as `cards.replaced-<time>.pt`). The empty-table photo stays. Tick **also delete the One card and Real hands tab photos** to remove those too. The booth keeps the current card model until you train and click **Use the new model**.
 
 **One card** (to add or fix a single card)
 
-The same scan as Deck (fast), one card at a time: use it when one card is missing or keeps being misread. Like the Turn marker tab, it guides you one step at a time, through **Train cards** and **Use the new model**.
+The same scan as Whole deck, one card at a time: use it when one card is missing or keeps being misread. Like the Turn marker tab, it guides you one step at a time, through **Train cards** and **Use the new model**.
 
-1. The empty table must be photographed (on this tab or on Deck (fast)).
+1. The empty table must be photographed (on this tab or on Whole deck).
 2. Pick the card in the grid. A green 1 means it is scanned already; scanning it again replaces it.
 3. Lay only that card on the table, face up, flat, and click **Scan this card**.
 4. Click **Generate training photos**, then **Train cards** (the whole deck, 30 to 60 minutes).
@@ -133,9 +133,9 @@ The same scan as Deck (fast), one card at a time: use it when one card is missin
 
 It needs a card model trained on the whole deck once. From a terminal, after the new photo: `.venv/bin/python -m booth.training.train cards --fix 7H`.
 
-**Hand** (overlapped cards from real photos)
+**Real hands** (overlapped cards from real photos)
 
-Deck (fast) and One card already generate overlapped hands, so you rarely need this tab. It builds real photos of overlapped hands, one step at a time:
+Whole deck and One card already generate overlapped hands, so you rarely need this tab. It builds real photos of overlapped hands, one step at a time:
 
 1. Clear a seat zone and click **Start a hand**.
 2. It names a card to lay, the one in the fewest hands so far. Lay it in the zone, overlapping the cards already there, with its corner (rank and suit) showing. When it says **✓ I can see the new card**, click **Add**.
@@ -149,8 +149,8 @@ One photo of the marker is enough: the booth makes the training photos from it. 
 
 1. Open the **Turn marker** tab. Clear the table and click **Photograph empty table**.
 2. Put the marker on Ace's spot, with nothing else on the table, and click **Scan the marker**. The page shows the marker it cut out.
-3. Click **Generate training photos** (about 300, a minute or two). The booth pastes your marker on the empty-table photo, mostly in and around Ace's zone, turned and scaled a little, in different light, with scanned cards around it (if the deck is scanned on Deck (fast)), and some photos with no marker at all, so the model also learns what is not a marker.
-4. Click **Train marker** under **2. Train**.
+3. Click **Generate training photos** (about 300, a minute or two). The booth pastes your marker on the empty-table photo, mostly in and around Ace's zone, turned and scaled a little, in different light, with scanned cards around it (if the deck is scanned on Whole deck), and some photos with no marker at all, so the model also learns what is not a marker.
+4. Click **Train marker** under **Training and its log**.
 
 
 Changing to a different marker object? Click **Start over with a new marker** first. It deletes the marker scan and every marker photo, and the next training starts fresh instead of from the old marker. The booth keeps the current marker model until you train the new one and click **Use the new model**.
@@ -168,7 +168,7 @@ Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and 
 
 The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [deploy/eks/README.md](deploy/eks/README.md); step 5 there runs `scripts/connect_agent.sh` on this computer. Until then, or when the agent cannot be reached, the booth plays the agent's math, and **Decided by** on `/play` says who decided.
 
-Check it: open <http://localhost:8000/dealer> and click **Check agent**. Expected: `Health: ✔ up`. After the agent's next turn, the last decision shows `✔ agent service at <host>`, and `Table talk: ✔ written by <model>` when the model answered in time.
+Check it: open <http://localhost:8000/play> and click **Check agent** under **Agent platform**. Expected: **Up** and the time. After the agent's next turn, **Decided by** names the agent service, and **Model** names the model that wrote Ace's line when it answered in time.
 
 Once it is connected, `./booth.sh start` and `restart` on Ubuntu open one Chrome window with the game, LiteLLM, and Langfuse, and print the `platform-admin` login for LiteLLM and Langfuse; `./booth.sh login` prints it any time. The password comes from the agent's token, so there is nothing to type or remember.
 

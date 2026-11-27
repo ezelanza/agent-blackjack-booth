@@ -15,7 +15,11 @@
     button { font-size: 1em; padding: .5em 1em; margin: .15em; border: 0; border-radius: .4em; background: #00a3f6; color: #fff; cursor: pointer; }
     button:disabled { background: #555; cursor: default; }
     button.secondary { background: #444; }
+    .tabs { display: flex; flex-wrap: wrap; gap: .6em 2em; margin: 0 0 .5em; }
+    .tabs .group { display: flex; align-items: center; gap: .2em; }
+    .tabs .group span { color: #999; font-size: .8em; text-transform: uppercase; letter-spacing: .06em; margin-right: .4em; }
     .tabs button { background: #444; } .tabs button.on { background: #00a3f6; }
+    #tab-help { color: #ddd; font-size: 1.05em; margin: 0 0 1em; max-width: 70em; line-height: 1.4; }
     .grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; margin: .5em 0; }
     .pick { padding: .25em 0; margin: 0; background: #333; border: 2px solid transparent; font-size: .85em; }
     .pick .card { min-width: 0; padding: .1em .15em; font-size: .9em; }
@@ -67,6 +71,12 @@
 </head>
 <body>
   <h1>Set up the table</h1>
+  <nav class="tabs">
+    <div class="group"><span>The table</span><button id="tab-zones">1 · Draw the zones</button><button id="tab-test">2 · Test detection</button></div>
+    <div class="group"><span>Teach the cards</span><button id="tab-deck">Whole deck</button><button id="tab-cards">One card</button><button id="tab-hand">Real hands</button></div>
+    <div class="group"><span>Teach the marker</span><button id="tab-marker">Turn marker</button></div>
+  </nav>
+  <div id="tab-help"></div>
   <div id="layout">
     <div id="view">
       <div id="t-view"><img id="frame" alt="waiting for the camera">
@@ -74,10 +84,9 @@
       <div id="z-view" hidden><img id="z-frame" alt="waiting for the table camera"><canvas id="z-overlay"></canvas></div>
     </div>
     <div id="side">
-      <div class="tabs"><button id="tab-zones">Zones</button><button id="tab-test">Test detection</button><button id="tab-deck">Deck (fast)</button><button id="tab-cards" class="on">One card</button><button id="tab-marker">Turn marker</button><button id="tab-hand">Hand</button></div>
 
       <section id="cards">
-        <h3>1. Scan one card at a time</h3>
+        <h3>Scan one card at a time</h3>
         <ol class="steps" id="c-steps"></ol>
         <div class="guide">
           <div class="step" id="c-step"></div>
@@ -97,7 +106,7 @@
       </section>
 
       <section id="deck" hidden>
-        <h3>1. Scan the deck, then generate photos</h3>
+        <h3>Scan the deck, then generate photos</h3>
         <div class="guide">
           <div class="step" id="d-step"></div>
           <div class="say" id="d-say"></div>
@@ -110,14 +119,14 @@
           images into thousands of overlapped hands on your own table photo, and knows where every corner is, so
           training needs about 10 minutes of your time instead of hours of photos.</div>
         <p><button id="deck-start-over" class="secondary">Start over with a new deck</button>
-          <label class="dim"><input type="checkbox" id="deck-photos-too"> also delete the Cards and Hand tab photos</label></p>
+          <label class="dim"><input type="checkbox" id="deck-photos-too"> also delete the One card and Real hands tab photos</label></p>
         <div class="dim">Deletes the scanned cards and the photos generated from them, and the next card training starts
           from the model that came with the booth, not from the old deck. The empty-table photo stays.
           The booth keeps the current card model until you train and click <b>Use the new model</b>.</div>
       </section>
 
       <section id="hand" hidden>
-        <h3>1. Build hands, card by card</h3>
+        <h3>Build hands, card by card</h3>
         <div class="guide" id="hand-guide">
           <div class="step" id="g-step"></div>
           <div class="say" id="g-say"></div>
@@ -134,11 +143,11 @@
           <button id="delete-hand" class="secondary">Delete this card's photos</button>
         </details>
         <div class="dim">Why: in a game, cards overlap. Photos of single cards don't teach the model that; these do.
-          Each photo goes into the card photos, so <b>2. Train → Train cards</b> uses them.</div>
+          Each photo goes into the card photos, so <b>Train cards</b> under Training and its log uses them.</div>
       </section>
 
       <section id="marker" hidden>
-        <h3>1. Teach the turn marker from one photo</h3>
+        <h3>Teach the turn marker from one photo</h3>
         <ol class="steps" id="m-steps"></ol>
         <div class="guide">
           <div class="step" id="m-step"></div>
@@ -196,7 +205,7 @@
       <div id="msg" class="dim"></div>
 
       <section id="train-box">
-        <h3>2. Train</h3>
+        <h3>Training and its log</h3>
         <div id="train-rows"></div>
         <pre id="log" hidden></pre>
         <button id="use" hidden>Use the new model</button>
@@ -206,6 +215,7 @@
     </div>
   </div>
 <script>
+fitScreen();
 const $ = (id) => document.getElementById(id);
 const GOAL = 30;
 const RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
@@ -258,6 +268,14 @@ function renderTraining() {
   renderSteps();
 }
 
+const TAB_HELP = {
+  zones: "Mark where the dealer's cards and each seat's cards go on the camera picture. Do this first, and again whenever the camera moves.",
+  test: "Check what the booth reads: put cards in the zones and the marker on Ace's spot. If a card or the marker is read wrong, teach it with the tabs on the right.",
+  deck: "The fastest way to teach a new deck: lay 6 to 8 cards at a time, the booth cuts each one out and makes the training photos for you.",
+  cards: "Add or fix single cards: scan one card at a time. If only one card is read wrong, fix just that card at the bottom, in about 10 minutes.",
+  hand: "Optional: real photos of overlapped hands, if the photos made on Whole deck or One card are not enough.",
+  marker: "Teach the booth your turn marker, from one photo of it on the table.",
+};
 function setTab(k) {
   if (kind === "zones" && k !== "zones" && !zonesTab.leave()) return;
   kind = k; label = k === "marker" ? "marker" : "AS"; fixPicked = false; fixThumb = "";
@@ -265,8 +283,9 @@ function setTab(k) {
   $("train-box").hidden = k === "test" || k === "zones";
   $("t-view").hidden = k === "zones"; $("z-view").hidden = k !== "zones";
   $("frame-note").hidden = k === "test";
+  $("tab-help").textContent = TAB_HELP[k];
   if (k === "zones") zonesTab.show();
-  history.replaceState(null, "", k === "cards" ? "/train" : `/train?tab=${k}`);
+  history.replaceState(null, "", k === "zones" ? "/train" : `/train?tab=${k}`);
   if (k === "test") testPoll();
   say(""); renderPickers(); renderGuide(); renderDeck(); renderSteps();
 }
@@ -278,7 +297,7 @@ $("tab-deck").onclick = () => setTab("deck");
 $("tab-marker").onclick = () => setTab("marker");
 $("deck-start-over").onclick = async () => {
   const too = $("deck-photos-too").checked;
-  if (!confirm(`Delete the scanned deck and its generated photos${too ? ", and every photo from the Cards and Hand tabs" : ""}?`)) return;
+  if (!confirm(`Delete the scanned deck and its generated photos${too ? ", and every photo from the One card and Real hands tabs" : ""}?`)) return;
   try {
     const r = await api("/api/train/deck/start-over", { photos_too: too });
     say(`Deleted ${r.scans} scanned cards, ${r.generated} generated photos${too ? ` and ${r.photos} other photos` : ""}. `
@@ -296,7 +315,7 @@ $("marker-start-over").onclick = async () => {
   poll();
 };
 
-// ---- the Hand tab's guide: one instruction and one button at a time ----------------
+// ---- the Real hands tab's guide: one instruction and one button at a time ----------------
 const HAND_GOAL = 5, HAND_MAX = 4;
 let handOn = false, picked = false, seen = { new_boxes: 0, problem: null }, lastSaved = null;
 let suggestedFor = null;  // the card count the current suggestion was made for: it stays until that card is added
@@ -347,7 +366,7 @@ function renderGuide() {
   const ready = Object.values(hands).filter((v) => v >= HAND_GOAL).length;
   $("g-progress").innerHTML = `Hands built today: <b>${built}</b>` + (n ? ` · this hand: ${cards(inHand.map(asCard))}` : "")
     + ` · cards in ${HAND_GOAL}+ hands: <b>${ready}</b> of 52`
-    + (ready >= 40 ? ` · <span class="ok">ready to train: <b>2. Train → Train cards</b></span>` : "");
+    + (ready >= 40 ? ` · <span class="ok">ready to train: <b>Train cards</b> under Training and its log</span>` : "");
 }
 
 async function startHand() {
@@ -376,7 +395,7 @@ $("undo-hand").onclick = async () => {
   say(r.removed ? "Last photo deleted. If the table no longer matches the hand, finish it and start a new one." : "No photos to delete."); poll();
 };
 
-// ---- the Deck tab's guide -------------------------------------------------------------
+// ---- the Whole deck tab's guide -------------------------------------------------------------
 const ALL_CARDS = SUITS.flatMap((s) => RANKS.map((r) => r + s));
 let found = null, generating = false, foundBatch = 0;
 
@@ -424,12 +443,12 @@ function renderDeck() {
     else { second.textContent = "Retake the empty-table photo"; second.onclick = deckRetake; }
   } else if (busy || generating) {
     $("d-step").textContent = "Step 3 · generating training photos";
-    $("d-say").textContent = "Making about 1,200 photos of overlapped hands on your table. A few minutes; the log is under 2. Train.";
+    $("d-say").textContent = "Making about 1,200 photos of overlapped hands on your table. A few minutes; the log is under Training and its log.";
     main.textContent = "Generating…"; main.disabled = true;
   } else {
     $("d-step").textContent = d.generated ? "Step 4 · train" : "Step 3 · generate training photos";
     $("d-say").innerHTML = d.generated
-      ? `${d.generated} photos generated. Now click <b>Train cards</b> under 2. Train (about 30 to 60 minutes on this computer), then <b>Use the new model</b> and check it on the Test detection tab.`
+      ? `${d.generated} photos generated. Now click <b>Train cards</b> under Training and its log (about 30 to 60 minutes on this computer), then <b>Use the new model</b> and check it on the Test detection tab.`
       : "All 52 cards are scanned. Generate the training photos.";
     main.textContent = d.generated ? "Generate again" : "Generate training photos"; main.disabled = false; main.onclick = deckGenerate;
   }
@@ -495,7 +514,7 @@ async function deckGenerate() {
   setTimeout(() => { generating = false; }, 4000);
 }
 
-// One card tab: scan the picked card alone, flat on the table, with the Deck (fast) scan.
+// One card tab: scan the picked card alone, flat on the table, with the Whole deck scan.
 async function scanOne() {
   if (status && !status.deck.table) { say("Photograph the empty table first.", "bad"); return; }
   const r = await api("/api/train/deck/find", {});
@@ -536,7 +555,7 @@ function markerSteps(s) {
       say: "About 300 photos: your marker all around Ace's spot, turned, in different light, with cards around it, and some photos without it. A minute or two.",
       button: "Generate training photos", busyText: "Generating…", run: () => api("/api/train/marker/generate", { n: 300 }) },
     { title: "Train the marker", done: t.marker_trained > t.marker_generated, busy: running(s, "marker"),
-      say: "10 to 30 minutes on this computer; the booth keeps working. The log is under 2. Train.",
+      say: "10 to 30 minutes on this computer; the booth keeps working. The log is under Training and its log.",
       button: "Train marker", busyText: "Training…", run: () => trainKind("marker") },
     { title: "Use the new model", done: t.models_used > t.marker_trained,
       say: "Load the new marker model, then check it on the Test detection tab with the Marker confidence slider.",
@@ -551,14 +570,14 @@ function cardSteps(s) {
       button: "Photograph the empty table", run: deckTable },
     { title: "Scan the cards you want to add or fix", done: n >= 10 && (oneScanDone || t.cards_generated > t.cards_scan),
       say: `Pick a card in the grid below (green 1: scanned already; scanning again replaces it), lay <b>only that card</b> on the table, face up, flat, and click Scan. ${n} of 52 scanned.`
-           + (n < 10 ? " Scan at least 10 before generating (all 52 is best; Deck (fast) does 6 to 8 at once)." : " When you're done, click Done scanning."),
+           + (n < 10 ? " Scan at least 10 before generating (all 52 is best; Whole deck does 6 to 8 at once)." : " When you're done, click Done scanning."),
       button: `Scan ${label}`, run: scanOne,
       second: n >= 10 ? { text: "Done scanning", run: async () => { oneScanDone = true; } } : null },
     { title: "Generate training photos", done: t.cards_generated > t.cards_scan, busy: running(s, "generate"),
       say: "About 1,200 photos: your scanned cards dealt into overlapped hands on your table. A few minutes.",
       button: "Generate training photos", busyText: "Generating…", run: deckGenerate },
     { title: "Train cards", done: t.cards_trained > t.cards_generated, busy: running(s, "cards"),
-      say: "Teaches the whole deck at once, from the current card model: 30 to 60 minutes on the booth PC. The log is under 2. Train.",
+      say: "Teaches the whole deck at once, from the current card model: 30 to 60 minutes on the booth PC. The log is under Training and its log.",
       button: "Train cards", busyText: "Training…", run: () => trainKind("cards") },
     { title: "Use the new model", done: t.models_used > t.cards_trained,
       say: "Load the new card model, then check it on the Test detection tab.", button: "Use the new model", run: useModel },
@@ -581,7 +600,7 @@ function drawSteps(prefix, steps, kindForFailure) {
   const x = steps[now];
   main.hidden = false;
   $(`${prefix}-step`).textContent = `Step ${now + 1} of ${steps.length} · ${x.title}`;
-  const fail = x.busy === undefined ? "" : (failed(status, kindForFailure[now]) ? " <span class=\"bad\">The last run failed: see the log under 2. Train.</span>" : "");
+  const fail = x.busy === undefined ? "" : (failed(status, kindForFailure[now]) ? " <span class=\"bad\">The last run failed: see the log under Training and its log.</span>" : "");
   $(`${prefix}-say`).innerHTML = x.say + fail;
   main.textContent = x.busy ? x.busyText : x.button;
   main.disabled = !!x.busy || stepBusy;
@@ -608,7 +627,7 @@ function fixSteps(s) {
            + "Use the physical card the booth will play with: this new photo replaces the old one.",
       button: `Photograph ${label}`, run: async () => { const r = await scanOne(); fixThumb = r ? r.thumb : ""; } },
     { title: `Retrain just ${label}`, done: fixPicked && shot > 0 && t.cards_trained > shot, busy: running(s, "cards-fix"),
-      say: `About 10 minutes on this computer, and the rest of the deck stays as it is. The booth keeps working. The log is under 2. Train.`,
+      say: `About 10 minutes on this computer, and the rest of the deck stays as it is. The booth keeps working. The log is under Training and its log.`,
       button: `Retrain just ${label}`, busyText: "Retraining…",
       run: () => api("/api/train/run", { kind: "cards", fix: label }).then(() => say(`Retraining ${label}.`, "ok")) },
     { title: "Use the new model", done: fixPicked && t.cards_trained > shot && t.models_used > t.cards_trained,
@@ -913,13 +932,13 @@ async function testPoll() {
 async function poll() {
   try { status = await api("/api/train/status"); renderPickers(); renderTraining(); renderGuide(); renderDeck(); renderSteps(); } catch (e) {}
 }
-// Before a hand is started, the Hand tab shows the plain camera ("view" has no boxes to propose).
+// Before a hand is started, the Real hands tab shows the plain camera ("view" has no boxes to propose).
 setInterval(() => { if (kind === "zones") return; $("frame").src = kind === "test" ? `/camera/annotated.jpg?t=${Date.now()}` : `/api/train/preview.jpg?kind=${(kind === "hand" && !handOn) || kind === "deck" || kind === "cards" ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
 setInterval(poll, 2000);
 setInterval(() => { if (kind === "test") testPoll(); }, 500);
 poll();
 renderPickers();
-{ const tab = new URLSearchParams(location.search).get("tab"); if (["zones", "test", "deck", "marker", "hand"].includes(tab)) setTab(tab); }
+{ const tab = new URLSearchParams(location.search).get("tab"); setTab(["test", "deck", "cards", "marker", "hand"].includes(tab) ? tab : "zones"); }
 </script>
 </body>
 </html>

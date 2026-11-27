@@ -13,9 +13,8 @@
       --display: "intelOneDisplay", "IntelOne Display", "intelOneText", "IntelOne Text", system-ui, -apple-system, "Segoe UI", sans-serif;
       --body: "intelOneText", "IntelOne Text", system-ui, -apple-system, "Segoe UI", sans-serif;
     }
-    /* Sized for a big monitor: everything is in rem, and the root size follows the screen width
-       (about 19 px on a 1080p screen, 38 px on 4K), so the page fills the screen at any size. */
-    html { font-size: clamp(15px, 1vw, 48px); }
+        html { font-size: 16px; }   /* fitScreen (common.js) zooms the page to fill the screen */
+    body { display: flex; flex-direction: column; } main { flex: 1; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); font-size: 1rem; }
     header { display: flex; align-items: center; gap: 1rem; padding: 1rem 2.5vw; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -47,7 +46,7 @@
     details.note { color: var(--dim); font-size: 0.75rem; margin-top: 0.4rem; line-height: 1.4; }
     details.note summary { cursor: pointer; }
     .empty { color: var(--muted); padding: 2rem 0; font-size: 1.4rem; }
-    @media (max-width: 900px) { .tiles, .cols { grid-template-columns: 1fr 1fr; } html { font-size: 15px; } }
+    @media (max-width: 900px) { .tiles, .cols { grid-template-columns: 1fr 1fr; } }
   </style>
 </head>
 <body>
@@ -153,6 +152,7 @@ $("reset").onclick = async () => {
     load();
   } catch (e) { msg(e.message, true); }
 };
+fitScreen({ fill: true });
 load();
 setInterval(load, 10000);
 </script>
