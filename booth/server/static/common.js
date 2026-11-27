@@ -30,25 +30,45 @@ const BASE_CSS = `
 `;
 document.head.insertAdjacentHTML("beforeend", `<style>${BASE_CSS}</style>`);
 
-// Big screens (a 4K TV, or a TV that says it is 1080p): zoom the page up so it reads from across the booth.
-// fill: true (/play, /report): zoom until the content just fits one screen, and stretch the page to the bottom;
-// it fits again on resize, and when a round makes the content taller.
+// Big screens (a 4K TV, or a TV that says it is 1080p): make the page big enough to read from across the booth.
+// fill: true (/play, /report): scale the whole page so its content just fits one screen, and stretch it to the
+// bottom. It is measured at the width it will have, so long lines that wrap are counted, and fitted again on
+// resize and when a round makes the content taller. A scale (not zoom) keeps the measuring exact.
 // Otherwise (pages that scroll): zoom with the screen width, from 1 at 1440 px wide.
 function fitScreen({ fill = false } = {}) {
   const root = document.documentElement;
-  const overflows = () => root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1;
+  let z = 1;
+  const contentHeight = (scale) => {  // the page's natural height, laid out at the width it gets at this scale
+    const body = document.body;
+    body.style.width = `${innerWidth / scale}px`;
+    body.style.minHeight = "0px";
+    return body.scrollHeight;
+  };
   const fit = () => {
     const body = document.body;
     if (!fill) { root.style.zoom = Math.max(1, innerWidth / 1440); return; }
-    root.style.zoom = 1; body.style.minHeight = "0px";
-    let z = Math.max(1, Math.min(innerHeight / body.scrollHeight, innerWidth / 1150) * 0.97);
-    root.style.zoom = z;
-    while (z > 1 && overflows()) { z = Math.max(1, z * 0.96); root.style.zoom = z; }
-    body.style.minHeight = `${Math.floor(innerHeight / z) - 1}px`;
+    let lo = 1, hi = Math.max(1, innerWidth / 1150);
+    if (contentHeight(1) > innerHeight) hi = 1;  // too tall even at normal size: leave it, the page scrolls
+    for (let i = 0; i < 14 && hi - lo > 0.005; i++) {
+      const mid = (lo + hi) / 2;
+      if (contentHeight(mid) * mid <= innerHeight * 0.98) lo = mid; else hi = mid;
+    }
+    z = lo;
+    contentHeight(z);
+    body.style.transformOrigin = "0 0";
+    body.style.transform = z > 1 ? `scale(${z})` : "";
+    body.style.minHeight = `${Math.floor(innerHeight / z)}px`;
+    root.style.overflow = z > 1 ? "hidden" : "";
   };
   if (document.readyState === "complete") fit(); else addEventListener("load", fit);
   addEventListener("resize", fit);
-  if (fill) setInterval(() => { if (root.scrollHeight > root.clientHeight + 1) fit(); }, 3000);
+  if (fill) setInterval(() => {  // the content grew past the screen, or shrank a lot: fit again
+    const body = document.body;
+    body.style.minHeight = "0px";
+    const natural = body.scrollHeight;
+    body.style.minHeight = `${Math.floor(innerHeight / z)}px`;
+    if (natural * z > innerHeight + 1 || (z < innerWidth / 1150 && natural * z < innerHeight * 0.85)) fit();
+  }, 3000);
 }
 
 // Every page of the booth, for the home page (/) and the ☰ Menu on every other page.
