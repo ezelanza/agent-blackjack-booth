@@ -44,8 +44,8 @@
     /* Green felt, with the Intel logo printed faintly in the middle, like a casino table's logo. */
     .felt { border: 1px solid #1f8a52; background: radial-gradient(ellipse at 50% 35%, #0f7a43 0%, #0a5f33 55%, #06401f 100%);
             padding: 24px; position: relative; box-shadow: inset 0 0 60px rgba(0, 0, 0, .45); }
-    .felt::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .13;
-                    background: url(/intel-logo.svg) center 58% / min(34%, 520px) no-repeat; }
+    .felt::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22;
+                    background: url(/intel-logo.svg) center 3% / min(20%, 320px) no-repeat; }
     .felt > * { position: relative; }
     .dealer { text-align: center; padding-bottom: 20px; border-bottom: 1px solid rgba(255, 255, 255, .14); }
     .label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
@@ -227,15 +227,26 @@
 <div id="popup" onclick="closePopup()"><div class="box" id="popup-box"></div></div>
 
 <script>
-// The page is laid out for a 1080p screen. On a bigger one (a 4K TV shows it at the same pixel size,
-// using half the screen), zoom everything up in proportion, and keep the page exactly one screen tall.
+// Fill the screen, whatever its size: zoom the page up until its content just fits the screen's height
+// (and width), then let the table stretch to the bottom. Checked again on resize and every few seconds,
+// because the content grows and shrinks during a round.
+let fitZoom = 0;
 function fitScreen() {
-  const zoom = Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080));
-  document.documentElement.style.zoom = zoom;
-  document.body.style.minHeight = `${innerHeight / zoom}px`;
+  const root = document.documentElement, body = document.body;
+  const overflows = () => root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1;
+  root.style.zoom = 1; body.style.minHeight = "0px";
+  let z = Math.max(1, Math.min(innerHeight / body.scrollHeight, innerWidth / 1150) * 0.97);
+  root.style.zoom = z;
+  while (z > 1 && overflows()) { z = Math.max(1, z * 0.96); root.style.zoom = z; }
+  fitZoom = z;
+  body.style.minHeight = `${Math.floor(innerHeight / z) - 1}px`;
 }
-fitScreen();
+addEventListener("load", fitScreen);
 addEventListener("resize", fitScreen);
+setInterval(() => {  // the round's content changed size: fit again only if it no longer fits
+  const root = document.documentElement;
+  if (root.scrollHeight > root.clientHeight + 1) fitScreen();
+}, 3000);
 const OUTCOME = { blackjack: "Blackjack", win: "Win", push: "Push", left: "Left", lose: "Lose", bust: "Bust" };
 const CALL = {
   hit: { big: "One more", say: "I need a card.", button: "Deal {a} a card" },
