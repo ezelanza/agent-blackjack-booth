@@ -499,6 +499,8 @@ async def status(request: Request):
                   "cards_trained": _mtime(HOME / "models" / "cards.pt"),
                   "models_used": getattr(request.app.state, "models_used_at", STARTED)},
         "deck": {"scanned": _deck().cards(), "table": (_deck().root / "table.jpg").exists(),
+                 # when each card was last photographed: /train asks for a new photo before fixing one card
+                 "scan_times": {c: _mtime(_deck().root / f"{c}.png") for c in _deck().cards()},
                  "size_known": bool(_deck().card_height_px()),
                  "generated": sum(1 for _ in (DATASETS / "cards").glob("images/*/synth_*.jpg"))},
         "hand": {"cards": _hand(request)["cards"], "built": getattr(request.app.state, "hands_built", 0)},

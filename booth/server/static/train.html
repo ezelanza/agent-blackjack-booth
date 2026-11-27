@@ -63,10 +63,13 @@
           <button class="secondary" id="c-second" hidden></button>
         </div>
         <div class="grid" id="card-grid"></div>
+        <h3>Only one card read wrong? Fix just that card</h3>
+        <ol class="steps" id="f-steps"></ol>
         <div class="guide" id="fix-box">
-          <div class="step">Only one card wrong?</div>
-          <div class="say" id="fix-say"></div>
-          <button class="main" id="fix-one"></button>
+          <div class="step" id="f-step"></div>
+          <div class="say" id="f-say"></div>
+          <div id="f-thumb"></div>
+          <button class="main" id="f-main"></button>
         </div>
       </section>
 
@@ -164,7 +167,7 @@ function renderPickers() {
   }).join("")).join("");
   $(kind === "hand" ? "hand-grid" : "card-grid").innerHTML = grid;
   $(kind === "hand" ? "card-grid" : "hand-grid").innerHTML = "";
-  document.querySelectorAll(".pick").forEach((b) => b.onclick = () => { label = b.dataset.label; picked = true; renderPickers(); renderGuide(); renderSteps(); });
+  document.querySelectorAll(".pick").forEach((b) => b.onclick = () => { if (b.dataset.label !== label) fixThumb = ""; label = b.dataset.label; picked = true; if (kind === "cards") fixPicked = true; renderPickers(); renderGuide(); renderSteps(); });
 }
 
 function renderTraining() {
@@ -191,7 +194,7 @@ function renderTraining() {
 }
 
 function setTab(k) {
-  kind = k; label = k === "marker" ? "marker" : "AS";
+  kind = k; label = k === "marker" ? "marker" : "AS"; fixPicked = false; fixThumb = "";
   for (const t of ["deck", "cards", "hand", "marker"]) { $(t).hidden = k !== t; $(`tab-${t}`).classList.toggle("on", k === t); }
   say(""); renderPickers(); renderGuide(); renderDeck(); renderSteps();
 }
@@ -427,6 +430,7 @@ async function scanOne() {
   const saved = await api("/api/train/deck/save", { names: [label] });
   const g = r.cards[0].guess;
   say(`Scanned ${label}. ${saved.scanned.length} of 52 scanned.` + (g && g !== label ? ` (The current model read it as ${g}; saved as ${label}.)` : ""), "ok");
+  return r.cards[0];
 }
 
 
@@ -516,24 +520,37 @@ async function runStep(x) {
   try { await x.run(); } catch (e) { say(e.message, "bad"); }
   stepBusy = false; await poll();
 }
-// Retrain just the picked card: rescan it, then a short training on hands with that card plus a sample of the rest.
+// Fix one card: pick it, take a NEW photo of it (retraining on the old photo would learn the same thing
+// again), then a short training on hands that all include it, plus a sample of the rest of the deck.
+let fixPicked = false, fixThumb = "";
+function fixSteps(s) {
+  const t = s.times, shot = (s.deck.scan_times || {})[label] || 0;
+  return [
+    { title: "Pick the card that's read wrong", done: fixPicked,
+      say: "Click the card in the grid above that the booth reads wrong (check it on /detect).",
+      button: "Pick it in the grid above", run: async () => say("Click the card in the grid above.", "") },
+    { title: `Take a new photo of ${label}`, done: fixPicked && shot > t.cards_trained,
+      say: `Lay <b>only ${esc(label)}</b> on the empty table, face up and flat, under the booth's light. `
+           + "Use the physical card the booth will play with: this new photo replaces the old one.",
+      button: `Photograph ${label}`, run: async () => { const r = await scanOne(); fixThumb = r ? r.thumb : ""; } },
+    { title: `Retrain just ${label}`, done: fixPicked && shot > 0 && t.cards_trained > shot, busy: running(s, "cards-fix"),
+      say: `About 10 minutes on this computer, and the rest of the deck stays as it is. The booth keeps working. The log is under 2. Train.`,
+      button: `Retrain just ${label}`, busyText: "Retraining…",
+      run: () => api("/api/train/run", { kind: "cards", fix: label }).then(() => say(`Retraining ${label}.`, "ok")) },
+    { title: "Use the new model", done: fixPicked && t.cards_trained > shot && t.models_used > t.cards_trained,
+      say: `Load the new card model, then check ${esc(label)} on /detect.`, button: "Use the new model", run: useModel },
+  ];
+}
 function renderFix() {
   if (!status || kind !== "cards") return;
-  const s = status, scanned = s.deck.scanned.includes(label), job = s.job;
-  const busy = job && job.running, fixing = busy && job.kind === "cards-fix";
-  const trained = s.times.cards_trained > 0;
-  $("fix-say").innerHTML = fixing ? "Retraining… about 10 minutes on this computer. The log is under 2. Train."
-    : !trained ? "Train the whole deck once first, then you can fix single cards here."
-    : !scanned ? `Pick the card that's read wrong, then scan it again in the steps above (${esc(label)} isn't scanned yet).`
-    : `Rescan ${esc(label)} in the steps above if it changed, then retrain just this card: about 10 minutes, and the rest of the deck stays as it is. Then click Use the new model.`;
-  const b = $("fix-one");
-  b.textContent = fixing ? "Retraining…" : `Retrain just ${label}`;
-  b.disabled = !!busy || !scanned || !trained || stepBusy;
-  b.onclick = () => runStep({ run: async () => {
-    if (!confirm(`Retrain just ${label}? About 10 minutes; the booth keeps working.`)) return;
-    await api("/api/train/run", { kind: "cards", fix: label });
-    say(`Retraining ${label}.`, "ok");
-  } });
+  if (!(status.times.cards_trained > 0)) {
+    $("f-steps").innerHTML = "";
+    $("f-step").textContent = "";
+    $("f-say").innerHTML = "Train the whole deck once first (steps above), then you can fix single cards here.";
+    $("f-main").hidden = true; $("f-thumb").innerHTML = ""; return;
+  }
+  drawSteps("f", fixSteps(status), [null, null, "cards-fix", null]);
+  $("f-thumb").innerHTML = fixThumb ? `<img src="${fixThumb}" alt="the new photo of ${esc(label)}" style="max-height:110px;margin:6px 0;border:2px solid #7be38f">` : "";
 }
 
 function renderSteps() {
