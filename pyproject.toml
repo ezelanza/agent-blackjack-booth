@@ -9,6 +9,7 @@ dependencies = [
   "langchain-core>=1.0",
   "langchain-openai>=1.0",
   "pyyaml>=6",
+  "segno>=1.6",           # QR codes on /play (pure Python)
 ]
 
 [project.optional-dependencies]

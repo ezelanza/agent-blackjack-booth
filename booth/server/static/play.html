@@ -100,6 +100,12 @@
     /* sidebar */
     aside section { border-top: 1px solid var(--line); padding: 18px 0 22px; }
     aside section:first-child { border-top: 0; padding-top: 0; }
+    .build { display: flex; align-items: center; gap: 28px; margin-top: 14px; }
+    .build h2 { margin: 0; font-family: var(--display); font-size: 26px; font-weight: 700; max-width: 9em; line-height: 1.15; }
+    .qr { display: flex; gap: 28px; }
+    .qr figure { margin: 0; display: flex; align-items: center; gap: 14px; }
+    .qr img { width: 140px; height: 140px; background: #fff; border-radius: 6px; padding: 4px; }
+    .qr figcaption { font-size: 15px; line-height: 1.35; max-width: 14em; } .qr figcaption b { display: block; font-size: 18px; }
     table { width: 100%; border-collapse: collapse; font-size: 15px; }
     th { text-align: right; font-weight: 400; color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 0 0 8px; }
     th:first-child, td:first-child { text-align: left; }
@@ -174,6 +180,7 @@
       </div>
       <div class="call" id="call"></div>
       <div class="status"><span id="what"></span><span id="deck"></span></div>
+      <div class="build"><h2>Build your own agent</h2><div class="qr" id="qr"></div></div>
     </div>
 
     <aside>
@@ -440,6 +447,12 @@ function confetti(el) {
     setTimeout(() => d.remove(), 5000);
   }
 }
+
+// QR codes for the links in config.yaml (links:), drawn by the booth itself, so no internet is needed for them.
+fetch("/api/links").then((r) => r.json()).then((links) => {
+  document.getElementById("qr").innerHTML = links.map((x, i) =>
+    `<figure><img src="/api/qr/${i}.svg" alt="QR code for ${esc(x.label)}: ${esc(x.url)}"><figcaption><b>${esc(x.label)}</b>${esc(x.note)}</figcaption></figure>`).join("");
+}).catch(() => {});
 
 connect((v) => {
   const s = v.state;

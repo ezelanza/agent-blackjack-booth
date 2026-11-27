@@ -12,6 +12,14 @@ rules:
   count_bonus: 0.5       # points for a call the count changed (an index play); 0 turns it off
   leave: false           # true adds "leave" (give up the hand on the first two cards); the booth plays one more or stay
 
+links:                   # QR codes on /play, "Build your own agent"; leave out for these defaults
+  - label: "Intel® Agent Toolkit"
+    note: "Build agents like Ace"
+    url: https://github.com/intel/agent-toolkit
+  - label: "Intel® Software Catalog"
+    note: "For developers: toolkits, models, blueprints"
+    url: https://swcatalog.intel.com/developers
+
 agent:
   url: null              # agent service on Agent Toolkit, e.g. https://api.example.com/blackjack-agent; null runs it here
   use_llm: false         # with url null: true asks an LLM on the gateway; false plays the math only

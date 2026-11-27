@@ -135,6 +135,7 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 | `agent.timeout_seconds` | `20` | Time limit before the booth plays the math |
 | `rules.*` | one deck, shuffled before every round, dealer stands on soft 17 | Table rules and scoring. `rules.shuffle_every_round: false` keeps the deck going between rounds until fewer than `rules.reshuffle_below` cards are left |
 | `simulation.*` | two visitors | Pace and visitors for the simulated table |
+| `links` | Intel® Agent Toolkit (github.com/intel/agent-toolkit), Intel® Software Catalog (swcatalog.intel.com/developers) | The QR codes under the game on `/play`, "Build your own agent": a label, a note and a URL each. The booth draws them itself, no internet needed |
 
 ## Project layout
 

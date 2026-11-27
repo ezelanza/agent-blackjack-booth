@@ -300,6 +300,41 @@ async def state():
     return booth.view()
 
 
+DEFAULT_LINKS = [
+    {"label": "Intel® Agent Toolkit", "note": "Build agents like Ace", "url": "https://github.com/intel/agent-toolkit"},
+    {"label": "Intel® Software Catalog", "note": "For developers: toolkits, models, blueprints",
+     "url": "https://swcatalog.intel.com/developers"},
+]
+
+
+def _links() -> list[dict[str, str]]:
+    """The QR codes on /play: config.yaml ``links``, or the defaults."""
+    links = booth.cfg.get("links") or DEFAULT_LINKS
+    return [{"label": str(x.get("label", "")), "note": str(x.get("note", "")), "url": str(x["url"])} for x in links if x.get("url")]
+
+
+@app.get("/api/links")
+async def links():
+    return _links()
+
+
+@app.get("/api/qr/{i}.svg")
+async def qr(i: int):
+    """The QR code of configured link ``i``: only configured links, never any URL passed in."""
+    links = _links()
+    if not 0 <= i < len(links):
+        raise HTTPException(404, "no such link")
+    try:
+        import io
+
+        import segno
+    except ImportError:
+        raise HTTPException(503, "QR codes need the segno package: run ./booth.sh update")
+    buf = io.BytesIO()
+    segno.make(links[i]["url"], error="m").save(buf, kind="svg", scale=10, border=2, dark="#000000", light="#ffffff")
+    return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "max-age=3600"})
+
+
 @app.post("/api/mode/{mode}")
 async def set_mode(mode: str):
     """Switch to the real table (``camera``) or the simulated one (``simulated``)."""
