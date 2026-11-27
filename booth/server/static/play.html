@@ -16,6 +16,12 @@
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); font-size: 16px; }
+    /* Fill the screen top to bottom: the table grows, the rest keeps its size (fitScreen sets the height). */
+    body { display: flex; flex-direction: column; min-height: 100vh; }
+    main { flex: 1; }
+    main > div { display: flex; flex-direction: column; }
+    .felt { flex: 1; display: flex; flex-direction: column; }
+    .felt .seats { flex: 1; }
     button, input { font: inherit; color: inherit; }
     button { cursor: pointer; border-radius: 2px; }
 
@@ -216,6 +222,15 @@
 <div id="popup" onclick="closePopup()"><div class="box" id="popup-box"></div></div>
 
 <script>
+// The page is laid out for a 1080p screen. On a bigger one (a 4K TV shows it at the same pixel size,
+// using half the screen), zoom everything up in proportion, and keep the page exactly one screen tall.
+function fitScreen() {
+  const zoom = Math.max(1, Math.min(innerWidth / 1920, innerHeight / 1080));
+  document.documentElement.style.zoom = zoom;
+  document.body.style.minHeight = `${innerHeight / zoom}px`;
+}
+fitScreen();
+addEventListener("resize", fitScreen);
 const OUTCOME = { blackjack: "Blackjack", win: "Win", push: "Push", left: "Left", lose: "Lose", bust: "Bust" };
 const CALL = {
   hit: { big: "One more", say: "I need a card.", button: "Deal {a} a card" },
