@@ -38,7 +38,7 @@ The booth keeps its files in the `booth-data` folder, next to `booth.sh`:
 | File | What it is |
 |---|---|
 | `booth-data/config.yaml` | The settings. Created from `config.example.yaml` on the first start. |
-| `booth-data/zones.yaml` | The camera zones, saved by the setup page (step 6) |
+| `booth-data/zones.yaml` | The camera zones, saved by the **Zones** tab of `/train` (step 6) |
 | `booth-data/models/` | The detectors. The card model (`cards_openvino_model`, and `cards.pt` for training) is added on the first start; `marker_openvino_model` appears once you train the marker. |
 | `booth-data/datasets/` | Training photos from the `/train` page |
 | `booth-data/stats/` | One line per finished round, for the `/report` page. **Start over** on `/report` moves them to `stats/archive/`. |
@@ -76,7 +76,7 @@ The real table and the simulated one each keep their own names and scores until 
 
 ## 6. Mark the table
 
-This needs the camera (see [Cameras and the container](#cameras-and-the-container)). Open <http://localhost:8000/setup>. You see the camera picture.
+This needs the camera (see [Cameras and the container](#cameras-and-the-container)). Open <http://localhost:8000/train?tab=zones> (the **Zones** tab of `/train`). You see the camera picture.
 
 1. Click **Suggest zones**. The page finds the green felt and draws a dealer zone and one zone per seat.
 2. Drag each zone's corners until it covers the right spot:
@@ -109,7 +109,7 @@ Photograph each card once, flat, and let the booth make the training photos. Abo
 3. When all 52 are scanned (40 or more works), click **Generate training photos**. The booth deals your scanned cards into about 1,200 overlapped hands on the photo of your own table (half staggered, half in an abanico fanned around a point near the bottom), in every zone, with the light, blur and angle varied, and labels every visible corner exactly. A few minutes.
 4. Click **Train cards** under **2. Train**: about 30 to 60 minutes on the booth PC, from the current card model. Then **Use the new model**, and check it on the **Test detection** tab.
 
-You can scan the cards anywhere (at home, on any surface: each card is cut out and straightened), and do the rest at the booth: retake the empty-table photo on the booth's table, lay 6 to 8 cards and click **Find the cards** once so it measures their size there (a new empty-table photo forgets the old size), draw the zones on `/setup`, then generate. A dark surface, like the booth's green mat, makes white cards easiest to find.
+You can scan the cards anywhere (at home, on any surface: each card is cut out and straightened), and do the rest at the booth: retake the empty-table photo on the booth's table, lay 6 to 8 cards and click **Find the cards** once so it measures their size there (a new empty-table photo forgets the old size), draw the zones on the **Zones** tab, then generate. A dark surface, like the booth's green mat, makes white cards easiest to find.
 
 Generating again replaces the generated photos (`synth_*`) and keeps your own. Real photos from the **Hand** tab are trained together with the generated ones, so a few of them help with what your camera does that a generated photo can't.
 
@@ -202,7 +202,7 @@ Open `http://<booth-pc>:8000`, with the computer's IP address, from any device o
 | `command not found: pytest` | Activate the environment again: `source .venv/bin/activate` |
 | `Cannot connect to the Docker daemon` | Start Docker Desktop, or the Docker service on Linux (`sudo systemctl start docker`), and run the command again. |
 | The booth is not `healthy` | Read the log: `./booth.sh logs`. A typing error in `booth-data/config.yaml` stops the booth from starting. |
-| The setup page shows no picture | Wait a few seconds. If it stays empty, the container cannot reach the camera: see [Cameras and the container](#cameras-and-the-container). |
+| The **Zones** tab shows no picture | Wait a few seconds. If it stays empty, the container cannot reach the camera: see [Cameras and the container](#cameras-and-the-container). |
 | **Suggest zones** says no felt was found | Point the camera so the green felt fills most of the picture, and turn on more light. |
 | Other devices cannot open the pages | Use the computer's IP address, not `localhost`, and check the firewall allows port 8000. |
 

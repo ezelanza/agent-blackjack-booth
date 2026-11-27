@@ -2,7 +2,7 @@
 
 Usage: python scripts/check_camera.py [config.yaml]
 
-Draw the zones first on the /setup page. Lay cards in each seat zone and in
+Draw the zones first on the Zones tab of /train. Lay cards in each seat zone and in
 the dealer zone, put the turn marker in front of a seat, and adjust the zones
 until every card and the marker's seat print correctly.
 """

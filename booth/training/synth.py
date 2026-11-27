@@ -158,7 +158,7 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None, focus: 
     zones = list(load_zones(HOME / cfg["vision"].get("zones_file", "zones.yaml"), cfg["vision"].get("zones")).values())
     regions = _regions(zones)
     if not regions:
-        sys.exit("No zones: draw them on /setup first.")
+        sys.exit("No zones: draw them on the Zones tab of /train first.")
     card_h = deck.card_height_px()
     if not card_h:
         sys.exit("The cards' size on this table isn't known yet: lay 6 to 8 cards and click Find the cards once "

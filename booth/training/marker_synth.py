@@ -140,7 +140,7 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None) -> int:
     agent = zones.get(f"seat{agent_seat}")
     others = [z for name, z in zones.items() if name != "felt"]
     if not agent and not others:
-        sys.exit("No zones: draw them on /setup first.")
+        sys.exit("No zones: draw them on the Zones tab of /train first.")
     cards = _card_cutouts(datasets)
     card_h = marker.shape[0]
     deck_meta = datasets / "deck" / "deck.json"

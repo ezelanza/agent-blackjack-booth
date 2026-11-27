@@ -1,9 +1,10 @@
-"""Calibration tools, used before the booth opens:
+"""The APIs behind the Zones and Test detection tabs of /train (the "Set up the table" page):
 
-- ``/setup``   draw the camera's zones (felt, dealer, one per seat) on the live picture.
-- ``/detect``  now the Test detection tab of /train (every card and the marker found, and what each seat reads); redirects there.
+- Zones: draw the camera's zones (felt, dealer, one per seat) on the live picture.
+- Test detection: every card and the marker found, and what each seat reads.
 
-Both work in simulated mode too: the booth then opens the camera just for them.
+``/setup`` and ``/detect`` redirect to those tabs. Both work in simulated mode too: the booth then
+opens the camera just for them.
 """
 
 from __future__ import annotations
@@ -32,7 +33,8 @@ def _booth(request: Request):
 
 @router.get("/setup")
 async def setup_page():
-    return FileResponse(STATIC / "setup.html")
+    """Drawing the zones is the Zones tab of /train now."""
+    return RedirectResponse("/train?tab=zones")
 
 
 @router.get("/detect")

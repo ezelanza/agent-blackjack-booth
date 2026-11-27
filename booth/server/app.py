@@ -9,8 +9,8 @@ Pages:
                With a real table it has no inputs; the dealer only follows it. In simulated
                mode it can pause the virtual dealer and deal one action at a time.
 - ``/camera``  What the overhead camera sees, with detections.
-- ``/setup``  Draw the zones, in ``tools.py``. (``/detect`` redirects to the Test detection tab of ``/train``.)
-- ``/train``    Teach the models your own cards and turn marker, in ``training.py``.
+- ``/train``    Set up the table: draw the zones, test detection (``tools.py``), and teach the models your
+               own cards and turn marker (``training.py``). ``/setup`` and ``/detect`` redirect to its tabs.
 - ``/report``   How many people played, how they did against the agent, and the agent's calls (``stats.py``).
 
 The booth has two tables: the real one, read by the overhead camera, and a simulated one

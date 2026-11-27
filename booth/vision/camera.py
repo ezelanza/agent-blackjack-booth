@@ -157,7 +157,7 @@ class OverheadCamera(threading.Thread):
         with self.lock:
             self.frame, self.detections = frame, detections
             if not self.cards and not self.marker:
-                return  # no models yet: only pictures for /setup
+                return  # no models yet: only pictures for the Zones tab
             confident = [d for d in detections if d.conf >= self.threshold(d.label)]
             s = self.settings
             self.reading = read_frame(confident, self.zones, s.marker_reach, s.agent_seat, s.agent_marker_reach)

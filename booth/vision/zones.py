@@ -1,7 +1,7 @@
 """Overhead-camera zones: where the felt, the dealer and each seat are in the frame.
 
 Zones are polygons with points as fractions of the frame (0..1), so they do
-not depend on the camera resolution. They are drawn on the ``/setup`` page and
+not depend on the camera resolution. They are drawn on the Zones tab of ``/train`` and
 saved to ``zones.yaml`` (``vision.zones_file``). Until that file exists, the
 rectangles in ``vision.zones`` in the config are used.
 
@@ -73,7 +73,7 @@ def load_zones(path: str | Path, fallback: dict[str, Any] | None = None) -> dict
 
 
 def save_zones(path: str | Path, zones: dict[str, Zone]) -> None:
-    lines = ["# Written by the /setup page. Points are [x, y] as fractions of the frame.", "zones:"]
+    lines = ["# Written by the Zones tab of /train. Points are [x, y] as fractions of the frame.", "zones:"]
     for z in zones.values():
         lines.append(f"  {z.name}: [" + ", ".join(f"[{x:.4f}, {y:.4f}]" for x, y in z.points) + "]")
     Path(path).write_text("\n".join(lines) + "\n")
@@ -111,7 +111,7 @@ def detect_felt(frame, min_area: float = 0.05) -> list[Point] | None:
 
 
 def suggest_zones(felt: list[Point], seats: int) -> dict[str, list[Point]]:
-    """A starting layout inside the felt, to drag into place on the ``/setup`` page.
+    """A starting layout inside the felt, to drag into place on the Zones tab of ``/train``.
 
     Assumes the dealer is at the top of the frame. The dealer zone goes along
     the top edge and the seats along an arc in the lower part of the felt,

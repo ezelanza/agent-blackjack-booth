@@ -39,8 +39,7 @@ const BOOTH_PAGES = [
     { name: "Report", url: "/report", what: "How many people played, how they did against Ace, and the agent's calls" },
   ] },
   { title: "Before the booth opens", pages: [
-    { name: "Zones", url: "/setup", what: "Draw the dealer's and the seats' zones on the camera image" },
-    { name: "Test and train", url: "/train", what: "Check that cards and the turn marker are read, and teach the models your deck and marker" },
+    { name: "Set up the table", url: "/train", what: "Draw the zones, check that cards and the turn marker are read, and teach the models your deck and marker" },
   ] },
 ];
 
