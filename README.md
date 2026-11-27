@@ -104,7 +104,7 @@ A turn is a **hard spot** when the count changes the play, the math says leave (
 | Hybrid Router | Picks the model for each move. In the EKS setup: `qwen3-4b` for routine plays, `llama-3-1-8b` for hard spots | **Model**, and **Hard spot** or **Routine** |
 | Guardrails | Checks every request before the model sees it | **Guardrail: checked: content_safety** |
 | Redis | Visitor profiles and Ace's recent rounds, for one booth day | Ace's table talk |
-| Langfuse | A trace for each model call: prompt, reply, model, time | In Langfuse |
+| Langfuse | One session per booth start (`booth <date> <id>`), one trace per round (`Round 12`) with each of Ace's moves inside it (`Ace's move`, `Ace's move (hard spot)`): prompt, reply, model, time. Warm-up turns are tagged `warm-up` | In Langfuse |
 | Kubernetes on Intel® Xeon® processors | Runs the agent and the models | **Agent pod**, **Node** |
 
 ```mermaid

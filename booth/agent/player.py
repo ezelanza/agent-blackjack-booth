@@ -32,6 +32,7 @@ import json
 import os
 import random
 import re
+import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -240,7 +241,7 @@ class AgentPlayer:
         if self.llm is None:
             d.table_talk = self._stock_line(d)
             return
-        chain = TALK_PROMPT | self.llm.bind(extra_body=self._metadata(state, "play"))
+        chain = TALK_PROMPT | self.llm.bind(extra_body=self._metadata(state, d))
         math_action = d.action
         try:
             reply: AIMessage = chain.invoke({"persona": PERSONA, "table": self._table(state, d, notes)})
@@ -344,13 +345,20 @@ class AgentPlayer:
             *([f"  {x}" for x in self.memory.history(self.session)] or ["  (none yet)"]),
         ])
 
-    def _metadata(self, state: dict[str, Any], name: str) -> dict[str, Any]:
+    def _metadata(self, state: dict[str, Any], d: Decision) -> dict[str, Any]:
+        """How the call shows in Langfuse: one session per booth start (named with the day), one trace
+        per round ("Round 12"), and each of Ace's moves in that round inside it."""
         # JSON mode goes in the request body as is. Given to LangChain as response_format,
         # it switches to structured parsing, which raises on a reply cut off at max_tokens.
+        day = time.strftime("%Y-%m-%d")
+        warm_up = self.session.startswith("warm-up")
         return {"response_format": {"type": "json_object"},
-                "metadata": {"session_id": f"blackjack-booth-{self.session}",
-                             "trace_name": f"round-{state['round']}", "generation_name": name,
-                             "tags": ["blackjack-booth", f"decision:{name}"]}}
+                "metadata": {"session_id": f"booth {day} {self.session}",
+                             "trace_id": f"booth-{day}-{self.session}-round-{state['round']}",
+                             "trace_name": f"Round {state['round']}",
+                             "generation_name": "Ace's move (hard spot)" if d.hard_spot else "Ace's move",
+                             "tags": ["blackjack-booth", "warm-up" if warm_up else "booth",
+                                      "hard spot" if d.hard_spot else "routine"]}}
 
     def _stock_line(self, d: Decision) -> str:
         if d.action == LEAVE:

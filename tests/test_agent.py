@@ -66,7 +66,10 @@ def test_index_play_is_a_hard_spot_routed_to_the_reasoning_tier():
     assert d.guardrails == ["content_safety"] and d.llm_ms == 1234
     assert HARD_SPOT in gw.calls[0]["messages"][-1]["content"]
     meta = gw.calls[0]["extra_body"]["metadata"]
-    assert meta["session_id"] == "blackjack-booth-s1" and meta["trace_name"] == "round-1"
+    # how it shows in Langfuse: a session per booth start, one trace per round, Ace's moves inside it
+    assert meta["session_id"].startswith("booth ") and meta["session_id"].endswith(" s1")
+    assert meta["trace_name"] == "Round 1" and meta["trace_id"].endswith("-s1-round-1")
+    assert meta["generation_name"] == "Ace's move (hard spot)" and "hard spot" in meta["tags"]
 
 
 def test_routine_play_is_not_a_hard_spot():
