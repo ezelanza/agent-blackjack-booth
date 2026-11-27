@@ -13,34 +13,41 @@
       --display: "intelOneDisplay", "IntelOne Display", "intelOneText", "IntelOne Text", system-ui, -apple-system, "Segoe UI", sans-serif;
       --body: "intelOneText", "IntelOne Text", system-ui, -apple-system, "Segoe UI", sans-serif;
     }
+    /* Sized for a big monitor: everything is in rem, and the root size follows the screen width
+       (about 19 px on a 1080p screen, 38 px on 4K), so the page fills the screen at any size. */
+    html { font-size: clamp(15px, 1vw, 48px); }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); font-size: 16px; }
-    header { display: flex; align-items: center; gap: 16px; padding: 18px 40px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-    .brand { font-family: var(--display); font-weight: 300; font-size: 26px; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); font-size: 1rem; }
+    header { display: flex; align-items: center; gap: 1rem; padding: 1rem 2.5vw; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    .brand { font-family: var(--display); font-weight: 300; font-size: 1.8rem; }
     .brand b { font-weight: 500; color: var(--accent); }
     .spacer { flex: 1; }
-    .since { color: var(--dim); font-size: 14px; }
-    main { padding: 24px 40px 60px; max-width: 1200px; }
-    h2 { font-family: var(--display); font-weight: 300; font-size: 22px; margin: 30px 0 12px; }
-    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
-    .tile { padding: 18px 20px; border: 1px solid var(--line); background: var(--panel); }
-    .tile .n { font-family: var(--display); font-size: 44px; font-weight: 500; color: var(--accent); line-height: 1.1; }
-    .tile .what { margin-top: 6px; color: var(--muted); font-size: 15px; }
-    .tile .more { margin-top: 4px; color: var(--dim); font-size: 13px; }
-    table { border-collapse: collapse; min-width: 420px; }
-    td, th { padding: 6px 14px 6px 0; text-align: left; border-bottom: 1px solid var(--line); font-size: 15px; }
+    .since { color: var(--dim); font-size: 0.9rem; }
+    main { padding: 0.5rem 2.5vw 2rem; }
+    h2 { font-family: var(--display); font-weight: 300; font-size: 1.4rem; margin: 1.4rem 0 0.7rem; }
+    .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+    .tile { padding: 1rem 1.2rem; border: 1px solid var(--line); background: var(--panel); }
+    .tile .n { font-family: var(--display); font-size: 4rem; font-weight: 500; color: var(--accent); line-height: 1.05; }
+    .tile .what { margin-top: 0.3rem; color: var(--text); font-size: 1.15rem; }
+    .tile .more { margin-top: 0.2rem; color: var(--muted); font-size: 0.9rem; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { padding: 0.3rem 1rem 0.3rem 0; text-align: left; border-bottom: 1px solid var(--line); font-size: 0.95rem; }
     th { color: var(--dim); font-weight: 400; }
-    td.num { text-align: right; font-variant-numeric: tabular-nums; }
-    .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 10px 40px; }
-    button { font: inherit; padding: 8px 16px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 0; }
+    .cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.6rem 2.5rem; align-items: start; }
+    /* The controls are for the operator: small and quiet, so the screen shows the numbers. */
+    header button, header label { font-size: 0.75rem; opacity: 0.55; }
+    header button:hover, header label:hover { opacity: 1; }
+    button { font: inherit; padding: 0.35rem 0.8rem; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
     button:hover { border-color: var(--accent); }
-    button.main { background: #0071c5; border-color: #0071c5; }
     button.danger:hover { border-color: var(--bad); color: var(--bad); }
-    label { color: var(--muted); font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
-    .msg { margin-top: 14px; min-height: 20px; color: var(--ok); font-size: 14px; }
+    label { color: var(--muted); display: inline-flex; gap: 0.4rem; align-items: center; }
+    .msg { margin-top: 0.8rem; min-height: 1.2rem; color: var(--ok); font-size: 0.85rem; }
     .msg.bad { color: var(--bad); }
-    .note { color: var(--dim); font-size: 13px; margin-top: 8px; max-width: 900px; line-height: 1.4; }
-    .empty { color: var(--muted); padding: 30px 0; }
+    details.note { color: var(--dim); font-size: 0.75rem; margin-top: 0.4rem; line-height: 1.4; }
+    details.note summary { cursor: pointer; }
+    .empty { color: var(--muted); padding: 2rem 0; font-size: 1.4rem; }
+    @media (max-width: 900px) { .tiles, .cols { grid-template-columns: 1fr 1fr; } html { font-size: 15px; } }
   </style>
 </head>
 <body>
@@ -49,18 +56,18 @@
     <span class="since" id="since"></span>
     <div class="spacer"></div>
     <label><input type="checkbox" id="sim"> Include the simulated table <span id="sim-n"></span></label>
-    <button class="main" id="visitor">+1 stopped by</button>
+    <button id="visitor">+1 stopped by</button>
     <button id="copy">Copy summary</button>
     <button class="danger" id="reset">Start over</button>
   </header>
   <main>
     <div id="body"></div>
     <div class="msg" id="msg"></div>
-    <div class="note">Only the real table counts unless the box above is ticked. "People who played" is an estimate:
+    <details class="note"><summary>How it counts</summary>Only the real table counts unless the box above is ticked. "People who played" is an estimate:
       a new person is counted when a seat's name changes, or when a seat plays again after sitting out a round or
       after 5 minutes. Rename the seat on /play when someone sits down to make it exact. <b>+1 stopped by</b> counts
       someone who talked with you but didn't play. <b>Start over</b> moves the numbers to stats/archive on the booth
-      PC and counts from zero: use it after testing, before the booth opens.</div>
+      PC and counts from zero: use it after testing, before the booth opens.</details>
   </main>
 <script>
 const $ = (id) => document.getElementById(id);
