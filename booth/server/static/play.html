@@ -135,6 +135,7 @@
     td { padding: 10px 0; border-top: 1px solid var(--line-soft); text-align: right; font-variant-numeric: tabular-nums; font-size: 22px; }
     td.big { font-family: var(--display); font-size: 36px; font-weight: 600; }
     tr.agent td { color: var(--accent); }
+    tr.dealer td { color: var(--muted); border-top: 2px solid var(--line); }
     tr.lead td:first-child::after { content: " ★"; color: var(--gold); }
     .row-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }
     .note { color: var(--dim); font-size: 13px; }
@@ -370,7 +371,7 @@ function drawPlayers(s) {
     : `<label>Seat ${x.seat + 1}<input maxlength="20" data-seat="${x.seat}" data-name="${esc(x.name)}" value="${esc(x.name)}"></label>`).join("");
 }
 
-function drawScore(s) {
+function drawScore(s, v) {
   const visitors = s.seats.filter((x) => !x.is_agent), a = s.seats[s.agent_seat];
   const agent = visitors.reduce((t, x) => ({ beat: t.beat + x.record.lost, tie: t.tie + x.record.tie, lost: t.lost + x.record.beat }),
                                 { beat: 0, tie: 0, lost: 0 });
@@ -380,7 +381,9 @@ function drawScore(s) {
   const row = (x, r, cls = "") => `<tr class="${cls}${(x.score || 0) === top && top > 0 ? " lead" : ""}"><td>${esc(x.is_agent ? `${x.name} (agent)` : x.name)}</td>`
     + `<td class="big ${(x.score || 0) > 0 ? "pos" : (x.score || 0) < 0 ? "neg" : ""}">${pts(x.score || 0)}</td><td>${r.beat}</td><td>${r.tie}</td></tr>`;
   document.getElementById("score").innerHTML = `<tr><th>Player</th><th>Score</th><th>Wins</th><th>Ties</th></tr>`
-    + visitors.map((x) => row(x, x.record)).join("") + row(a, agent, "agent");
+    + visitors.map((x) => row(x, x.record)).join("") + row(a, agent, "agent")
+    + (v.dealer_today ? `<tr class="dealer"><td>Dealer (today)</td><td class="big ${v.dealer_today.score > 0 ? "pos" : v.dealer_today.score < 0 ? "neg" : ""}">${pts(v.dealer_today.score)}</td>`
+       + `<td>${v.dealer_today.wins}</td><td>${v.dealer_today.ties}</td></tr>` : "");
   const r = visitors[0] ? visitors[0].record : { beat: 0, tie: 0, lost: 0 };
   document.getElementById("score-note").textContent = `Win +1 · blackjack +1.5 · lose −1 · count play +0.5 · ${r.beat + r.tie + r.lost} rounds`;
 }
@@ -413,8 +416,11 @@ function drawAgent(v) {
   document.getElementById("health").innerHTML = !h ? "" : h.ok
     ? `<span class="ok">Up</span> · ${esc(h.at)}` : `<span class="bad">Unreachable</span> · ${esc(h.at)}`;
   const c = v.count;
-  document.getElementById("count").innerHTML = `<span>${esc(v.agent_name)}'s count</span><span>running <b>${signed(c.running)}</b></span>
-    <span>true <b>${signed(c.true)}</b></span><span><b>${c.remaining}</b> cards left</span>`;
+  // Ace counts the cards (Hi-Lo): plus means the cards left are rich in 10s and aces, good for the players.
+  // Shown as what it means; the true count is the small number.
+  const lean = c.true >= 1 ? "Good for the players" : c.true <= -1 ? "Good for the dealer" : "Even";
+  document.getElementById("count").innerHTML = `<span>${esc(v.agent_name)} counts the cards. The deck now:</span>`
+    + `<span><b class="${c.true >= 1 ? "pos" : c.true <= -1 ? "neg" : ""}">${lean}</b> <small title="true count">(${signed(c.true)})</small></span>`;
 }
 
 // Every card is dealt face-up from a known deck, so what is left is exact.
@@ -513,7 +519,7 @@ connect((v) => {
   document.getElementById("what").textContent = (v.simulated ? v.last_action : "") || "";  // the real table's next step is in the big panel
   document.getElementById("deck").innerHTML = `<b>${s.cards_remaining}</b> cards left in the deck`;
   document.getElementById("alerts").innerHTML = (s.alerts || []).map((a) => `<div>⚠ ${esc(a)}</div>`).join("");
-  drawScore(s);
+  drawScore(s, v);
   drawPlayers(s);
   drawAgent(v);
   drawPopup(v);

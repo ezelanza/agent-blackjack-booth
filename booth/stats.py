@@ -70,6 +70,28 @@ def record_round(mode: str, last_round: dict[str, Any], decisions: list[dict[str
                              "agent": agent, "calls": calls}, root)
 
 
+def day_totals(mode: str, root: Path = STATS, day: str | None = None) -> dict[str, Any]:
+    """The dealer's day on one table (``camera`` or ``simulated``), from every hand played today:
+    hands it won (the player lost, busted or left), tied, and lost, and its score (minus the players' points)."""
+    day = day or time.strftime("%Y-%m-%d")
+    t = {"day": day, "wins": 0, "ties": 0, "losses": 0, "score": 0.0, "hands": 0}
+    for r in _read("rounds.jsonl", root):
+        if r.get("mode") != mode or time.strftime("%Y-%m-%d", time.localtime(r["t"])) != day:
+            continue
+        for h in r["players"] + ([r["agent"]] if r.get("agent") else []):
+            o = h.get("outcome")
+            t["hands"] += 1
+            t["score"] -= h.get("points") or 0
+            if o in ("lose", "bust", "left"):
+                t["wins"] += 1
+            elif o == "push":
+                t["ties"] += 1
+            elif o in ("win", "blackjack"):
+                t["losses"] += 1
+    t["score"] = round(t["score"], 1)
+    return t
+
+
 def add_visitor(root: Path = STATS) -> int:
     """Someone stopped by without playing. Returns the total so far."""
     _append("visitors.jsonl", {"t": time.time()}, root)

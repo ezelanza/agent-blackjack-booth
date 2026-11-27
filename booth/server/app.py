@@ -70,6 +70,7 @@ class Booth:
         self.link: dict[str, Any] = {}
         self.last_sig = ""
         self.empty_table = None  # photo of the empty table, for teaching the marker on /train
+        self.dealer_day: dict[str, dict[str, Any]] = {}  # per table: the dealer's wins today, from stats
         self.mode = ""
         wanted = cfg["vision"]["mode"]
         if self.set_mode(wanted, wait_s=10) and wanted != "simulated":
@@ -250,6 +251,7 @@ class Booth:
         if t.last_round:  # for /report
             try:
                 await asyncio.to_thread(stats.record_round, self.mode, t.last_round, self.review["decisions"])
+                self.dealer_day[self.mode] = await asyncio.to_thread(stats.day_totals, self.mode)
             except OSError as exc:
                 t.alerts.append(f"Could not save the round for /report: {exc}")
         for old in [r for r in self.decisions if r < t.round_no - 3]:
@@ -257,6 +259,13 @@ class Booth:
         await asyncio.to_thread(game.agent.record_round, state)
 
     # ---- views -------------------------------------------------------------
+
+    def dealer_today(self) -> dict[str, Any]:
+        """The dealer's wins today on this table: kept across restarts and Reset scores (Start over on /report clears it)."""
+        day = self.dealer_day.get(self.mode)
+        if day is None or day["day"] != time.strftime("%Y-%m-%d"):
+            day = self.dealer_day[self.mode] = stats.day_totals(self.mode)
+        return day
 
     def view(self) -> dict[str, Any]:
         t = self.table
@@ -266,7 +275,7 @@ class Booth:
                 "count": {"running": c.running, "true": round(c.true_count, 1), "remaining": c.remaining},
                 "mode": self.mode, "simulated": self.simulated, "camera_error": self.camera_error, "paused": self.paused or self.holding(),
                 "hold_for_agent": self.hold_for_agent, "sim_paused": self.paused,
-                "awaiting": self.awaiting, "link": self.link, "turn": self.turn,
+                "awaiting": self.awaiting, "link": self.link, "turn": self.turn, "dealer_today": self.dealer_today(),
                 "last_action": getattr(self.source, "last_action", "")}
 
     async def broadcast(self) -> None:
@@ -451,7 +460,10 @@ async def report_visitor():
 @app.post("/api/report/start-over")
 async def report_start_over():
     """Archive the numbers so far (stats/archive/) and count from zero."""
-    return {"archived_to": await asyncio.to_thread(stats.start_over)}
+    archived = await asyncio.to_thread(stats.start_over)
+    booth.dealer_day.clear()  # the dealer's day counts from zero too
+    await booth.broadcast()
+    return {"archived_to": archived}
 
 
 @app.get("/camera/frame")
