@@ -33,17 +33,39 @@ def find_cards(frame, empty_table) -> list[np.ndarray]:
 
 def find_cards_explained(frame, empty_table, rejected: list | None = None) -> tuple[list[np.ndarray], dict[str, int]]:
     """find_cards, plus how many other shapes were seen and why each was left out. With ``rejected``
-    (a list), each shape left out is added to it as (x, y, w, h, reason), for the live preview."""
+    (a list), each shape left out is added to it as (x, y, w, h, reason), for the live preview.
+
+    Two ways to find a card, the second when the first finds none:
+    1. what changed since the empty-table photo (any card, any surface), and
+    2. the card's white face against a darker table (needs no empty-table photo, and keeps working
+       when the light or the camera's exposure changed since that photo).
+    """
     import cv2
 
-    why: dict[str, int] = {}
-    if empty_table is None:
-        return [], {"no empty-table photo": 1}
-    if empty_table.shape != frame.shape:
-        return [], {"the camera picture changed size since the empty-table photo": 1}
     h, w = frame.shape[:2]
-    diff = cv2.absdiff(cv2.GaussianBlur(frame, (5, 5), 0), cv2.GaussianBlur(empty_table, (5, 5), 0))
-    mask = (diff.max(axis=2) > 35).astype(np.uint8) * 255
+    why: dict[str, int] = {}
+    if empty_table is not None and empty_table.shape == frame.shape:
+        diff = cv2.absdiff(cv2.GaussianBlur(frame, (5, 5), 0), cv2.GaussianBlur(empty_table, (5, 5), 0))
+        mask = (diff.max(axis=2) > 35).astype(np.uint8) * 255
+        changed: list = []
+        quads = _card_quads(mask, w, h, why, changed)
+        if quads:
+            if rejected is not None:
+                rejected.extend(changed)
+            return quads, why
+    hsv = cv2.cvtColor(cv2.GaussianBlur(frame, (5, 5), 0), cv2.COLOR_BGR2HSV)
+    white = ((hsv[:, :, 1] < 70) & (hsv[:, :, 2] > 150)).astype(np.uint8) * 255
+    why = {}
+    quads = _card_quads(white, w, h, why, rejected)
+    if not quads and empty_table is not None and empty_table.shape != frame.shape:
+        why["the camera picture changed size since the empty-table photo"] = 1
+    return quads, why
+
+
+def _card_quads(mask, w: int, h: int, why: dict[str, int], rejected: list | None) -> list[np.ndarray]:
+    """Card-shaped blobs in a black-and-white mask, as four corners each; the rest go to ``why``."""
+    import cv2
+
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -52,6 +74,7 @@ def find_cards_explained(frame, empty_table, rejected: list | None = None) -> tu
         area = cv2.contourArea(c) / (w * h)
         if area < 0.00005:
             continue                          # specks: not worth reporting
+
         def leave_out(reason: str) -> None:
             why[reason] = why.get(reason, 0) + 1
             if rejected is not None:
@@ -74,7 +97,7 @@ def find_cards_explained(frame, empty_table, rejected: list | None = None) -> tu
             leave_out("two cards touching")
             continue
         quads.append(_order(cv2.boxPoints(rect)))
-    return quads, why
+    return quads
 
 
 def _order(pts: np.ndarray) -> np.ndarray:

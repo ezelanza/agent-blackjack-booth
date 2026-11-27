@@ -110,7 +110,7 @@ def _find_preview(request: Request):
     if empty is None:
         empty = cv2.imread(str(_deck().root / "table.jpg"))
     rejected: list = []
-    quads, why = find_cards_explained(frame, empty, rejected) if empty is not None else ([], {})
+    quads, why = find_cards_explained(frame, empty, rejected)
     line = max(2, frame.shape[1] // 480)
     scale = max(0.6, frame.shape[1] / 1600)
     for x, y, w, h, reason in rejected:
@@ -118,8 +118,7 @@ def _find_preview(request: Request):
         cv2.putText(frame, reason, (x, max(20, y - 6)), cv2.FONT_HERSHEY_SIMPLEX, scale * 0.8, (80, 80, 240), line)
     for q in quads:
         cv2.polylines(frame, [q.astype(np.int32)], True, (80, 220, 80), line + 1)
-    status = ("Photograph the empty table first" if empty is None
-              else f"{len(quads)} card{'s' if len(quads) != 1 else ''} found" if quads
+    status = (f"{len(quads)} card{'s' if len(quads) != 1 else ''} found" if quads
               else "No card found" + (f": {', '.join(why)}" if why else ": lay it flat, face up, inside the picture"))
     cv2.rectangle(frame, (0, 0), (frame.shape[1], int(48 * scale)), (0, 0, 0), -1)
     cv2.putText(frame, status, (12, int(34 * scale)), cv2.FONT_HERSHEY_SIMPLEX, scale * 1.1,
@@ -287,11 +286,10 @@ def _deck_find(request: Request) -> dict:
 
     cam = _camera(request)
     empty = request.app.state.booth.empty_table
-    if empty is None:  # after a restart, the empty-table photo is still on disk
-        empty = cv2.imread(str(_deck().root / "table.jpg"))
-        if empty is None:
-            raise HTTPException(409, "photograph the empty table first")
-        request.app.state.booth.empty_table = empty
+    if empty is None:  # after a restart, the empty-table photo is still on disk; without one, the
+        empty = cv2.imread(str(_deck().root / "table.jpg"))  # scan finds the card's white face
+        if empty is not None:
+            request.app.state.booth.empty_table = empty
     if not cam.cards:
         cam.load_detectors()
     with cam.lock:

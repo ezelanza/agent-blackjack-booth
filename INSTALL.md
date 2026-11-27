@@ -121,7 +121,7 @@ The same scan as Whole deck, one card at a time: use it when one card is missing
 
 1. The empty table must be photographed (on this tab or on Whole deck).
 2. Pick the card in the grid. A green 1 means it is scanned already; scanning it again replaces it.
-3. Lay only that card on the table, face up, flat. The picture shows what the scan sees: a green outline around the card when it is found, or a red box with the reason (too small, too big, not card-shaped, two cards touching), and the top line says how many cards it sees. When the card has a green outline, click **Scan this card**.
+3. Lay only that card on the table, face up, flat. The picture shows what the scan sees: a green outline around the card when it is found, or a red box with the reason (too small, too big, not card-shaped, two cards touching), and the top line says how many cards it sees. When the card has a green outline, click **Scan this card**. The scan finds a card by what changed since the empty-table photo, and, when that finds nothing (the light or the camera changed since the photo), by the card's white face against the darker table.
 4. Click **Generate training photos**, then **Train cards** (the whole deck, 30 to 60 minutes).
 
 **Only one card wrong?** Use the steps under the grid, **Fix just that card**. Retraining needs a new photo of the card, so the box asks for one first:
