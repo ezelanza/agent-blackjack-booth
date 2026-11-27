@@ -65,6 +65,10 @@
     .seat.busted { border-color: var(--bad); }
     .seat.agent { background: rgba(0, 199, 253, .10); border-color: rgba(0, 199, 253, .45); }
     .seat.turn { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+    /* Seats keep their size: the cards stay on one line and get smaller when a hand has many */
+    .seat { overflow: hidden; }
+    .seat .cards { white-space: nowrap; }
+    .seat.many .card { font-size: 30px; } .seat.lots .card { font-size: 23px; }
     .seat .who { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
     .seat .name { font-family: var(--display); font-size: 26px; }
     .seat .tag { font-size: 15px; color: var(--dim); }
@@ -76,7 +80,8 @@
 
     /* the agent's call */
     .call { margin-top: 20px; border: 1px solid var(--line); background: var(--panel); padding: 22px 24px;
-            display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; align-items: center; min-height: 112px; }
+            display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; align-items: center;
+            height: 320px; overflow: hidden; }   /* fixed: thinking, the call and the result all fit, so nothing above moves */
     .call.live { border-color: var(--accent); }
     .call .says { font-family: var(--display); font-size: 56px; font-weight: 700; line-height: 1.1; }
     .call.live .says { color: var(--accent); }
@@ -105,8 +110,11 @@
     .status #what { flex: 1; border-left: 4px solid #ffd100; background: rgba(255,209,0,.10); padding: 12px 16px;
                     border-radius: 0 6px 6px 0; color: var(--text); font-size: 20px; font-weight: 500; }   /* the dealer's next step */
     .status #what:empty { display: none; }
+    .status #what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* What the camera got wrong (a misread, a card it can't place): the dealer fixes the table */
-    #alerts div { margin-top: 12px; border-left: 6px solid var(--bad); background: rgba(248,143,143,.14); padding: 10px 16px;
+    /* over the bottom of the table, so a warning coming and going moves nothing */
+    #alerts { position: absolute; left: 24px; right: 24px; bottom: 16px; z-index: 2; }
+    #alerts div { margin-top: 8px; border-left: 6px solid var(--bad); background: #4a1622; padding: 10px 16px;
                   border-radius: 0 6px 6px 0; font-size: 20px; font-weight: 500; }
     .status #deck { border-left: 4px solid var(--line); background: rgba(255,255,255,.05); padding: 12px 16px;
                     border-radius: 0 6px 6px 0; color: var(--text); font-size: 22px; white-space: nowrap; }
@@ -193,9 +201,9 @@
       <div class="felt">
         <div class="dealer"><div class="label" style="font-size:18px">Dealer</div><div class="cards" id="dealer-cards"></div><div class="total" id="dealer-total"></div></div>
         <div class="seats" id="seats"></div>
+        <div id="alerts"></div>
       </div>
       <div class="call" id="call"></div>
-      <div id="alerts"></div>
       <div class="status"><span id="what"></span><span id="deck"></span></div>
       <div class="build"><h2>Build your own agent</h2><div class="qr" id="qr"></div></div>
     </div>
@@ -494,7 +502,7 @@ connect((v) => {
   const seats = document.getElementById("seats");
   seats.style.setProperty("--n", s.seats.length);
   seats.innerHTML = s.seats.map((x) => `
-    <div class="seat${x.is_agent ? " agent" : ""}${x.hand && x.hand.outcome === "bust" ? " busted" : ""}${x.is_agent && s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}">
+    <div class="seat${x.is_agent ? " agent" : ""}${x.hand && x.hand.outcome === "bust" ? " busted" : ""}${x.is_agent && s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}${x.hand && x.hand.cards.length >= 6 ? " lots" : x.hand && x.hand.cards.length >= 4 ? " many" : ""}">
       <div class="who"><span class="name">${esc(x.name)}</span>
         <span class="tag">${x.is_agent ? (s.current === x.seat ? "Turn" : "Agent") : v.simulated ? "Simulated" : "Player"}</span></div>
       ${handHtml(x.hand)}
