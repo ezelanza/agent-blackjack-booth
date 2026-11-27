@@ -90,9 +90,9 @@
     .call .next { border-left: 6px solid #ffd100; background: rgba(255,209,0,.10); padding: 12px 18px; margin-top: 12px;
                   font-family: var(--display); font-size: 34px; font-weight: 700; line-height: 1.2; color: var(--text); }
     .call .next:first-child { margin-top: 0; }
-    .call .waiting { color: var(--muted); font-family: var(--display); font-size: 22px; font-weight: 300; }
+    .call .waiting { color: var(--text); font-family: var(--display); font-size: 34px; font-weight: 400; line-height: 1.2; }
     .thinking { display: flex; align-items: center; gap: 16px; }
-    .spinner { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 3px solid var(--line-soft);
+    .spinner { width: 48px; height: 48px; flex: none; border-radius: 50%; border: 4px solid var(--line-soft);
                border-top-color: var(--accent); border-right-color: var(--accent); animation: spin .9s linear infinite; }
     .thinking.hard .spinner { border-top-color: var(--gold); border-right-color: var(--gold); }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -148,15 +148,11 @@
     .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; font-size: 14px; margin: 0; }
     .kv dt { color: var(--dim); } .kv dd { margin: 0; overflow-wrap: anywhere; }
     .ok { color: var(--ok); } .bad { color: var(--bad); }
-    .count { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 18px; color: var(--muted); margin-top: 14px; }
-    .count b { color: var(--text); font-weight: 600; font-size: 30px; font-family: var(--display); }
-    /* the round's result: who won, and Ace's count */
+    /* the round's result: who won */
     .winner { grid-column: 1 / -1; }
     .winner .who { font-family: var(--display); font-size: 50px; font-weight: 700; line-height: 1.05; color: var(--gold); }
     .winner .line { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 12px; font-size: 26px; }
     .winner .line b { font-family: var(--display); font-size: 34px; }
-    .winner .cnt { display: flex; flex-wrap: wrap; gap: 8px 30px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 22px; color: var(--muted); }
-    .winner .cnt b { color: var(--text); font-family: var(--display); font-size: 40px; font-weight: 700; }
     /* the bust chance sits on the right, next to the call, so the box stays short */
     .call .bust { grid-column: 2; grid-row: 1 / span 3; text-align: right; max-width: 12em; font-size: 20px; color: var(--text); }
     .call .bust b { display: block; font-family: var(--display); font-size: 44px; }
@@ -177,9 +173,6 @@
     #popup .p .n { font-family: var(--display); font-size: 28px; }
     #popup .p .t { font-family: var(--display); font-size: 64px; font-weight: 700; line-height: 1.1; }
     #popup .p .r { font-size: 28px; font-weight: 600; }
-    #popup .cnt { display: flex; justify-content: center; gap: 40px; margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line-soft);
-                  font-size: 22px; color: var(--muted); }
-    #popup .cnt b { color: var(--text); font-family: var(--display); font-size: 44px; font-weight: 700; }
     #popup .hint { margin-top: 18px; font-size: 16px; color: var(--dim); }
     .confetti { position: absolute; top: -20px; width: 12px; height: 18px; border-radius: 2px; opacity: .9; animation: fall linear forwards; }
     @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
@@ -235,7 +228,6 @@
           <span class="note" id="health"></span>
           <button class="btn-ghost" onclick="checkAgent()">Check agent</button>
         </div>
-        <div class="count" id="count"></div>
       </section>
     </aside>
   </main>
@@ -313,7 +305,7 @@ function routeHtml(v, answered) {
   return `<div class="route">${badge}${model}</div>`;
 }
 
-// The round's result: who won (most points; Ace counts too), each player's result, and Ace's count.
+// The round's result: who won (most points; Ace counts too), and each player's result.
 function winnerHtml(v) {
   const s = v.state, r = s.last_round;
   if (s.phase !== "results" || !r || r.round !== s.round) return "";
@@ -321,7 +313,6 @@ function winnerHtml(v) {
   const top = rs.filter((x) => x.hand.points === best).map((x) => x.name);
   const who = best < 0 ? "The dealer wins" : top.length === 1 ? `${top[0]} wins` : `Tie: ${top.join(" and ")}`;
   const line = rs.map((x) => `<span>${esc(x.name)} <b class="${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}</b></span>`).join("");
-  const c = v.count;
   return `<div class="winner"><div class="who">${esc(who)}</div>
     <div class="line"><span>Dealer <b>${r.dealer_total > 21 ? "Bust" : r.dealer_total}</b></span>${line}</div></div>`;
 }
@@ -415,12 +406,6 @@ function drawAgent(v) {
   document.getElementById("agent").innerHTML = rows.map(([key, val]) => `<dt>${key}</dt><dd>${val}</dd>`).join("");
   document.getElementById("health").innerHTML = !h ? "" : h.ok
     ? `<span class="ok">Up</span> · ${esc(h.at)}` : `<span class="bad">Unreachable</span> · ${esc(h.at)}`;
-  const c = v.count;
-  // Ace counts the cards (Hi-Lo): plus means the cards left are rich in 10s and aces, good for the players.
-  // Shown as what it means; the true count is the small number.
-  const lean = c.true >= 1 ? "Good for the players" : c.true <= -1 ? "Good for the dealer" : "Even";
-  document.getElementById("count").innerHTML = `<span>${esc(v.agent_name)} counts the cards. The deck now:</span>`
-    + `<span><b class="${c.true >= 1 ? "pos" : c.true <= -1 ? "neg" : ""}">${lean}</b> <small title="true count">(${signed(c.true)})</small></span>`;
 }
 
 // Every card is dealt face-up from a known deck, so what is left is exact.
@@ -455,7 +440,6 @@ function drawPopup(v) {
   const who = dealerWins ? "The dealer wins" : top.length === 1 ? `${top[0].name} wins!` : `Tie: ${top.map((x) => x.name).join(" & ")}`;
   const agent = rs.find((x) => x.is_agent), beat = rs.filter((x) => !x.is_agent && x.versus_agent === "beat").map((x) => x.name);
   const sub = beat.length ? `${beat.join(" and ")} beat ${v.agent_name}!` : agent ? `Nobody beat ${v.agent_name} this round` : "";
-  const c = v.count;
   document.getElementById("popup-box").innerHTML = `
     <div class="round">Round ${r.round} · Dealer ${r.dealer_total > 21 ? "busts" : r.dealer_total}</div>
     <div class="who">${esc(who)}</div><div class="sub">${esc(sub)}</div>
@@ -463,8 +447,6 @@ function drawPopup(v) {
         <div class="n">${esc(x.name)}${x.is_agent ? " 🤖" : ""}</div>
         <div class="t">${x.hand.total}</div>
         <div class="r ${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}</div></div>`).join("")}</div>
-    <div class="cnt"><span>${esc(v.agent_name)}'s count · running <b>${signed(c.running)}</b></span><span>true <b>${signed(c.true)}</b></span>
-      <span><b>${c.remaining}</b> cards left</span></div>
     <div class="hint">Clear the cards for the next hand</div>`;
   el.className = `show${top.some((x) => x.is_agent) && !beat.length ? " agent" : ""}`;
   if (beat.length || (!dealerWins && !top.some((x) => x.is_agent))) confetti(el);  // a visitor beat the agent
