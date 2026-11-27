@@ -86,6 +86,7 @@ class Seat:
     is_agent: bool = False
     hand: Hand | None = None  # None: not in this round
     record: dict[str, int] = field(default_factory=lambda: {"beat": 0, "tie": 0, "lost": 0})  # against the agent
+    score: float = 0.0  # every hand's points against the dealer, added up (rules.POINTS, plus count plays)
 
 
 class Table:
@@ -125,6 +126,7 @@ class Table:
         """Start the tally against the agent again from zero."""
         for s in self.seats:
             s.record = {"beat": 0, "tie": 0, "lost": 0}
+            s.score = 0.0
 
     def restart_round(self) -> None:
         """The dealer's way out when the screen and the table disagree: forget this round's cards
@@ -478,6 +480,7 @@ class Table:
             h = s.hand
             h.outcome = outcome(h.cards, h.left, self.dealer)
             h.points = POINTS[h.outcome] + self.rules.count_bonus * len(h.count_plays)
+            s.score += h.points
             results.append({"seat": s.index, "name": s.name, "is_agent": s.is_agent, "hand": h.view()})
         agent = self.agent.hand
         if agent:
@@ -541,7 +544,7 @@ class Table:
         return {
             "round": self.round_no, "phase": self.phase,
             "rules": asdict(self.rules),
-            "seats": [{"seat": s.index, "name": s.name, "is_agent": s.is_agent, "record": dict(s.record),
+            "seats": [{"seat": s.index, "name": s.name, "is_agent": s.is_agent, "record": dict(s.record), "score": s.score,
                        "hand": s.hand.view() if s.hand else None} for s in self.seats],
             "dealer": {"cards": [str(c) for c in self.dealer], "total": hand_value(self.dealer)[0]},
             "current": cur.index if cur else None,

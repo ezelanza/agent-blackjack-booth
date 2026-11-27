@@ -50,6 +50,8 @@ def test_full_round_inferred_from_the_camera():
     res = {r["name"]: (r["hand"]["outcome"], r.get("versus_agent")) for r in t.last_round["results"]}
     assert res == {"Ana": ("win", "beat"), "Bo": ("win", "beat"), "Ace": ("lose", None)}
     assert t.seats[0].record == {"beat": 1, "tie": 0, "lost": 0}
+    # the score adds up each hand's points (count plays add more, so at least the win's 1 and the loss's -1)
+    assert t.seats[0].score >= 1 and t.agent.score <= -1
     assert "Clear the cards and the marker" in t.instruction
     # Clearing the cards ends the round; the next card starts the next one.
     t.observe(Observation())
@@ -192,12 +194,14 @@ def test_no_bonus_when_the_count_does_not_change_the_call():
 def test_rename_a_visitor_and_reset_the_tally():
     t = Table(["Ana", "Bo"], "Ace")
     t.seats[0].record["beat"] = 3
+    t.seats[0].score = 2.5
     assert t.rename(0, "  Maya  ") == "Ana" and t.seats[0].name == "Maya"
     for bad in [(0, ""), (1, "maya"), (t.agent_seat, "Robo"), (0, "x" * 21)]:
         with pytest.raises(ValueError):
             t.rename(*bad)
     t.reset_scores()
     assert all(s.record == {"beat": 0, "tie": 0, "lost": 0} for s in t.seats)
+    assert all(s.score == 0 for s in t.seats)
 
 
 def test_cards_taken_back_during_the_deal_leave_the_hand_and_the_count():

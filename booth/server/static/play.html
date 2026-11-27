@@ -127,6 +127,7 @@
     td { padding: 10px 0; border-top: 1px solid var(--line-soft); text-align: right; font-variant-numeric: tabular-nums; font-size: 22px; }
     td.big { font-family: var(--display); font-size: 36px; font-weight: 600; }
     tr.agent td { color: var(--accent); }
+    tr.lead td:first-child::after { content: " ★"; color: var(--gold); }
     .row-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }
     .note { color: var(--dim); font-size: 13px; }
     .players { display: grid; gap: 10px; }
@@ -366,11 +367,15 @@ function drawScore(s) {
   const visitors = s.seats.filter((x) => !x.is_agent), a = s.seats[s.agent_seat];
   const agent = visitors.reduce((t, x) => ({ beat: t.beat + x.record.lost, tie: t.tie + x.record.tie, lost: t.lost + x.record.beat }),
                                 { beat: 0, tie: 0, lost: 0 });
-  const row = (name, r, cls = "") => `<tr class="${cls}"><td>${esc(name)}</td><td class="big">${r.beat}</td><td>${r.tie}</td><td>${r.lost}</td></tr>`;
-  document.getElementById("score").innerHTML = `<tr><th>Player</th><th>Wins</th><th>Ties</th><th>Losses</th></tr>`
-    + visitors.map((x) => row(x.name, x.record)).join("") + row(`${a.name} (agent)`, agent, "agent");
+  // Score: every hand's points against the dealer, added up. Wins and ties: each player against Ace.
+  const pts = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const top = Math.max(...s.seats.map((x) => x.score || 0));
+  const row = (x, r, cls = "") => `<tr class="${cls}${(x.score || 0) === top && top > 0 ? " lead" : ""}"><td>${esc(x.is_agent ? `${x.name} (agent)` : x.name)}</td>`
+    + `<td class="big ${(x.score || 0) > 0 ? "pos" : (x.score || 0) < 0 ? "neg" : ""}">${pts(x.score || 0)}</td><td>${r.beat}</td><td>${r.tie}</td></tr>`;
+  document.getElementById("score").innerHTML = `<tr><th>Player</th><th>Score</th><th>Wins</th><th>Ties</th></tr>`
+    + visitors.map((x) => row(x, x.record)).join("") + row(a, agent, "agent");
   const r = visitors[0] ? visitors[0].record : { beat: 0, tie: 0, lost: 0 };
-  document.getElementById("score-note").textContent = `Each player against ${a.name} · ${r.beat + r.tie + r.lost} rounds`;
+  document.getElementById("score-note").textContent = `Win +1 · blackjack +1.5 · lose −1 · count play +0.5 · ${r.beat + r.tie + r.lost} rounds`;
 }
 
 function drawAgent(v) {
