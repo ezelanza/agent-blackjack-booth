@@ -79,13 +79,13 @@
     .pos { color: var(--ok); } .neg { color: var(--bad); }
 
     /* the agent's call */
-    .call { margin-top: 20px; border: 1px solid var(--line); background: var(--panel); padding: 22px 24px;
+    .call { margin-top: 20px; border: 1px solid var(--line); background: var(--panel); padding: 16px 24px;
             display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; align-items: center;
-            height: 320px; overflow: hidden; }   /* fixed: thinking, the call and the result all fit, so nothing above moves */
+            height: 230px; overflow: hidden; }   /* fixed: thinking, the call and the result all fit, so nothing above moves */
     .call.live { border-color: var(--accent); }
-    .call .says { font-family: var(--display); font-size: 56px; font-weight: 700; line-height: 1.1; }
+    .call .says { font-family: var(--display); font-size: 50px; font-weight: 700; line-height: 1.1; }
     .call.live .says { color: var(--accent); }
-    .call .says small { display: block; font-size: 24px; font-weight: 300; color: var(--text); margin-top: 6px; }
+    .call .says small { display: block; font-size: 22px; font-weight: 300; color: var(--text); margin-top: 6px; }
     .call .talk { grid-column: 1; border-left: 4px solid var(--accent); background: rgba(255,255,255,.06); padding: 8px 14px; border-radius: 0 6px 6px 0; color: var(--text); font-style: italic; font-size: 19px; }
     .call .next { border-left: 6px solid #ffd100; background: rgba(255,209,0,.10); padding: 12px 18px; margin-top: 12px;
                   font-family: var(--display); font-size: 34px; font-weight: 700; line-height: 1.2; color: var(--text); }
@@ -151,13 +151,14 @@
     .count b { color: var(--text); font-weight: 600; font-size: 30px; font-family: var(--display); }
     /* the round's result: who won, and Ace's count */
     .winner { grid-column: 1 / -1; }
-    .winner .who { font-family: var(--display); font-size: 56px; font-weight: 700; line-height: 1.05; color: var(--gold); }
+    .winner .who { font-family: var(--display); font-size: 50px; font-weight: 700; line-height: 1.05; color: var(--gold); }
     .winner .line { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 12px; font-size: 26px; }
     .winner .line b { font-family: var(--display); font-size: 34px; }
     .winner .cnt { display: flex; flex-wrap: wrap; gap: 8px 30px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 22px; color: var(--muted); }
     .winner .cnt b { color: var(--text); font-family: var(--display); font-size: 40px; font-weight: 700; }
-    .call .bust { grid-column: 1; font-size: 22px; color: var(--text); }
-    .call .bust b { font-family: var(--display); font-size: 34px; }
+    /* the bust chance sits on the right, next to the call, so the box stays short */
+    .call .bust { grid-column: 2; grid-row: 1 / span 3; text-align: right; max-width: 12em; font-size: 20px; color: var(--text); }
+    .call .bust b { display: block; font-family: var(--display); font-size: 44px; }
     /* the round's result as a pop-up over the table */
     #popup { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 50;
              background: rgba(0, 10, 35, .72); backdrop-filter: blur(3px); }
@@ -252,7 +253,7 @@ const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-T
                                           body: body ? JSON.stringify(body) : undefined });
 let mode = "auto", seatsKey = "", simulated = null;
 
-// Simulation on: the simulated dealer deals and stops on the agent's turn, one click per call.
+// Simulation on: the simulated dealer deals and plays on its own, round after round.
 // Simulation off: the cards the overhead camera reads at the real table.
 async function toggleSim() {
   const msg = document.getElementById("mode-msg");
@@ -321,9 +322,7 @@ function winnerHtml(v) {
   const line = rs.map((x) => `<span>${esc(x.name)} <b class="${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}</b></span>`).join("");
   const c = v.count;
   return `<div class="winner"><div class="who">${esc(who)}</div>
-    <div class="line"><span>Dealer <b>${r.dealer_total > 21 ? "Bust" : r.dealer_total}</b></span>${line}</div>
-    <div class="cnt"><span>${esc(v.agent_name)}'s count · running <b>${signed(c.running)}</b></span><span>true <b>${signed(c.true)}</b></span>
-      <span><b>${c.remaining}</b> cards left</span></div></div>`;
+    <div class="line"><span>Dealer <b>${r.dealer_total > 21 ? "Bust" : r.dealer_total}</b></span>${line}</div></div>`;
 }
 
 // The dealer's next step at the real table, in the big panel: "Dealer: draw a card.", "Deal Ace one card." and so on.
@@ -359,7 +358,7 @@ function callHtml(v) {
   }
   if (!v.simulated) return { html: nextHtml(v) || `<div class="waiting">Watching the table. Put the marker on ${esc(a)} when it's ${esc(a)}'s turn.</div>` };
   if (mode === "pause") return { html: `<div class="waiting">Paused</div>` };
-  return { html: `<div class="waiting">The dealer is dealing. The table stops on ${esc(a)}'s turn.</div>` };
+  return { html: `<div class="waiting">The dealer is dealing. ${esc(a)} plays when it's its turn.</div>` };
 }
 
 function drawPlayers(s) {
