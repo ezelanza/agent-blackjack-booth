@@ -495,6 +495,11 @@ async def camera_page():
     return FileResponse(STATIC / "camera.html")
 
 
+@app.get("/intel-logo.svg")
+async def intel_logo():
+    return FileResponse(STATIC / "intel-logo.svg", media_type="image/svg+xml")
+
+
 @app.get("/common.js")
 async def common_js():
     return FileResponse(STATIC / "common.js", media_type="text/javascript")
