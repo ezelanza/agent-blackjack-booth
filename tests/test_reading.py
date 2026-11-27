@@ -62,9 +62,9 @@ def test_weak_boxes_are_kept_for_display_but_not_read():
     cam = OverheadCamera(VisionSettings(zones={"seat0": [0.0, 0.5, 0.5, 1.0]}, confidence=0.5))
     cam.cards = Fake()
     cam._process(np.zeros((10, 10, 3), np.uint8))
-    assert [d.label for d in cam.detections] == ["8S", "5C"]  # /detect shows both
+    assert [d.label for d in cam.detections] == ["8S", "5C"]  # the Test detection tab shows both
     assert cam.reading.seats[0] == [parse("8S")]              # the game reads only the confident one
-    cam.settings.confidence = 0.3                             # the /detect slider
+    cam.settings.confidence = 0.3                             # the Test detection slider
     cam._process(np.zeros((10, 10, 3), np.uint8))
     assert [str(c) for c in cam.reading.seats[0]] == ["5c", "8s"]
 

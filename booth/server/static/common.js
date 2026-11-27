@@ -40,8 +40,7 @@ const BOOTH_PAGES = [
   ] },
   { title: "Before the booth opens", pages: [
     { name: "Zones", url: "/setup", what: "Draw the dealer's and the seats' zones on the camera image" },
-    { name: "Detection test", url: "/detect", what: "Check that cards and the turn marker are read" },
-    { name: "Train", url: "/train", what: "Teach the models your deck and turn marker" },
+    { name: "Test and train", url: "/train", what: "Check that cards and the turn marker are read, and teach the models your deck and marker" },
   ] },
 ];
 

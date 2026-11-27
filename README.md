@@ -61,7 +61,7 @@ Open `http://<booth-pc>:8000`, with the booth PC's IP address, from any device o
 | `http://<booth-pc>:8000/dealer` | The dealer screen: the next step and any misread |
 | `http://<booth-pc>:8000/camera` | What the camera sees, with detections |
 | `http://<booth-pc>:8000/report` | How many people played, how they did against Ace, and the agent's calls. **Start over** after testing. |
-| `http://<booth-pc>:8000/setup`, `/detect`, `/train` | Before the booth opens: zones, detection test, training |
+| `http://<booth-pc>:8000/setup`, `/train` | Before the booth opens: draw the zones, then test and train the detectors |
 
 ## How a round works
 
@@ -128,7 +128,7 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 | Setting | Default | Purpose |
 |---|---|---|
 | `vision.mode` | `camera` | The table the booth starts on. `camera` reads the real table; without a camera picture or the card model, the booth starts on the simulated table. `simulated` always starts there. `/play` switches while it runs |
-| `vision.camera.width`, `height` | `1920`, `1080` | The picture size asked of the USB camera. `/detect` shows the size it gives |
+| `vision.camera.width`, `height` | `1920`, `1080` | The picture size asked of the USB camera. The **Test detection** tab on `/train` shows the size it gives |
 | `vision.read_by_zone` | `true` | Read each zone at the camera's full resolution, so overlapped cards keep enough pixels; `false` reads the whole frame at once |
 | `table.players` | `Seat 1`, `Seat 2` | Visitor names on the real table; `/play` renames them while it runs |
 | `agent.url` | `null` | The agent service. `AGENT_URL` in `.env` overrides it. |

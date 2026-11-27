@@ -1,7 +1,7 @@
 """Calibration tools, used before the booth opens:
 
 - ``/setup``   draw the camera's zones (felt, dealer, one per seat) on the live picture.
-- ``/detect``  test the models: every card and the marker found, and what each seat reads.
+- ``/detect``  now the Test detection tab of /train (every card and the marker found, and what each seat reads); redirects there.
 
 Both work in simulated mode too: the booth then opens the camera just for them.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
 from ..table import Observation
@@ -37,7 +37,8 @@ async def setup_page():
 
 @router.get("/detect")
 async def detect_page():
-    return FileResponse(STATIC / "detect.html")
+    """The detection test is the Test detection tab of /train now."""
+    return RedirectResponse("/train?tab=test")
 
 
 @router.get("/camera/raw.jpg")

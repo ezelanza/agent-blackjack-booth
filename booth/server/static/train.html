@@ -2,7 +2,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Train the models</title>
+  <title>Test and train the models</title>
   <script src="/common.js"></script>
   <style>
     body { padding: 1em 2em; background: #1b1b1b; }
@@ -40,18 +40,27 @@
     .found { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5em; margin: .5em 0; }
     .found div { text-align: center; } .found img { width: 100%; border-radius: .3em; }
     .found button.replace { outline: 2px solid #ffd100; }
+    /* Test detection tab */
+    .tseat { padding: .4em 0; border-bottom: 1px solid #3a3a3a; }
+    .tseat:last-child { border: 0; }
+    #t-dets { max-height: 18em; overflow: auto; }
+    #t-dets table { width: 100%; border-collapse: collapse; font-size: .9em; }
+    #t-dets td { padding: .15em .3em; }
+    #t-dets tr.unknown td, #t-dets tr.outside td { color: #ff8a80; }
+    #t-dets tr.ignored td { color: #777; }
+    .warn { color: #ffd100; }
     details.more summary { cursor: pointer; color: #999; font-size: .85em; margin-top: .6em; }
   </style>
 </head>
 <body>
-  <h1>Train the models</h1>
+  <h1>Test and train the models</h1>
   <div id="layout">
     <div id="view">
       <img id="frame" alt="waiting for the camera">
       <div class="dim">Green boxes: what the next photo will be saved with.</div>
     </div>
     <div id="side">
-      <div class="tabs"><button id="tab-deck">Deck (fast)</button><button id="tab-cards" class="on">One card</button><button id="tab-marker">Turn marker</button><button id="tab-hand">Hand</button></div>
+      <div class="tabs"><button id="tab-test">Test detection</button><button id="tab-deck">Deck (fast)</button><button id="tab-cards" class="on">One card</button><button id="tab-marker">Turn marker</button><button id="tab-hand">Hand</button></div>
 
       <section id="cards">
         <h3>1. Scan one card at a time</h3>
@@ -128,9 +137,30 @@
           The booth keeps the current marker model until you train and click <b>Use the new model</b>.</div>
       </section>
 
+      <div id="test" hidden>
+        <section>
+          <h3>Detectors</h3>
+          <div id="t-models"></div>
+          <p><button id="t-load">Load detectors</button></p>
+          <p>Card confidence: <b id="t-confval"></b><br>
+            <input id="t-conf" type="range" min="0.15" max="0.95" step="0.05" style="width:100%"></p>
+          <p>Marker confidence: <b id="t-mconfval"></b><br>
+            <input id="t-mconf" type="range" min="0.05" max="0.95" step="0.05" style="width:100%"></p>
+          <div class="dim">Boxes below their threshold are shown in grey and ignored. Lower one to see what the model
+            almost found; raise the marker's if it finds markers that aren't there.
+            Both reset when the booth restarts; to keep them, set <code>vision.confidence</code> and
+            <code>vision.marker_confidence</code> in config.yaml.</div>
+          <div class="dim">Cards or the marker read badly? Teach the models on the other tabs.
+            Put cards in the zones drawn on <a href="/setup" style="color:#00a3f6">/setup</a>.
+            A reading counts once it holds for 7 of the last 10 frames.</div>
+        </section>
+        <section><h3>What the game reads</h3><div id="t-reading"></div></section>
+        <section><h3>Every detection in this frame</h3><div id="t-dets"></div></section>
+      </div>
+
       <div id="msg" class="dim"></div>
 
-      <section>
+      <section id="train-box">
         <h3>2. Train</h3>
         <div id="train-rows"></div>
         <pre id="log" hidden></pre>
@@ -195,9 +225,13 @@ function renderTraining() {
 
 function setTab(k) {
   kind = k; label = k === "marker" ? "marker" : "AS"; fixPicked = false; fixThumb = "";
-  for (const t of ["deck", "cards", "hand", "marker"]) { $(t).hidden = k !== t; $(`tab-${t}`).classList.toggle("on", k === t); }
+  for (const t of ["test", "deck", "cards", "hand", "marker"]) { $(t).hidden = k !== t; $(`tab-${t}`).classList.toggle("on", k === t); }
+  $("train-box").hidden = k === "test";
+  history.replaceState(null, "", k === "cards" ? "/train" : `/train?tab=${k}`);
+  if (k === "test") testPoll();
   say(""); renderPickers(); renderGuide(); renderDeck(); renderSteps();
 }
+$("tab-test").onclick = () => setTab("test");
 $("tab-cards").onclick = () => setTab("cards");
 $("tab-hand").onclick = () => setTab("hand");
 $("tab-deck").onclick = () => setTab("deck");
@@ -355,7 +389,7 @@ function renderDeck() {
   } else {
     $("d-step").textContent = d.generated ? "Step 4 · train" : "Step 3 · generate training photos";
     $("d-say").innerHTML = d.generated
-      ? `${d.generated} photos generated. Now click <b>Train cards</b> under 2. Train (about 30 to 60 minutes on this computer), then <b>Use the new model</b> and check it on /detect.`
+      ? `${d.generated} photos generated. Now click <b>Train cards</b> under 2. Train (about 30 to 60 minutes on this computer), then <b>Use the new model</b> and check it on the Test detection tab.`
       : "All 52 cards are scanned. Generate the training photos.";
     main.textContent = d.generated ? "Generate again" : "Generate training photos"; main.disabled = false; main.onclick = deckGenerate;
   }
@@ -443,7 +477,7 @@ async function emptyTable() { await api("/api/train/empty-table", {}); say("Empt
 async function trainKind(k) { await api("/api/train/run", { kind: k }); say("Training started. It runs on this computer; the booth keeps working.", "ok"); }
 async function useModel() {
   const models = await api("/api/train/use-new-model", {});
-  say(`Loaded. Cards: ${models.cards}. Turn marker: ${models.marker}. Check it on /detect.`, "ok");
+  say(`Loaded. Cards: ${models.cards}. Turn marker: ${models.marker}. Check it on the Test detection tab.`, "ok");
 }
 
 // ---- guided steps: one step at a time, the others greyed out ------------------------------------
@@ -465,7 +499,7 @@ function markerSteps(s) {
       say: "10 to 30 minutes on this computer; the booth keeps working. The log is under 2. Train.",
       button: "Train marker", busyText: "Training…", run: () => trainKind("marker") },
     { title: "Use the new model", done: t.models_used > t.marker_trained,
-      say: "Load the new marker model, then check it on /detect with the Marker confidence slider.",
+      say: "Load the new marker model, then check it on the Test detection tab with the Marker confidence slider.",
       button: "Use the new model", run: useModel },
   ];
 }
@@ -487,7 +521,7 @@ function cardSteps(s) {
       say: "Teaches the whole deck at once, from the current card model: 30 to 60 minutes on the booth PC. The log is under 2. Train.",
       button: "Train cards", busyText: "Training…", run: () => trainKind("cards") },
     { title: "Use the new model", done: t.models_used > t.cards_trained,
-      say: "Load the new card model, then check it on /detect.", button: "Use the new model", run: useModel },
+      say: "Load the new card model, then check it on the Test detection tab.", button: "Use the new model", run: useModel },
   ];
 }
 let oneScanDone = false;
@@ -527,7 +561,7 @@ function fixSteps(s) {
   const t = s.times, shot = (s.deck.scan_times || {})[label] || 0;
   return [
     { title: "Pick the card that's read wrong", done: fixPicked,
-      say: "Click the card in the grid above that the booth reads wrong (check it on /detect).",
+      say: "Click the card in the grid above that the booth reads wrong (check it on the Test detection tab).",
       button: "Pick it in the grid above", run: async () => say("Click the card in the grid above.", "") },
     { title: `Take a new photo of ${label}`, done: fixPicked && shot > t.cards_trained,
       say: `Lay <b>only ${esc(label)}</b> on the empty table, face up and flat, under the booth's light. `
@@ -538,7 +572,7 @@ function fixSteps(s) {
       button: `Retrain just ${label}`, busyText: "Retraining…",
       run: () => api("/api/train/run", { kind: "cards", fix: label }).then(() => say(`Retraining ${label}.`, "ok")) },
     { title: "Use the new model", done: fixPicked && t.cards_trained > shot && t.models_used > t.cards_trained,
-      say: `Load the new card model, then check ${esc(label)} on /detect.`, button: "Use the new model", run: useModel },
+      say: `Load the new card model, then check ${esc(label)} on the Test detection tab.`, button: "Use the new model", run: useModel },
   ];
 }
 function renderFix() {
@@ -577,17 +611,72 @@ for (const k of ["hand"]) {
 
 $("use").onclick = async () => {
   const models = await api("/api/train/use-new-model", {});
-  say(`Loaded. Cards: ${models.cards}. Turn marker: ${models.marker}. Check it on /detect.`, "ok");
+  say(`Loaded. Cards: ${models.cards}. Turn marker: ${models.marker}. Check it on the Test detection tab.`, "ok");
 };
+
+// ---- Test detection tab (was /detect): what the camera reads now, with the confidence sliders ----------
+function testSeat(name, steady, now) {
+  return `<div class="tseat"><b>${esc(name)}</b><br>
+    ${steady.length ? cards(steady) : `<span class="dim">no cards</span>`}
+    <span class="dim">this frame: ${(now || []).length} card${(now || []).length === 1 ? "" : "s"}</span></div>`;
+}
+function testRender(d) {
+  const ready = (v) => v === "ok" || v.startsWith("none");
+  $("t-models").innerHTML = Object.entries(d.models).map(([k, v]) =>
+    `<div>${k === "cards" ? "Cards" : "Turn marker"}: <span class="${v === "ok" ? "ok" : ready(v) ? "warn" : "bad"}">${esc(v)}</span></div>`).join("")
+    + `<div>Camera: <span class="${d.camera === "ok" ? "ok" : "bad"}">${esc(d.camera)}${d.picture ? " · " + esc(d.picture) : ""}</span></div>`;
+  $("t-load").hidden = Object.values(d.models).every(ready);
+  if (testSliding !== "cards") { $("t-conf").value = d.confidence; $("t-confval").textContent = d.confidence.toFixed(2); }
+  if (testSliding !== "marker") { $("t-mconf").value = d.marker_confidence; $("t-mconfval").textContent = d.marker_confidence.toFixed(2); }
+  const st = d.stable;
+  const markers = d.detections.filter((x) => x.kind === "marker" && x.used).length;
+  const marker = st.marker === null ? "not seen" : st.marker === "dealer" ? "Dealer" : d.seats[st.marker]?.name;
+  $("t-reading").innerHTML =
+    `<div class="tseat"><b>Dealer</b><br>${st.dealer.length ? cards(st.dealer) : `<span class="dim">no cards</span>`}</div>`
+    + d.seats.map((x, i) => testSeat(`Seat ${i + 1}${x.name === `Seat ${i + 1}` ? "" : " · " + x.name}${x.agent ? " (agent)" : ""}`,
+                                    st.seats[i] || [], d.now.seats[i])).join("")
+    + `<div class="tseat"><b>Turn marker</b>: ${esc(marker)}${markers > 1 ? ` <span class="warn">· ${markers} marker boxes above the threshold this frame: the most confident one counts</span>` : ""}</div>`;
+  $("t-dets").innerHTML = d.detections.length
+    ? `<table>${d.detections.map((x) => {
+        const cls = !x.used ? "ignored" : x.kind === "unknown" ? "unknown" : !x.zone ? "outside" : "";
+        const what = x.kind === "unknown" ? "unknown class name" : x.kind;
+        const where = !x.used ? `ignored (below ${x.threshold.toFixed(2)})`
+          : x.zone ? x.zone.replace(/^seat(\d+)$/, (_, n) => `seat ${+n + 1}`) : "outside the zones";
+        return `<tr class="${cls}"><td>${esc(x.label)}</td><td>${x.conf.toFixed(2)}</td><td>${what}</td><td>${esc(where)}</td></tr>`;
+      }).join("")}</table>`
+    : `<span class="dim">nothing detected</span>`;
+}
+let testSliding = null;
+function testSlider(id, label, which) {
+  $(id).oninput = () => { testSliding = which; $(label).textContent = Number($(id).value).toFixed(2); };
+  $(id).onchange = async () => {
+    await fetch("/api/detect/confidence", { method: "PUT", headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({ value: Number($(id).value), kind: which }) });
+    testSliding = null; testPoll();
+  };
+}
+testSlider("t-conf", "t-confval", "cards");
+testSlider("t-mconf", "t-mconfval", "marker");
+$("t-load").onclick = async () => {
+  $("t-load").disabled = true; $("t-load").textContent = "Loading…";
+  await fetch("/api/detect/start", { method: "POST" });
+  $("t-load").disabled = false; $("t-load").textContent = "Load detectors";
+  testPoll();
+};
+async function testPoll() {
+  try { testRender(await (await fetch("/api/detect")).json()); } catch (e) {}
+}
 
 async function poll() {
   try { status = await api("/api/train/status"); renderPickers(); renderTraining(); renderGuide(); renderDeck(); renderSteps(); } catch (e) {}
 }
 // Before a hand is started, the Hand tab shows the plain camera ("view" has no boxes to propose).
-setInterval(() => { $("frame").src = `/api/train/preview.jpg?kind=${(kind === "hand" && !handOn) || kind === "deck" || kind === "cards" ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
+setInterval(() => { $("frame").src = kind === "test" ? `/camera/annotated.jpg?t=${Date.now()}` : `/api/train/preview.jpg?kind=${(kind === "hand" && !handOn) || kind === "deck" || kind === "cards" ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
 setInterval(poll, 2000);
+setInterval(() => { if (kind === "test") testPoll(); }, 500);
 poll();
 renderPickers();
+{ const tab = new URLSearchParams(location.search).get("tab"); if (["test", "deck", "marker", "hand"].includes(tab)) setTab(tab); }
 </script>
 </body>
 </html>

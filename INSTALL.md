@@ -91,7 +91,7 @@ Leave room in Ace's seat zone for the turn marker, in front of the cards: the ma
 
 The card model and the detector libraries come with the container. The build downloads the model from Hugging Face ([shrimantasatpati/yolov11_playing_cards_detection](https://huggingface.co/shrimantasatpati/yolov11_playing_cards_detection), MIT license), and the first start copies it to `booth-data/models/`.
 
-1. Open <http://localhost:8000/detect> and click **Load detectors**. Expected: **Cards: ok**, and **Camera: ok** with the picture size, for example `1920×1080`. If it shows `640×480`, the camera does not give a larger picture, and overlapped cards are hard to read.
+1. Open <http://localhost:8000/train?tab=test> (the **Test detection** tab of `/train`) and click **Load detectors**. Expected: **Cards: ok**, and **Camera: ok** with the picture size, for example `1920×1080`. If it shows `640×480`, the camera does not give a larger picture, and overlapped cards are hard to read.
 2. Hold cards in a seat zone, overlapped the way the dealer deals them. Each card shows on the picture with its name and confidence, and under **What the game reads** for that seat.
 
 The booth reads each zone on its own, at the camera's full resolution, so every card in a hand keeps enough pixels to be read. Cards outside the zones are not read. Cards the model is unsure of are listed in grey as ignored. Lower the **Card confidence** slider to see whether they count; keep it near 0.5, because lower lets misreads in. The turn marker has its own slider, **Marker confidence** (default 0.25). If the marker isn't seen, lower it; if more than one marker shows up (the **Turn marker** line says how many), raise it. Teaching the marker more photos on `/train` fixes both for good. Both sliders reset when the booth restarts; to keep a value, set `vision.confidence` or `vision.marker_confidence` in `booth-data/config.yaml`.
@@ -107,7 +107,7 @@ Photograph each card once, flat, and let the booth make the training photos. Abo
 1. Open the **Deck (fast)** tab. Take every card off the table and click **Photograph the empty table**. Keep the camera and the light as they will be at the booth.
 2. Lay 6 to 8 cards **face up, flat, apart** (not touching) and click **Find the cards**. Each card is cut out and shown with the name the current model guesses; if one is wrong, tap that card, then tap its right name in the grid (or Skip). Click **Save these cards**, pick them up, and lay the next ones. The page lists the cards still to scan.
 3. When all 52 are scanned (40 or more works), click **Generate training photos**. The booth deals your scanned cards into about 1,200 overlapped hands on the photo of your own table (half staggered, half in an abanico fanned around a point near the bottom), in every zone, with the light, blur and angle varied, and labels every visible corner exactly. A few minutes.
-4. Click **Train cards** under **2. Train**: about 30 to 60 minutes on the booth PC, from the current card model. Then **Use the new model**, and check it on `/detect`.
+4. Click **Train cards** under **2. Train**: about 30 to 60 minutes on the booth PC, from the current card model. Then **Use the new model**, and check it on the **Test detection** tab.
 
 You can scan the cards anywhere (at home, on any surface: each card is cut out and straightened), and do the rest at the booth: retake the empty-table photo on the booth's table, lay 6 to 8 cards and click **Find the cards** once so it measures their size there (a new empty-table photo forgets the old size), draw the zones on `/setup`, then generate. A dark surface, like the booth's green mat, makes white cards easiest to find.
 
@@ -129,7 +129,7 @@ The same scan as Deck (fast), one card at a time: use it when one card is missin
 1. Pick the card the booth reads wrong in the grid.
 2. Lay only that card on the empty table, under the booth's light, and click **Photograph <card>**. Use the physical card the booth will play with. The new photo replaces the old one and shows in the box.
 3. Click **Retrain just <card>**. It stays greyed out until the card has a photo newer than the current model. It makes about 300 hands that all include that card, adds about 300 of your existing card photos so the rest of the deck isn't forgotten, and trains for 15 epochs from the current card model: about 10 minutes on the booth PC.
-4. Click **Use the new model** and check that card on `/detect`.
+4. Click **Use the new model** and check that card on the **Test detection** tab.
 
 It needs a card model trained on the whole deck once. From a terminal, after the new photo: `.venv/bin/python -m booth.training.train cards --fix 7H`.
 
@@ -157,7 +157,7 @@ Changing to a different marker object? Click **Start over with a new marker** fi
 
 **Train**
 
-Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and the log shows its progress. When it finishes, click **Use the new model**, and check it on <http://localhost:8000/detect>.
+Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and the log shows its progress. When it finishes, click **Use the new model**, and check it on the **Test detection** tab.
 
 - Training runs inside the container, on the CPU. Card training starts from `booth-data/models/cards.pt`.
 - The new model is installed in `booth-data/models/`, and the previous one is kept as `cards.previous.pt` or `marker.previous.pt`.
@@ -208,4 +208,4 @@ Open `http://<booth-pc>:8000`, with the computer's IP address, from any device o
 
 ## Next steps
 
-Once the card model and the marker model are installed (steps 7 and 8), run `./booth.sh restart`. The booth starts on the real table. On <http://localhost:8000/detect>, click **Load detectors**, put cards in the zones and the marker in front of Ace's seat, and check that each seat shows the right cards and the marker shows on Ace's seat.
+Once the card model and the marker model are installed (steps 7 and 8), run `./booth.sh restart`. The booth starts on the real table. On the **Test detection** tab of <http://localhost:8000/train?tab=test>, click **Load detectors**, put cards in the zones and the marker in front of Ace's seat, and check that each seat shows the right cards and the marker shows on Ace's seat.

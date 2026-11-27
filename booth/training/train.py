@@ -20,7 +20,7 @@ Steps:
 plus about 300 of the existing card photos so the rest of the deck isn't forgotten, trained for a
 few epochs from the current card model. Rescan that card first (One card tab).
 
-Restart the booth, or click Load detectors on /detect, to use the new model.
+Restart the booth, or click Load detectors on the Test detection tab of /train, to use the new model.
 """
 
 from __future__ import annotations

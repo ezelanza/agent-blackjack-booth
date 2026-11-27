@@ -21,7 +21,7 @@ class Detection:
 
 
 # Boxes weaker than this are dropped by the model itself. The booth's own threshold
-# (``vision.confidence``) is applied later, so the /detect page can still show the
+# (``vision.confidence``) is applied later, so the Test detection tab can still show the
 # weak boxes it ignored.
 FLOOR = 0.15
 
