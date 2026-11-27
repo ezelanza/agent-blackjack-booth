@@ -102,26 +102,36 @@ def test_the_math_says_leave_on_16_against_a_10():
     assert d.action == "leave" and d.hard_spot and d.table_talk
 
 
-def test_the_math_makes_the_call_and_the_llm_only_talks():
+def test_the_model_makes_the_move_with_the_math_as_advice():
     t = agent_turn_state(leave=True)
-    gw = Gateway(json.dumps({"action": "hit", "table_talk": "Sixteen against a ten? I'm out."}))
+    gw = Gateway(json.dumps({"call": "one more", "table_talk": "Sixteen against a ten? Give me one."}))
     d = player(gw).play(t.public_state())
-    assert d.action == "leave" and not d.overrode_math     # the model's "hit" is ignored
-    assert d.source == "llm" and d.table_talk == "Sixteen against a ten? I'm out."
+    assert d.action == "hit" and d.decided_by == "model"          # the model's move is played
+    assert d.math_action == "leave" and d.overrode_math and d.deviation is None
+    assert d.source == "llm" and d.table_talk == "Sixteen against a ten? Give me one."
     system, user = (m["content"] for m in gw.calls[0]["messages"])
-    assert '"one more"' in system and "a leave -0.5" in system
-    assert "Your hand: 10 of spades, 6 of diamonds (16)" in user and "Your call: leave." in user
+    assert '"call"' in system and "a leave -0.5" in system
+    assert "Your hand: 10 of spades, 6 of diamonds (16)" in user
+    assert "The math's advice: leave." in user and "Your options: one more, stay, leave." in user
     assert " Ts " not in user and "6d" not in user  # cards by their names, never codes
     assert "against you so far: 0 beat" in user
 
 
-def test_guardrail_block_and_empty_answer_fall_back_to_a_stock_line():
+def test_the_model_following_the_math_is_not_an_override():
+    t = agent_turn_state(leave=True)
+    d = player(Gateway(json.dumps({"call": "leave", "table_talk": "Not this one."}))).play(t.public_state())
+    assert d.action == "leave" and d.decided_by == "model" and not d.overrode_math
+
+
+def test_no_valid_move_guardrail_block_and_no_answer_play_the_math():
     t = agent_turn_state(leave=True)
     blocked = player(Gateway("blocked", finish_reason="content_filter")).play(t.public_state())
-    assert blocked.source == "math" and blocked.note == "request blocked by the toolkit guardrail"
-    empty = player(Gateway(json.dumps({"action": "double"}))).play(t.public_state())
-    assert empty.source == "math" and "LLM unavailable" in empty.note
-    assert empty.action == "leave" and empty.table_talk
+    assert blocked.source == "math" and blocked.decided_by == "math" and blocked.note == "request blocked by the toolkit guardrail"
+    bad = player(Gateway(json.dumps({"call": "double", "table_talk": "Double down!"}))).play(t.public_state())
+    assert bad.action == "leave" and bad.decided_by == "math" and "no valid move" in bad.note
+    assert bad.source == "math" and bad.table_talk != "Double down!"   # a line about another move is dropped
+    cut = player(Gateway('{"call": "stay", "table_talk": "Sixteen, I stay because the cou')).play(t.public_state())
+    assert cut.action == "stand" and cut.decided_by == "model"     # the call survives a cut-off reply
 
 
 def play_round_with_a_miss():
@@ -194,3 +204,10 @@ def test_table_talk_from_full_and_cut_off_replies():
     assert table_talk_from('{"table_talk": "Sixteen against a ten, I stay because the cou') == \
         "Sixteen against a ten, I stay because the…"
     assert table_talk_from("no json at all") == ""
+
+
+def test_call_from_replies():
+    from booth.agent.player import call_from
+    assert call_from('{"call": "One more", "table_talk": "x"}') == "hit"
+    assert call_from('{"call": "stay"}') == "stand" and call_from('{"call": "leave"') == "leave"
+    assert call_from('{"table_talk": "no call"}') is None and call_from('{"call": "double"}') is None

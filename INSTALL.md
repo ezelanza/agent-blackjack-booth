@@ -166,9 +166,9 @@ Click **Train cards** or **Train marker**. Training takes 10 to 30 minutes, and 
 
 ## 9. Connect the agent
 
-The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [deploy/eks/README.md](deploy/eks/README.md); step 5 there runs `scripts/connect_agent.sh` on this computer. Until then, or when the agent cannot be reached, the booth plays the agent's math, and **Decided by** on `/play` says who decided.
+The agent runs on Agent Toolkit, outside this container. Deploy it and connect the booth with [deploy/eks/README.md](deploy/eks/README.md); step 5 there runs `scripts/connect_agent.sh` on this computer. Until then, or when the agent cannot be reached, the booth plays the agent's math, and **Move chosen by** on `/play` says who chose the move.
 
-Check it: open <http://localhost:8000/play> and click **Check agent** under **Agent platform**. Expected: **Up** and the time. After the agent's next turn, **Decided by** names the agent service, and **Model** names the model that wrote Ace's line when it answered in time.
+Check it: open <http://localhost:8000/play> and click **Check agent** under **Agent platform**. Expected: **Up** and the time. After the agent's next turn, **Move chosen by** says **the model** (and whether it went against the math), and **Model** names the model that answered.
 
 Once it is connected, `./booth.sh start` and `restart` on Ubuntu open one Chrome window with the game, LiteLLM, and Langfuse, and print the `platform-admin` login for LiteLLM and Langfuse; `./booth.sh login` prints it any time. The password comes from the agent's token, so there is nothing to type or remember.
 

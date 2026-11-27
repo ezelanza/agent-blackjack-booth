@@ -64,7 +64,9 @@ def record_round(mode: str, last_round: dict[str, Any], decisions: list[dict[str
     calls = [{"action": d.get("action"), "source": d.get("source"), "hard_spot": d.get("hard_spot"),
               "model": d.get("model"), "route": d.get("route"), "served_by": d.get("served_by"),
               "latency_ms": d.get("latency_ms"), "llm_ms": d.get("llm_ms"), "note": d.get("note"),
-              "deviation": d.get("deviation"), "guardrails": d.get("guardrails")} for d in decisions]
+              "deviation": d.get("deviation"), "guardrails": d.get("guardrails"),
+              "decided_by": d.get("decided_by", "math"), "overrode_math": d.get("overrode_math"),
+              "math_action": d.get("math_action")} for d in decisions]
     _append("rounds.jsonl", {"t": time.time(), "mode": mode, "round": last_round.get("round"),
                              "dealer_total": last_round.get("dealer_total"), "players": players,
                              "agent": agent, "calls": calls}, root)
@@ -196,6 +198,11 @@ def report(include_simulated: bool = False, root: Path = STATS, small_model: str
                   "model_wrote_line": sum(1 for c in calls if c.get("source") == "llm"),
                   "math_only": sum(1 for c in calls if c.get("source") != "llm"),
                   "count_plays": sum(1 for c in calls if c.get("deviation")),
+                  "model_moves": sum(1 for c in calls if c.get("decided_by") == "model"),
+                  "model_moves_pct": _pct(sum(1 for c in calls if c.get("decided_by") == "model"), len(calls)),
+                  "against_math": sum(1 for c in calls if c.get("overrode_math")),
+                  "followed_math_pct": _pct(sum(1 for c in calls if c.get("decided_by") == "model" and not c.get("overrode_math")),
+                                            sum(1 for c in calls if c.get("decided_by") == "model")),
                   "latency_ms": {"median": round(statistics.median(latencies)) if latencies else None,
                                  "p95": _p(latencies, 0.95)},
                   "llm_ms": {"median": round(statistics.median(llm)) if llm else None, "p95": _p(llm, 0.95)},

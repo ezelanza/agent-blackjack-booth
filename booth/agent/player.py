@@ -5,9 +5,13 @@ On each of Ace's turns the agent runs three tools and one model call:
 1. ``count_cards``    tool   Hi-Lo running and true count from every card seen since the shuffle
 2. ``decide``         tool   basic strategy, or the index play when the count changes the decision
 3. ``visitor_notes``  tool   what Ace remembers about each visitor (Redis on Agent Toolkit)
-4. ``talk``           chain  prompt | model: Ace's line of table talk, as JSON
+4. ``play``           chain  prompt | model: Ace's move and its line, as JSON
 
-The ``decide`` tool always makes the call; the model only talks.
+The model makes the move. It reads the whole table, the count, the math's advice (``decide``), and
+what Ace remembers, and answers ``{"call": ..., "table_talk": ...}``. When it gives no valid move
+(unreachable, slow, blocked, or a move the table doesn't allow), the math's advice is played.
+``Decision.decided_by`` says which one made the move; ``overrode_math`` is true when the model's move
+differs from the math's advice. (Up to release v0.2.2 the math made every move and the model only talked.)
 
 The model is served by Intel Agent Toolkit behind its gateway (LiteLLM):
 
@@ -19,8 +23,7 @@ The model is served by Intel Agent Toolkit behind its gateway (LiteLLM):
   in ``x-litellm-applied-guardrails``; a blocked request returns ``finish_reason == "content_filter"``.
 - Langfuse: each request carries ``metadata`` (session, round, decision).
 
-If the model is unreachable, slow, or blocked, Ace says a stock line. The call is the
-same either way.
+If the model is unreachable, slow, or blocked, Ace plays the math's advice and says a stock line.
 """
 
 from __future__ import annotations
@@ -71,14 +74,18 @@ about their play, never insult.
 tease them about their play.
 """
 
-PERSONA = (RULES + """- The math makes your call: the count, basic strategy, and the index play if the count \
-changes the decision (that call is a count play). You are told the call; you do not change it.
+PERSONA = (RULES + """- You make your own call. You are given the math's advice: basic strategy, and the index \
+play when the true count changes the decision (that call is a count play). The math is right on \
+average; follow it unless something you see at the table gives you a real reason not to.
+- Choose only from the options you are given.
 """ + TALK_RULES + """
-Reply with JSON only, nothing else:
-{"table_talk": "<line>"}""")
+Reply with JSON only, nothing else, the call first:
+{"call": "one more" | "stay" | "leave", "table_talk": "<line about your call>"}""")
 
-HARD_SPOT = ("This is a hard spot. Think carefully about why this call is right, "
-             "and let your line show it.")
+HARD_SPOT = ("This is a hard spot. Think carefully before you choose your call, "
+             "and let your line show why.")
+
+CALLS = {"one more": HIT, "hit": HIT, "stay": STAND, "stand": STAND, "leave": LEAVE, "surrender": LEAVE}
 
 TALK_PROMPT = ChatPromptTemplate.from_messages([("system", "{persona}"), ("human", "{table}")])
 
@@ -96,6 +103,12 @@ def table_talk_from(text: str) -> str:
             return ""
         words = cut.group(1).replace('\\"', '"').split()[:-1]  # the last word may be cut in half
         return (" ".join(words).rstrip(",;:") + "…") if words else ""
+
+def call_from(text: str) -> str | None:
+    """The move in the model's reply (HIT, STAND, LEAVE), or None. The call comes first in the
+    JSON, so it survives a reply cut off at max_tokens."""
+    m = re.search(r'"call"\s*:\s*"([^"]+)"', text)
+    return CALLS.get(m.group(1).strip().lower()) if m else None
 
 # ---- tools --------------------------------------------------------------------
 
@@ -148,7 +161,9 @@ class Decision:
     true_count: float
     cards_remaining: int
     deviation: str | None = None   # index play, if the count changed the decision
-    overrode_math: bool = False    # always False: the math makes every call (kept for older booths)
+    overrode_math: bool = False    # the model's move differs from the math's advice
+    decided_by: str = "math"       # "model": the model chose the move; "math": its advice was played
+    math_action: str | None = None # the math's advice (HIT, STAND, LEAVE), whoever made the move
     model: str | None = None       # the model that wrote the line, as the gateway reports it
     note: str | None = None        # why the math played, or the model was not used
     hard_spot: bool = False
@@ -187,7 +202,7 @@ class AgentPlayer:
                 model=self.model,
                 base_url=base_url or os.getenv("OPENAI_BASE_URL", "https://api.example.com/v1"),
                 api_key=api_key or os.getenv("OPENAI_API_KEY", "missing-key"),
-                timeout=timeout_s, max_retries=0, temperature=0.7, max_tokens=40,  # ~16 for the line, ~8 for the JSON
+                timeout=timeout_s, max_retries=0, temperature=0.7, max_tokens=60,  # ~16 for the line, ~16 for the call and the JSON
                 include_response_headers=True,   # the gateway reports the model and guardrails in headers
                 http_socket_options=(),          # keep httpx's own proxy settings
                 http_client=httpx.Client(verify=ca_bundle, timeout=timeout_s) if ca_bundle else None,
@@ -204,7 +219,7 @@ class AgentPlayer:
         action = math["action"] if math["action"] in legal else STAND
         d = Decision(action, "", math["reason"], "math", math["reason"],
                      count["running"], count["true"], count["remaining"],
-                     deviation=math["deviation"],
+                     deviation=math["deviation"], math_action=action,
                      hard_spot=hard_spot_why(hand, state["dealer"]["cards"][0], math) is not None,
                      route=self.model,
                      agent_pod=os.getenv("POD_NAME") or os.getenv("HOSTNAME"),
@@ -219,6 +234,7 @@ class AgentPlayer:
             d.table_talk = self._stock_line(d)
             return
         chain = TALK_PROMPT | self.llm.bind(extra_body=self._metadata(state, "play"))
+        math_action = d.action
         try:
             reply: AIMessage = chain.invoke({"persona": PERSONA, "table": self._table(state, d, notes)})
             meta = reply.response_metadata or {}
@@ -229,10 +245,19 @@ class AgentPlayer:
                 d.llm_ms = round(float(headers["x-litellm-response-duration-ms"]))
             if meta.get("finish_reason") == "content_filter":
                 raise GuardrailBlocked()
-            talk = table_talk_from(str(reply.content or ""))
-            if not talk:
-                raise ValueError("no table talk")
-            d.table_talk, d.source = talk[:160], "llm"
+            text = str(reply.content or "")
+            call = call_from(text)
+            if call in state["legal"]:  # the model's move, if the table allows it
+                d.action, d.decided_by, d.overrode_math = call, "model", call != math_action
+                if d.overrode_math:
+                    d.deviation = None  # the math's count play is not what was played
+            else:
+                d.note = "the model gave no valid move: the math's advice was played"
+            talk = table_talk_from(text)
+            if talk and d.decided_by == "model":  # a line about another move than the one played is dropped
+                d.table_talk, d.source = talk[:160], "llm"
+            elif not talk and d.decided_by == "model":
+                d.note = "the model chose the move but gave no line"
         except GuardrailBlocked:
             d.note = "request blocked by the toolkit guardrail"
         except Exception as exc:  # the booth keeps playing on the math
@@ -257,7 +282,9 @@ class AgentPlayer:
             f"Count: running {d.running_count:+d}, true {d.true_count:+.1f}, {d.cards_remaining} cards left in the deck.",
             f"Your hand: {say(me['cards'])} ({me['total']}{' soft' if me['soft'] else ''}).",
         ]
-        lines.append(f"Your call: {SAY[d.action].lower()}. Reason: {d.math}.")
+        options = [SAY[a].lower() for a in state["legal"] if a in SAY]
+        lines.append(f"The math's advice: {SAY[d.action].lower()}. Reason: {d.math}.")
+        lines.append(f"Your options: {', '.join(options)}.")
         lines += ["", notes]
         if d.hard_spot:
             lines += ["", HARD_SPOT]

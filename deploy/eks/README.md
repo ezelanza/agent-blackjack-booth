@@ -186,7 +186,7 @@ scripts/connect_agent.sh <load-balancer-name>
 
 When it asks for the token, type the 32 characters after `AGENT_TOKEN=` in `~/.blackjack-agent-token` on the Mac.
 
-Expected: `Connected.` Then open <http://localhost:8000/play>. After Ace's next turn, **Agent platform** shows a green dot and **Decided by: the agent's decide tool**, the agent's pod, and the model that wrote Ace's line.
+Expected: `Connected.` Then open <http://localhost:8000/play>. After Ace's next turn, **Agent platform** shows a green dot and **Move chosen by: the model**, the agent's pod, and the model that answered.
 
 On Ubuntu with Chrome or Chromium, `./booth.sh start` and `restart` now also open LiteLLM and Langfuse next to the game, and print the `platform-admin` login.
 
@@ -238,7 +238,7 @@ Each part is skipped when it is already done, so `install` is safe to rerun, for
 | `global_config.yaml` | `kubernetes_cpu_policy: "nri-balloons"` | Pins each model to its own cores. EKS nodes run containerd 2.x, which has NRI enabled. |
 | `config.inference.yaml` | `langfuse_pin_issuer_host: false` | The AWS gateway address is a DNS name, not an IP; the CoreDNS rule resolves the platform hosts instead |
 | `config.inference.yaml` | `litellm_reconcile: true` | Upgrades a running LiteLLM with the current settings, such as the router's models. By default an install leaves it as it is. |
-| `config.agent-toolkit.yaml` | `llm_services_autodeploy_models: ["qwen3-4b", "llama-3-1-8b"]` | One model per m8i.8xlarge. Llama 3.1 8B writes the hard-spot lines. |
+| `config.agent-toolkit.yaml` | `llm_services_autodeploy_models: ["qwen3-4b", "llama-3-1-8b"]` | One model per m8i.8xlarge. Llama 3.1 8B plays the hard spots. |
 | `config.agent-toolkit.yaml` | `hybrid_router_tier_candidates: {SIMPLE: [qwen3-4b], COMPLEX: [llama-3-1-8b]}` | The hybrid router picks between the two |
 | `config.agent-toolkit.yaml` | `pgvector_storage_class: "gp3"` | pgvector is PostgreSQL |
 | `config.agent-toolkit.yaml` | `"blackjack-booth"` added to `litellm_allowed_namespaces` | LiteLLM accepts mesh traffic only from the namespaces listed; the agent runs in `blackjack-booth` |

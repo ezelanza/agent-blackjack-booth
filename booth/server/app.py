@@ -223,6 +223,8 @@ class Booth:
             self.link["last"] = {"round": rnd, "action": d.action, "served_by": d.served_by,
                                  "remote_ok": self.link["remote"] and d.served_by.startswith("agent service"),
                                  "latency_ms": d.latency_ms, "source": d.source, "model": d.model,
+                                 "decided_by": d.decided_by, "overrode_math": d.overrode_math,
+                                 "math_action": d.math_action,
                                  "note": d.note, "at": time.strftime("%H:%M:%S"),
                                  "route": d.route, "hard_spot": d.hard_spot, "guardrails": d.guardrails, "llm_ms": d.llm_ms,
                                  "agent_pod": d.agent_pod, "agent_node": d.agent_node,

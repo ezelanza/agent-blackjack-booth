@@ -393,7 +393,11 @@ function drawAgent(v) {
       text.textContent = d.remote_ok ? "Agent platform · up" : "Agent platform not answering";
       if (d.agent_pod) rows.push(["Agent pod", esc(d.agent_pod)]);
       if (d.agent_node) rows.push(["Node", esc(d.agent_node) + (d.agent_platform ? `<br><span class="note">${esc(d.agent_platform)}</span>` : "")]);
-      rows.push(["Decided by", d.remote_ok ? `<span class="ok">the agent's decide tool</span>` : `<span class="bad">${esc(d.served_by)}</span>`]);
+      const MOVE = { hit: "one more", stand: "stay", leave: "leave" };
+      rows.push(["Move chosen by", !d.remote_ok ? `<span class="bad">${esc(d.served_by)}: the math</span>`
+        : d.decided_by === "model"
+          ? `<span class="ok">the model</span>${d.overrode_math ? ` <span class="note">against the math (it said ${esc(MOVE[d.math_action] || d.math_action)})</span>` : ` <span class="note">same as the math</span>`}`
+          : `<span class="bad">the math</span>${d.note ? ` <span class="note">${esc(d.note)}</span>` : ""}`]);
       rows.push(["Model", d.source === "llm"
         ? `<span class="ok">${esc(d.model || "the model")}</span>${d.route && d.route !== d.model ? ` <span class="note">picked by ${esc(d.route)}</span>` : ""}`
         : `<span class="bad">not used${d.note ? ": " + esc(d.note) : ""}</span>`]);

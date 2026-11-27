@@ -106,7 +106,8 @@ function render(r) {
     <div class="tiles">
       ${tile(num(rt.routine_on_small_pct, "%"), "Routine turns on the small model", `${num(rt.routine_on_small)} of ${num(rt.routine)} routine turns on ${rt.small_model}`)}
       ${tile(num(rt.hard_on_big_pct, "%"), "Hard spots on the bigger model", `${num(rt.hard_on_big)} of ${num(rt.hard)} hard spots`)}
-      ${tile(num(rt.answered), "Turns a model answered", `${num(rt.on_small)} on the small model`)}
+      ${tile(num(c.model_moves_pct, "%"), "Moves the model chose", `the math played the rest · ${num(c.against_math)} against the math's advice`)}
+      ${tile(num(c.followed_math_pct, "%"), "Model moves that followed the math", `of ${num(c.model_moves)} moves the model chose`)}
     </div>
     <h2>Details</h2>
     <div class="cols">
