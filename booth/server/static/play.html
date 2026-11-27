@@ -240,7 +240,7 @@ const CALL = {
 };
 const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
                                           body: body ? JSON.stringify(body) : undefined });
-let mode = "hold", seatsKey = "", simulated = null;
+let mode = "auto", seatsKey = "", simulated = null;
 
 // Simulation on: the simulated dealer deals and stops on the agent's turn, one click per call.
 // Simulation off: the cards the overhead camera reads at the real table.
@@ -251,11 +251,11 @@ async function toggleSim() {
   const r = await post(`/api/mode/${simulated ? "camera" : "simulated"}`);
   delete msg.dataset.busy;
   msg.textContent = r.ok ? "" : (await r.json()).detail;
-  if (r.ok && !simulated) post("/api/sim/hold");
+  if (r.ok && !simulated) post("/api/sim/auto");
 }
 
 function act() { post("/api/sim/next"); }
-function togglePause() { post(mode === "pause" ? "/api/sim/hold" : "/api/sim/pause"); }
+function togglePause() { post(mode === "pause" ? "/api/sim/auto" : "/api/sim/pause"); }
 function checkAgent() { document.getElementById("health").textContent = "Checking…"; post("/api/agent/check"); }
 function restartRound() { if (confirm("Clear this round's cards and deal again? Nothing is scored.")) post("/api/round/restart"); }
 function resetScores() { if (confirm("Reset the scoreboard to zero?")) post("/api/scores/reset"); }
@@ -473,7 +473,7 @@ fetch("/api/links").then((r) => r.json()).then((links) => {
 connect((v) => {
   const s = v.state;
   mode = v.sim_paused ? "pause" : v.hold_for_agent ? "hold" : "auto";
-  if (simulated === null && v.simulated) post("/api/sim/hold");  // opened in simulation: stop on the agent's turn
+  if (simulated === null && v.simulated) post("/api/sim/auto");  // opened in simulation: it runs on its own
   simulated = v.simulated;
   const why = document.getElementById("mode-msg");  // why the booth is not on the real table
   if (!why.dataset.busy) why.textContent = simulated && v.camera_error ? `Real table not available: ${v.camera_error}` : "";

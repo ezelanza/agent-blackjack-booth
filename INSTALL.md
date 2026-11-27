@@ -61,7 +61,7 @@ Expected: the last line reports tests `passed` and none `failed`.
 
 The booth plays on the real table. Until the camera gives a picture and the card model is ready, it starts on the simulated table, and the `/play` header says why.
 
-Open <http://localhost:8000/play>, the page for the booth's TV. The simulated dealer deals and plays the visitors, and stops on the agent's turn. The agent decides on the agent platform, its call appears in large letters (for example **Ace: One more. I need a card.**), and one button carries it out: **Deal Ace a card**, **Done, Ace stays**, or **Take Ace's cards away**. Then the dealing goes on until the agent's next turn.
+Open <http://localhost:8000/play>, the page for the booth's TV. The simulated game runs on its own, with no one pressing anything: the simulated dealer deals and plays the visitors, the agent decides on Ace's turn on the agent platform, its call appears in large letters (for example **Ace: One more. I need a card.**), and the dealer carries it out and goes on, round after round. **Pause** in the header stops it, and clicking it again resumes.
 
 The page also has:
 

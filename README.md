@@ -30,7 +30,7 @@ The first start builds the container, in a few minutes. Check it:
 ./booth.sh status
 ```
 
-Expected: the `booth` service is `healthy`. Then open <http://localhost:8000/play>. The booth plays on the real table, but without a camera it starts on the simulated one, and the header says why. A simulated dealer deals to two simulated visitors and stops on Ace's turn. Ace's call appears in large letters, with a button to carry it out.
+Expected: the `booth` service is `healthy`. Then open <http://localhost:8000/play>. The booth plays on the real table, but without a camera it starts on the simulated one, and the header says why. A simulated dealer deals to two simulated visitors and plays on its own, round after round. Ace's call appears in large letters on each of Ace's turns.
 
 ### 2. Deploy the agent
 
