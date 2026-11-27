@@ -115,6 +115,7 @@ def test_the_model_makes_the_move_with_the_math_as_advice():
     assert "The math's advice: leave." in user and "Your options: one more, stay, leave." in user
     assert " Ts " not in user and "6d" not in user  # cards by their names, never codes
     assert "against you so far: 0 beat" in user
+    assert "(18), stayed on 18" in user        # what each visitor did, so Ace can tease them
 
 
 def test_the_model_following_the_math_is_not_an_override():

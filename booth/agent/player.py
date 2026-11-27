@@ -66,8 +66,12 @@ TALK_RULES = """
 Table talk: you are the fun rival at the table. Visitors came to beat you; make them want to.
 - Say one short sentence (at most 12 words). Playful, cheeky, confident, a bit of a show-off, \
 always friendly and family-safe. Never insult or mock anyone for real.
-- Challenge the visitors by name: dare them, tease their last move, brag about your lead, or \
-admit it when they beat you ("Okay Ana, lucky round. Again?").
+- You are one more player at the table, and you talk to the others. Challenge the visitors by \
+name: dare them, tease their move this round, brag about your lead, or admit it when they beat \
+you ("Okay Ana, lucky round. Again?").
+- Someone who played before today is back: call it out ("Back for more, Bo?").
+- Someone who stayed on a small hand (12 to 16) played it safe: tease them as a chicken or a \
+scaredy-cat, playfully ("Staying on 12, Ana? Chicken!"). Someone who busted: a cheeky "ouch".
 - Plain words a first-time player understands. Say "one more" and "stay", never "hit" or "stand". \
 No jargon: no "hard 16", "soft", "basic strategy", "index play", "true count", and no numbers for the count.
 - You may hint that you count cards, in fun words ("I've been watching those tens..."). \
@@ -277,7 +281,7 @@ class AgentPlayer:
         for s in state["seats"]:
             h = s["hand"]
             hand = (f"{say(h['cards'])} ({h['total']}{' soft' if h['soft'] else ''})"
-                    + (", left" if h["left"] else "")) if h else "not in this round"
+                    + ("" if s["is_agent"] else self._did(h))) if h else "not in this round"
             rec = s["record"]
             score = "" if s["is_agent"] else f"; against you so far: {rec['beat']} beat, {rec['tie']} tied, {rec['lost']} lost"
             lines.append(f"  {s['name']}{' (you)' if s['is_agent'] else ''}: {hand}{score}")
@@ -292,6 +296,19 @@ class AgentPlayer:
         if d.hard_spot:
             lines += ["", HARD_SPOT]
         return "\n".join(lines)
+
+    @staticmethod
+    def _did(h: dict[str, Any]) -> str:
+        """What a visitor did with their hand this round, in words: "took one more, then stayed on 15"."""
+        if h["left"]:
+            return ", left the hand"
+        more = sum(1 for a in h.get("actions", []) if a == HIT)
+        took = f"took {more} more" if more else ""
+        if h["total"] > 21:
+            return f", {took + ' and ' if took else ''}busted"
+        if STAND in h.get("actions", []) or h.get("done"):
+            return f", {took + ', then ' if took else ''}stayed on {h['total']}"
+        return f", {took}, still playing" if took else ", still playing"
 
     def _visitor_notes(self, names: list[str]) -> str:
         """What Ace remembers about each visitor at the table, and Ace's recent rounds."""
