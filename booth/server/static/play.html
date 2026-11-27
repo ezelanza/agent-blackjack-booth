@@ -61,7 +61,7 @@
                border-radius: 0 6px 6px 0; color: var(--text); font-size: 17px; line-height: 1.35; }
     .seats { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
     .seat { border: 1px solid rgba(255, 255, 255, .16); background: rgba(0, 0, 0, .16); padding: 14px 16px; min-height: 260px; }
-    .seat.bust { border-color: var(--bad); }
+    .seat.busted { border-color: var(--bad); }
     .seat.agent { background: rgba(0, 199, 253, .10); border-color: rgba(0, 199, 253, .45); }
     .seat.turn { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
     .seat .who { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
@@ -143,8 +143,8 @@
     .winner .line b { font-family: var(--display); font-size: 34px; }
     .winner .cnt { display: flex; flex-wrap: wrap; gap: 8px 30px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 22px; color: var(--muted); }
     .winner .cnt b { color: var(--text); font-family: var(--display); font-size: 40px; font-weight: 700; }
-    .bust { grid-column: 1; font-size: 22px; color: var(--text); }
-    .bust b { font-family: var(--display); font-size: 34px; }
+    .call .bust { grid-column: 1; font-size: 22px; color: var(--text); }
+    .call .bust b { font-family: var(--display); font-size: 34px; }
     /* the round's result as a pop-up over the table */
     #popup { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 50;
              background: rgba(0, 10, 35, .72); backdrop-filter: blur(3px); }
@@ -492,7 +492,7 @@ connect((v) => {
   const seats = document.getElementById("seats");
   seats.style.setProperty("--n", s.seats.length);
   seats.innerHTML = s.seats.map((x) => `
-    <div class="seat${x.is_agent ? " agent" : ""}${x.hand && x.hand.outcome === "bust" ? " bust" : ""}${x.is_agent && s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}">
+    <div class="seat${x.is_agent ? " agent" : ""}${x.hand && x.hand.outcome === "bust" ? " busted" : ""}${x.is_agent && s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}">
       <div class="who"><span class="name">${esc(x.name)}</span>
         <span class="tag">${x.is_agent ? (s.current === x.seat ? "Turn" : "Agent") : v.simulated ? "Simulated" : "Player"}</span></div>
       ${handHtml(x.hand)}
