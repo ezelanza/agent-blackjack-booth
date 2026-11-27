@@ -66,7 +66,7 @@ Open `http://<booth-pc>:8000`, with the booth PC's IP address, from any device o
 
 1. The dealer shuffles the whole deck, then deals two face-up cards to each player and one to the dealer. There is no hole card. Ace sits in the last seat.
 2. Each visitor in turn says **one more** (take a card) or **stay**. The dealer deals the cards; nothing else is needed. A visitor over 21 busts and loses the round, and `/play` shows it.
-3. When the visitors are done, the dealer puts the turn marker on Ace's spot. `/play` shows Ace's call, one more or stay, while the marker is on Ace's spot, and the dealer carries it out. After each card, Ace calls again.
+3. When the visitors are done, the dealer puts the turn marker on Ace's spot. `/play` shows Ace's call, one more or stay, while the marker is on Ace's spot, and the dealer carries it out. The dealer's next step (for example **Dealer: draw a card.**) shows in the same big panel all through the round. After each card, Ace calls again.
 4. The dealer draws to 17 or more. `/play` shows the winner, each player's result, and Ace's count.
 5. The dealer clears the cards and takes the marker off Ace's spot. The next card starts the next hand.
 

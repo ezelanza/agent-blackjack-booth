@@ -70,6 +70,9 @@
     .call.live .says { color: var(--accent); }
     .call .says small { display: block; font-size: 24px; font-weight: 300; color: var(--text); margin-top: 6px; }
     .call .talk { grid-column: 1; border-left: 4px solid var(--accent); background: rgba(255,255,255,.06); padding: 8px 14px; border-radius: 0 6px 6px 0; color: var(--text); font-style: italic; font-size: 19px; }
+    .call .next { border-left: 6px solid #ffd100; background: rgba(255,209,0,.10); padding: 12px 18px; margin-top: 12px;
+                  font-family: var(--display); font-size: 34px; font-weight: 700; line-height: 1.2; color: var(--text); }
+    .call .next:first-child { margin-top: 0; }
     .call .waiting { color: var(--muted); font-family: var(--display); font-size: 22px; font-weight: 300; }
     .thinking { display: flex; align-items: center; gap: 16px; }
     .spinner { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 3px solid var(--line-soft);
@@ -290,11 +293,18 @@ function winnerHtml(v) {
       <span><b>${c.remaining}</b> cards left</span></div></div>`;
 }
 
+// The dealer's next step at the real table, in the big panel: "Dealer: draw a card.", "Deal Ace one card." and so on.
+// Ace's own call ("Ace says ONE MORE.") is dropped from it, because the panel shows the call already.
+function nextHtml(v) {
+  const t = (v.state.instruction || "").replace(/^\S+ says [A-Z ]+\. /, "");
+  return !v.simulated && t ? `<div class="next">${esc(t)}</div>` : "";
+}
+
 function callHtml(v) {
   const s = v.state, a = v.agent_name, cur = s.current !== null ? s.seats[s.current] : null;
   const talk = v.talk.length ? v.talk[v.talk.length - 1] : null;
   const result = winnerHtml(v);
-  if (result) return { html: result };
+  if (result) return { html: result + nextHtml(v) };
   if (v.awaiting && v.awaiting.round === s.round && s.phase === "playing") {
     const c = CALL[v.awaiting.action];
     return { live: true, button: c.button.replace("{a}", a),
@@ -307,12 +317,12 @@ function callHtml(v) {
                       <div class="waiting">${esc(a)} is deciding on the agent platform…</div></div>${bustHtml(v)}${routeHtml(v, false)}` };
   const d = v.link.last;
   // At the real table, Ace's call shows only while the marker is on Ace's spot: the dealer carries it out, then lifts the marker.
-  if (!v.simulated && d && d.round === s.round && s.phase === "playing" && s.marker === s.agent_seat && CALL[d.action]) {
+  if (!v.simulated && d && d.round === s.round && s.phase === "playing" && cur && cur.is_agent && s.marker === s.agent_seat && CALL[d.action]) {
     const c = CALL[d.action];
     return { html: `<div class="says">${esc(a)}: ${c.big}<small>${c.say}</small></div>
-                    ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${routeHtml(v, true)}` };
+                    ${talk && talk.round === s.round ? `<div class="talk">“${esc(talk.text)}”</div>` : ""}${routeHtml(v, true)}${nextHtml(v)}` };
   }
-  if (!v.simulated) return { html: `<div class="waiting">Watching the table. Put the marker on ${esc(a)} when it's ${esc(a)}'s turn.</div>` };
+  if (!v.simulated) return { html: nextHtml(v) || `<div class="waiting">Watching the table. Put the marker on ${esc(a)} when it's ${esc(a)}'s turn.</div>` };
   if (mode === "pause") return { html: `<div class="waiting">Paused</div>` };
   return { html: `<div class="waiting">The dealer is dealing. The table stops on ${esc(a)}'s turn.</div>` };
 }
@@ -456,8 +466,7 @@ connect((v) => {
   const call = document.getElementById("call");
   call.className = `call${c.live ? " live" : ""}`;
   call.innerHTML = c.html + (v.simulated ? `<button id="do" onclick="act()" ${c.button ? "" : "disabled"}>${esc(c.button || "")}</button>` : "");
-  // Ace's call is in the big panel above; here keep only what the dealer does ("Deal Ace one card.").
-  document.getElementById("what").textContent = (v.simulated ? v.last_action : (s.instruction || "").replace(/^\S+ says [A-Z ]+\. /, "")) || "";
+  document.getElementById("what").textContent = (v.simulated ? v.last_action : "") || "";  // the real table's next step is in the big panel
   document.getElementById("deck").innerHTML = `<b>${s.cards_remaining}</b> cards left in the deck`;
   drawScore(s);
   drawPlayers(s);
