@@ -517,8 +517,10 @@ class Table:
                 return f"{seat.name} says ONE MORE. Deal {seat.name} one card."
             lift = (f"The marker is by {a.name} since the deal: lift it, and put it back when the players are done. "
                     if self.marker_seen == self.agent_seat and not self.marker_off_in_play else "")
-            return (take_away + lift + f"{seat.name}: one more or stay. Deal a card for one more; the next player's card "
-                    f"means {seat.name} stayed. When the players are done, put the marker on {a.name}.")
+            players = [x.name for x in self.seats if not x.is_agent and x.hand]
+            names = " and ".join(players) if len(players) <= 2 else ", ".join(players[:-1]) + " and " + players[-1]
+            return (take_away + lift + f"Play with {names or seat.name}. When the players are done, put the marker on "
+                    f"{a.name}'s spot to ask {a.name}.")
         if self.phase == "dealer":
             return take_away + ("Dealer: draw a card." if self.dealer_needs_card() else "Dealer stands.")
         if self.phase == "results":

@@ -459,9 +459,9 @@ connect((v) => {
   const seats = document.getElementById("seats");
   seats.style.setProperty("--n", s.seats.length);
   seats.innerHTML = s.seats.map((x) => `
-    <div class="seat${x.is_agent ? " agent" : ""}${x.hand && x.hand.outcome === "bust" ? " bust" : ""}${s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}">
+    <div class="seat${x.is_agent ? " agent" : ""}${x.hand && x.hand.outcome === "bust" ? " bust" : ""}${x.is_agent && s.current === x.seat ? " turn" : ""}${x.is_agent && v.thinking ? " deciding" : ""}">
       <div class="who"><span class="name">${esc(x.name)}</span>
-        <span class="tag">${s.current === x.seat ? "Turn" : x.is_agent ? "Agent" : v.simulated ? "Simulated" : "Player"}</span></div>
+        <span class="tag">${x.is_agent ? (s.current === x.seat ? "Turn" : "Agent") : v.simulated ? "Simulated" : "Player"}</span></div>
       ${handHtml(x.hand)}
     </div>`).join("");
   const c = callHtml(v);
