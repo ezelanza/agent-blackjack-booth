@@ -283,6 +283,9 @@ function setTab(k) {
   $("train-box").hidden = k === "test" || k === "zones";
   $("t-view").hidden = k === "zones"; $("z-view").hidden = k !== "zones";
   $("frame-note").hidden = k === "test";
+  $("frame-note").textContent = k === "deck" || k === "cards"
+    ? "Green outline: a card the scan will cut out. Red box: something it left out, and why."
+    : "Green boxes: what the next photo will be saved with.";
   $("tab-help").textContent = TAB_HELP[k];
   if (k === "zones") zonesTab.show();
   history.replaceState(null, "", k === "zones" ? "/train" : `/train?tab=${k}`);
@@ -933,7 +936,7 @@ async function poll() {
   try { status = await api("/api/train/status"); renderPickers(); renderTraining(); renderGuide(); renderDeck(); renderSteps(); } catch (e) {}
 }
 // Before a hand is started, the Real hands tab shows the plain camera ("view" has no boxes to propose).
-setInterval(() => { if (kind === "zones") return; $("frame").src = kind === "test" ? `/camera/annotated.jpg?t=${Date.now()}` : `/api/train/preview.jpg?kind=${(kind === "hand" && !handOn) || kind === "deck" || kind === "cards" ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
+setInterval(() => { if (kind === "zones") return; $("frame").src = kind === "test" ? `/camera/annotated.jpg?t=${Date.now()}` : `/api/train/preview.jpg?kind=${kind === "deck" || kind === "cards" ? "find" : (kind === "hand" && !handOn) ? "view" : kind}&label=${encodeURIComponent(label)}&t=${Date.now()}`; }, 400);
 setInterval(poll, 2000);
 setInterval(() => { if (kind === "test") testPoll(); }, 500);
 poll();

@@ -95,10 +95,52 @@ async def train_page():
     return FileResponse(STATIC / "train.html")
 
 
+def _find_preview(request: Request):
+    """The camera picture with what the card scan sees now: a green outline for each card it would cut
+    out, a red box with the reason for each shape it leaves out, and a line saying how many cards."""
+    import cv2
+    import numpy as np
+
+    cam = _camera(request)
+    with cam.lock:
+        frame = cam.frame.copy() if cam.frame is not None else None
+    if frame is None:
+        return None
+    empty = request.app.state.booth.empty_table
+    if empty is None:
+        empty = cv2.imread(str(_deck().root / "table.jpg"))
+    rejected: list = []
+    quads, why = find_cards_explained(frame, empty, rejected) if empty is not None else ([], {})
+    line = max(2, frame.shape[1] // 480)
+    scale = max(0.6, frame.shape[1] / 1600)
+    for x, y, w, h, reason in rejected:
+        cv2.rectangle(frame, (x, y), (x + w, y + h), (80, 80, 240), line)
+        cv2.putText(frame, reason, (x, max(20, y - 6)), cv2.FONT_HERSHEY_SIMPLEX, scale * 0.8, (80, 80, 240), line)
+    for q in quads:
+        cv2.polylines(frame, [q.astype(np.int32)], True, (80, 220, 80), line + 1)
+    status = ("Photograph the empty table first" if empty is None
+              else f"{len(quads)} card{'s' if len(quads) != 1 else ''} found" if quads
+              else "No card found" + (f": {', '.join(why)}" if why else ": lay it flat, face up, inside the picture"))
+    cv2.rectangle(frame, (0, 0), (frame.shape[1], int(48 * scale)), (0, 0, 0), -1)
+    cv2.putText(frame, status, (12, int(34 * scale)), cv2.FONT_HERSHEY_SIMPLEX, scale * 1.1,
+                (80, 220, 80) if quads else (80, 80, 240), line)
+    ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    return buf.tobytes() if ok else None
+
+
 @router.get("/api/train/preview.jpg")
 async def preview(request: Request, kind: str, label: str):
-    """The camera picture with the boxes that would be saved, in green."""
+    """The camera picture with the boxes that would be saved, in green. ``kind=find``: what the card
+    scan sees now (One card and Whole deck tabs)."""
+    import asyncio
+
     import cv2
+
+    if kind == "find":
+        jpeg = await asyncio.to_thread(_find_preview, request)
+        if not jpeg:
+            raise HTTPException(404, "no camera picture yet")
+        return Response(jpeg, media_type="image/jpeg")
 
     try:
         frame, boxes = _proposed(request, kind, label)

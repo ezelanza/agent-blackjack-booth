@@ -31,8 +31,9 @@ def find_cards(frame, empty_table) -> list[np.ndarray]:
     return find_cards_explained(frame, empty_table)[0]
 
 
-def find_cards_explained(frame, empty_table) -> tuple[list[np.ndarray], dict[str, int]]:
-    """find_cards, plus how many other shapes were seen and why each was left out."""
+def find_cards_explained(frame, empty_table, rejected: list | None = None) -> tuple[list[np.ndarray], dict[str, int]]:
+    """find_cards, plus how many other shapes were seen and why each was left out. With ``rejected``
+    (a list), each shape left out is added to it as (x, y, w, h, reason), for the live preview."""
     import cv2
 
     why: dict[str, int] = {}
@@ -51,11 +52,15 @@ def find_cards_explained(frame, empty_table) -> tuple[list[np.ndarray], dict[str
         area = cv2.contourArea(c) / (w * h)
         if area < 0.00005:
             continue                          # specks: not worth reporting
+        def leave_out(reason: str) -> None:
+            why[reason] = why.get(reason, 0) + 1
+            if rejected is not None:
+                rejected.append((*cv2.boundingRect(c), reason))
         if area < 0.0004:
-            why["too small"] = why.get("too small", 0) + 1
+            leave_out("too small")
             continue
         if area > 0.08:
-            why["too big (several cards touching, or the light changed)"] = why.get("too big (several cards touching, or the light changed)", 0) + 1
+            leave_out("too big (several cards touching, or the light changed)")
             continue
         rect = cv2.minAreaRect(c)
         (rw, rh) = rect[1]
@@ -63,10 +68,10 @@ def find_cards_explained(frame, empty_table) -> tuple[list[np.ndarray], dict[str
             continue
         ratio = min(rw, rh) / max(rw, rh)
         if not 0.5 < ratio < 0.9:            # card-shaped: 2.5 : 3.5 = 0.71
-            why["not card-shaped"] = why.get("not card-shaped", 0) + 1
+            leave_out("not card-shaped")
             continue
         if cv2.contourArea(c) / (rw * rh) < 0.75:  # a full rectangle, not two cards touching
-            why["two cards touching"] = why.get("two cards touching", 0) + 1
+            leave_out("two cards touching")
             continue
         quads.append(_order(cv2.boxPoints(rect)))
     return quads, why
