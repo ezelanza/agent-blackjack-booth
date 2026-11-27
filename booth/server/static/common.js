@@ -36,6 +36,7 @@ const BOOTH_PAGES = [
     { name: "Play", url: "/play", what: "The game, for the TV: Ace's call, the scoreboard, player names, and the agent platform" },
     { name: "Dealer", url: "/dealer", what: "The dealer's next step and any misread card" },
     { name: "Camera", url: "/camera", what: "What the overhead camera sees, with detections" },
+    { name: "Report", url: "/report", what: "How many people played, how they did against Ace, and the agent's calls" },
   ] },
   { title: "Before the booth opens", pages: [
     { name: "Zones", url: "/setup", what: "Draw the dealer's and the seats' zones on the camera image" },

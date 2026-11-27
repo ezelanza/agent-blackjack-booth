@@ -41,6 +41,7 @@ The booth keeps its files in the `booth-data` folder, next to `booth.sh`:
 | `booth-data/zones.yaml` | The camera zones, saved by the setup page (step 6) |
 | `booth-data/models/` | The detectors. The card model (`cards_openvino_model`, and `cards.pt` for training) is added on the first start; `marker_openvino_model` appears once you train the marker. |
 | `booth-data/datasets/` | Training photos from the `/train` page |
+| `booth-data/stats/` | One line per finished round, for the `/report` page. **Start over** on `/report` moves them to `stats/archive/`. |
 
 They stay when the booth stops or is updated.
 
@@ -123,7 +124,14 @@ The same scan as Deck (fast), one card at a time: use it when one card is missin
 3. Lay only that card on the table, face up, flat, and click **Scan this card**.
 4. Click **Generate training photos**, then **Train cards** (the whole deck, 30 to 60 minutes).
 
-**Only one card wrong?** Rescan just that card (steps 2 and 3), then click **Retrain just <card>** in the box under the grid. It makes about 300 hands that all include that card, adds about 300 of your existing card photos so the rest of the deck isn't forgotten, and trains for 15 epochs from the current card model: about 10 minutes on the booth PC. Then click **Use the new model** and check that card on `/detect`. It needs a card model trained on the whole deck once. From a terminal: `.venv/bin/python -m booth.training.train cards --fix 7H`.
+**Only one card wrong?** Use the steps under the grid, **Fix just that card**. Retraining needs a new photo of the card, so the box asks for one first:
+
+1. Pick the card the booth reads wrong in the grid.
+2. Lay only that card on the empty table, under the booth's light, and click **Photograph <card>**. Use the physical card the booth will play with. The new photo replaces the old one and shows in the box.
+3. Click **Retrain just <card>**. It stays greyed out until the card has a photo newer than the current model. It makes about 300 hands that all include that card, adds about 300 of your existing card photos so the rest of the deck isn't forgotten, and trains for 15 epochs from the current card model: about 10 minutes on the booth PC.
+4. Click **Use the new model** and check that card on `/detect`.
+
+It needs a card model trained on the whole deck once. From a terminal, after the new photo: `.venv/bin/python -m booth.training.train cards --fix 7H`.
 
 **Hand** (overlapped cards from real photos)
 
@@ -163,6 +171,16 @@ The agent runs on Agent Toolkit, outside this container. Deploy it and connect t
 Check it: open <http://localhost:8000/dealer> and click **Check agent**. Expected: `Health: ✔ up`. After the agent's next turn, the last decision shows `✔ agent service at <host>`, and `Table talk: ✔ written by <model>` when the model answered in time.
 
 Once it is connected, `./booth.sh start` and `restart` on Ubuntu open one Chrome window with the game, LiteLLM, and Langfuse, and print the `platform-admin` login for LiteLLM and Langfuse; `./booth.sh login` prints it any time. The password comes from the agent's token, so there is nothing to type or remember.
+
+## 10. Count the booth's numbers
+
+Open <http://localhost:8000/report>. It counts every finished round on the real table: how many people played, how their hands did against Ace, Ace against the dealer, and the agent's calls (hard spots, which model wrote the line, time per call). It refreshes every 10 seconds.
+
+- **Before the booth opens**, after testing, click **Start over**. The numbers so far move to `booth-data/stats/archive/<date-time>/` and the report counts from zero.
+- **People who played** is an estimate: a new person is counted when a seat's name changes, or when a seat plays again after sitting out a round or after 5 minutes. Renaming the seat on `/play` when someone sits down makes it exact.
+- Click **+1 stopped by** for someone who talks with you but doesn't play.
+- **Copy summary** copies one line with the totals, for an email or a report.
+- Rounds on the simulated table only count when **Include the simulated table** is ticked.
 
 ## Cameras and the container
 

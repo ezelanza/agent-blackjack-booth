@@ -60,6 +60,7 @@ Open `http://<booth-pc>:8000`, with the booth PC's IP address, from any device o
 | `http://<booth-pc>:8000/play` | The game, for the TV: the real table or the simulated one (the **Simulation** button), Ace's call, the scoreboard, player names, and the agent platform's status |
 | `http://<booth-pc>:8000/dealer` | The dealer screen: the next step and any misread |
 | `http://<booth-pc>:8000/camera` | What the camera sees, with detections |
+| `http://<booth-pc>:8000/report` | How many people played, how they did against Ace, and the agent's calls. **Start over** after testing. |
 | `http://<booth-pc>:8000/setup`, `/detect`, `/train` | Before the booth opens: zones, detection test, training |
 
 ## How a round works

@@ -11,6 +11,7 @@ Pages:
 - ``/camera``  What the overhead camera sees, with detections.
 - ``/setup``, ``/detect``  Calibration tools, in ``tools.py``.
 - ``/train``    Teach the models your own cards and turn marker, in ``training.py``.
+- ``/report``   How many people played, how they did against the agent, and the agent's calls (``stats.py``).
 
 The booth has two tables: the real one, read by the overhead camera, and a simulated one
 (``sim.VirtualTable``: a virtual dealer and visitors) for rehearsals and demos. Each keeps its
@@ -39,6 +40,7 @@ from ..agent.player import count_from, decide, hard_spot_why
 from ..rules import Rules
 from ..config import load_config
 from ..sim import VirtualTable, Visitor
+from .. import stats
 from ..table import Table
 from ..vision.camera import OverheadCamera, VisionSettings
 from . import tools, training
@@ -248,6 +250,11 @@ class Booth:
         game.recorded_round = t.round_no
         state = t.public_state()
         self.review = {**(t.last_round or {}), "decisions": self.decisions.get(t.round_no, [])}
+        if t.last_round:  # for /report
+            try:
+                await asyncio.to_thread(stats.record_round, self.mode, t.last_round, self.review["decisions"])
+            except OSError as exc:
+                t.alerts.append(f"Could not save the round for /report: {exc}")
         for old in [r for r in self.decisions if r < t.round_no - 3]:
             del self.decisions[old]
         await asyncio.to_thread(game.agent.record_round, state)
@@ -423,6 +430,24 @@ async def agent_check():
     return result
 
 
+@app.get("/api/report")
+async def report(simulated: bool = False):
+    """The numbers for /report: people, games, and the agent's calls. Real table only unless simulated=true."""
+    return await asyncio.to_thread(stats.report, simulated)
+
+
+@app.post("/api/report/visitor")
+async def report_visitor():
+    """Someone stopped by the booth without playing."""
+    return {"stopped_by": await asyncio.to_thread(stats.add_visitor)}
+
+
+@app.post("/api/report/start-over")
+async def report_start_over():
+    """Archive the numbers so far (stats/archive/) and count from zero."""
+    return {"archived_to": await asyncio.to_thread(stats.start_over)}
+
+
 @app.get("/camera/frame")
 async def camera_frame():
     if booth.simulated:
@@ -458,6 +483,11 @@ async def dealer_page():
 @app.get("/play")
 async def play_page():
     return FileResponse(STATIC / "play.html")
+
+
+@app.get("/report")
+async def report_page():
+    return FileResponse(STATIC / "report.html")
 
 
 @app.get("/camera")

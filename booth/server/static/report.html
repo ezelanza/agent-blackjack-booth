@@ -1,0 +1,153 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beat the Agent · Report</title>
+  <script src="/common.js"></script>
+  <style>
+    /* Same colors and type as / and /play. */
+    :root {
+      --bg: #001e50; --panel: #00255f; --line: #005193; --text: #ffffff; --muted: #c9cace; --dim: #8fa3c0;
+      --accent: #00c7fd; --ok: #3ddc84; --bad: #f88f8f;
+      --display: "intelOneDisplay", "IntelOne Display", "intelOneText", "IntelOne Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --body: "intelOneText", "IntelOne Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--body); font-size: 16px; }
+    header { display: flex; align-items: center; gap: 16px; padding: 18px 40px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    .brand { font-family: var(--display); font-weight: 300; font-size: 26px; }
+    .brand b { font-weight: 500; color: var(--accent); }
+    .spacer { flex: 1; }
+    .since { color: var(--dim); font-size: 14px; }
+    main { padding: 24px 40px 60px; max-width: 1200px; }
+    h2 { font-family: var(--display); font-weight: 300; font-size: 22px; margin: 30px 0 12px; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+    .tile { padding: 18px 20px; border: 1px solid var(--line); background: var(--panel); }
+    .tile .n { font-family: var(--display); font-size: 44px; font-weight: 500; color: var(--accent); line-height: 1.1; }
+    .tile .what { margin-top: 6px; color: var(--muted); font-size: 15px; }
+    .tile .more { margin-top: 4px; color: var(--dim); font-size: 13px; }
+    table { border-collapse: collapse; min-width: 420px; }
+    td, th { padding: 6px 14px 6px 0; text-align: left; border-bottom: 1px solid var(--line); font-size: 15px; }
+    th { color: var(--dim); font-weight: 400; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 10px 40px; }
+    button { font: inherit; padding: 8px 16px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.main { background: #0071c5; border-color: #0071c5; }
+    button.danger:hover { border-color: var(--bad); color: var(--bad); }
+    label { color: var(--muted); font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+    .msg { margin-top: 14px; min-height: 20px; color: var(--ok); font-size: 14px; }
+    .msg.bad { color: var(--bad); }
+    .note { color: var(--dim); font-size: 13px; margin-top: 8px; max-width: 900px; line-height: 1.4; }
+    .empty { color: var(--muted); padding: 30px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">Beat the <b>Agent</b> · Report</div>
+    <span class="since" id="since"></span>
+    <div class="spacer"></div>
+    <label><input type="checkbox" id="sim"> Include the simulated table <span id="sim-n"></span></label>
+    <button class="main" id="visitor">+1 stopped by</button>
+    <button id="copy">Copy summary</button>
+    <button class="danger" id="reset">Start over</button>
+  </header>
+  <main>
+    <div id="body"></div>
+    <div class="msg" id="msg"></div>
+    <div class="note">Only the real table counts unless the box above is ticked. "People who played" is an estimate:
+      a new person is counted when a seat's name changes, or when a seat plays again after sitting out a round or
+      after 5 minutes. Rename the seat on /play when someone sits down to make it exact. <b>+1 stopped by</b> counts
+      someone who talked with you but didn't play. <b>Start over</b> moves the numbers to stats/archive on the booth
+      PC and counts from zero: use it after testing, before the booth opens.</div>
+  </main>
+<script>
+const $ = (id) => document.getElementById(id);
+let last = null;
+const num = (v, unit = "") => v === null || v === undefined ? "–" : `${v.toLocaleString()}${unit}`;
+const when = (t) => new Date(t * 1000).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const tile = (n, what, more = "") => `<div class="tile"><div class="n">${n}</div><div class="what">${esc(what)}</div>${more ? `<div class="more">${esc(more)}</div>` : ""}</div>`;
+const rows = (pairs, head) => `<table><tr><th>${esc(head[0])}</th><th style="text-align:right">${esc(head[1])}</th></tr>` +
+  pairs.map(([k, v]) => `<tr><td>${esc(String(k))}</td><td class="num">${num(v)}</td></tr>`).join("") + `</table>`;
+const msg = (text, bad) => { $("msg").textContent = text; $("msg").className = "msg" + (bad ? " bad" : ""); };
+
+function render(r) {
+  last = r;
+  $("sim-n").textContent = r.simulated_rounds ? `(${r.simulated_rounds} rounds)` : "";
+  $("since").textContent = r.since ? `Since ${when(r.since)} · last round ${when(r.last)}` : "";
+  const p = r.people, v = r.versus_agent, a = r.ace, c = r.calls;
+  if (!r.rounds && !p.stopped_by) {
+    $("body").innerHTML = `<div class="empty">No rounds yet${r.include_simulated ? "" : " on the real table"}. They appear here as each round ends.</div>`;
+    return;
+  }
+  $("body").innerHTML = `
+    <h2>People</h2>
+    <div class="tiles">
+      ${tile(num(p.total), "People at the booth", `${num(p.played)} played, ${num(p.stopped_by)} stopped by`)}
+      ${tile(num(p.played), "People who played", r.hands_per_person ? `about ${r.hands_per_person} hands each` : "")}
+      ${tile(num(r.rounds), "Rounds dealt", `${num(r.hands)} visitor hands`)}
+      ${tile(num(v.beat_pct, "%"), "Hands that beat Ace", `${num(v.beat)} beat · ${num(v.tie)} tie · ${num(v.lost)} lost`)}
+    </div>
+    <h2>Ace, the agent</h2>
+    <div class="tiles">
+      ${tile(num(a.win_pct, "%"), "Rounds Ace won against the dealer", `${num(a.win)} won (${num(a.blackjack)} blackjack) · ${num(a.push)} push · ${num(a.lose)} lost (${num(a.bust)} bust)`)}
+      ${tile(num(c.total), "Agent calls", `${num(c.agent_service)} through the agent service`)}
+      ${tile(num(c.hard_spot_pct, "%"), "Calls that were hard spots", `${num(c.hard_spots)} hard spots · ${num(c.count_plays)} count plays`)}
+      ${tile(num(c.latency_ms.median, " ms"), "Time per call (median)", `p95 ${num(c.latency_ms.p95, " ms")} · model ${num(c.llm_ms.median, " ms")} median`)}
+    </div>
+    <h2>Details</h2>
+    <div class="cols">
+      <div>${rows(c.models, ["Model that wrote Ace's line", "Calls"])}
+        <div class="note">${num(c.model_wrote_line)} lines written by the model, ${num(c.math_only)} by the math alone.</div></div>
+      <div>${rows(c.actions.map(([k, n]) => [{ hit: "One more", stand: "Stay", leave: "Leave" }[k] || k, n]), ["Ace's call", "Times"])}</div>
+      <div>${rows(r.by_hour, ["Hour", "Rounds"])}</div>
+      ${c.notes.length ? `<div>${rows(c.notes, ["Why the math played alone", "Times"])}</div>` : ""}
+      ${r.top_winners.length ? `<div>${rows(r.top_winners, ["Beat Ace most", "Hands"])}</div>` : ""}
+    </div>`;
+}
+
+function summary(r) {
+  const p = r.people, v = r.versus_agent, c = r.calls;
+  return `Beat the Agent (${r.since ? new Date(r.since * 1000).toLocaleDateString() : ""}): ${p.total} people at the booth, ` +
+    `${p.played} played ${r.rounds} rounds (${r.hands} hands). ${v.beat_pct ?? 0}% of hands beat the agent. ` +
+    `The agent made ${c.total} calls, ${c.hard_spot_pct ?? 0}% hard spots, median ${c.latency_ms.median ?? "–"} ms per call.`;
+}
+
+async function load() {
+  try {
+    const r = await fetch(`/api/report?simulated=${$("sim").checked}`);
+    if (!r.ok) throw new Error(r.statusText);
+    render(await r.json());
+  } catch (e) { msg(`Could not load the report: ${e.message}`, true); }
+}
+async function post(path) {
+  const r = await fetch(path, { method: "POST" });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.detail || r.statusText);
+  return data;
+}
+
+$("sim").onchange = load;
+$("visitor").onclick = async () => {
+  try { const d = await post("/api/report/visitor"); msg(`Counted. ${d.stopped_by} stopped by so far.`); load(); }
+  catch (e) { msg(e.message, true); }
+};
+$("copy").onclick = async () => {
+  if (!last) return;
+  try { await navigator.clipboard.writeText(summary(last)); msg("Summary copied."); }
+  catch { msg(summary(last)); }  // no clipboard over plain http: show it to copy by hand
+};
+$("reset").onclick = async () => {
+  if (!confirm("Start over? The numbers so far move to stats/archive on the booth PC, and the report counts from zero.")) return;
+  try {
+    const d = await post("/api/report/start-over");
+    msg(d.archived_to ? `Started over. The old numbers are in ${d.archived_to}.` : "Nothing to archive: already at zero.");
+    load();
+  } catch (e) { msg(e.message, true); }
+};
+load();
+setInterval(load, 10000);
+</script>
+</body>
+</html>

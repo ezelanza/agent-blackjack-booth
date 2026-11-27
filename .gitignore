@@ -9,3 +9,4 @@ zones.yaml
 datasets/
 booth-data/
 .env
+stats/
