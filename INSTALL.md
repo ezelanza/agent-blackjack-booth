@@ -179,6 +179,7 @@ Open <http://localhost:8000/report>. It counts every finished round on the real 
 - **Before the booth opens**, after testing, click **Start over**. The numbers so far move to `booth-data/stats/archive/<date-time>/` and the report counts from zero.
 - **People who played** is an estimate: a new person is counted when a seat's name changes, or when a seat plays again after sitting out a round or after 5 minutes. Renaming the seat on `/play` when someone sits down makes it exact.
 - Click **+1 stopped by** for someone who talks with you but doesn't play.
+- **The router** shows what the gateway's router did with the turns a model answered: **Routine turns on the small model** (qwen3-4b) and **Hard spots on the bigger model**. Set the small model's name in `booth-data/config.yaml`, `report.small_model`, if you change models.
 - **Copy summary** copies one line with the totals, for an email or a report.
 - Rounds on the simulated table only count when **Include the simulated table** is ticked.
 

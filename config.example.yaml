@@ -28,6 +28,9 @@ agent:
   timeout_seconds: 20    # after this the agent plays the math for that decision
   min_think_seconds: 1.5 # pause before the agent's call appears
 
+report:
+  small_model: qwen3-4b  # /report: "Routine turns on the small model" counts the calls this model answered
+
 vision:
   mode: camera           # camera: the real table, read by the overhead camera; simulated: a virtual table. /play switches
   cards_model: models/cards_openvino_model     # 52 card classes, from scripts/export_detector.py

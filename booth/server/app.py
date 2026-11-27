@@ -448,7 +448,8 @@ async def agent_check():
 @app.get("/api/report")
 async def report(simulated: bool = False):
     """The numbers for /report: people, games, and the agent's calls. Real table only unless simulated=true."""
-    return await asyncio.to_thread(stats.report, simulated)
+    small = (booth.cfg.get("report") or {}).get("small_model", "qwen3-4b")
+    return await asyncio.to_thread(stats.report, simulated, stats.STATS, small)
 
 
 @app.post("/api/report/visitor")

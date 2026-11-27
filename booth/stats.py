@@ -136,7 +136,28 @@ def count_people(rounds: list[dict[str, Any]]) -> int:
     return people
 
 
-def report(include_simulated: bool = False, root: Path = STATS) -> dict[str, Any]:
+def _norm(name: str) -> str:
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+def routing(calls: list[dict[str, Any]], small_model: str) -> dict[str, Any]:
+    """What the gateway's router did: of the turns a model answered, how many routine turns went to the
+    small model, and how many hard spots to a bigger one. A model counts as small when its name contains
+    ``small_model`` (letters and digits only, any case: "qwen3-4b" matches "Qwen/Qwen3-4B-Instruct-2507")."""
+    small = _norm(small_model)
+    answered = [c for c in calls if c.get("source") == "llm" and c.get("model")]
+    routine = [c for c in answered if not c.get("hard_spot")]
+    hard = [c for c in answered if c.get("hard_spot")]
+    on_small = lambda c: small in _norm(c["model"])
+    r_small = sum(1 for c in routine if on_small(c))
+    h_big = sum(1 for c in hard if not on_small(c))
+    return {"small_model": small_model, "answered": len(answered),
+            "on_small": sum(1 for c in answered if on_small(c)),
+            "routine": len(routine), "routine_on_small": r_small, "routine_on_small_pct": _pct(r_small, len(routine)),
+            "hard": len(hard), "hard_on_big": h_big, "hard_on_big_pct": _pct(h_big, len(hard))}
+
+
+def report(include_simulated: bool = False, root: Path = STATS, small_model: str = "qwen3-4b") -> dict[str, Any]:
     """The numbers for /report. By default only the real table (camera mode) counts."""
     every = _read("rounds.jsonl", root)
     rounds = [r for r in every if include_simulated or r.get("mode") == "camera"]
@@ -169,6 +190,7 @@ def report(include_simulated: bool = False, root: Path = STATS) -> dict[str, Any
         "ace": {"win": ace["win"] + ace["blackjack"], "blackjack": ace["blackjack"], "push": ace["push"],
                 "lose": ace["lose"] + ace["bust"], "bust": ace["bust"], "left": ace["left"],
                 "win_pct": _pct(ace["win"] + ace["blackjack"], sum(ace.values()))},
+        "routing": routing(calls, small_model),
         "calls": {"total": len(calls), "agent_service": len(remote),
                   "hard_spots": len(hard), "hard_spot_pct": _pct(len(hard), len(calls)),
                   "model_wrote_line": sum(1 for c in calls if c.get("source") == "llm"),

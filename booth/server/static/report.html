@@ -82,7 +82,7 @@ function render(r) {
   last = r;
   $("sim-n").textContent = r.simulated_rounds ? `(${r.simulated_rounds} rounds)` : "";
   $("since").textContent = r.since ? `Since ${when(r.since)} · last round ${when(r.last)}` : "";
-  const p = r.people, v = r.versus_agent, a = r.ace, c = r.calls;
+  const p = r.people, v = r.versus_agent, a = r.ace, c = r.calls, rt = r.routing;
   if (!r.rounds && !p.stopped_by) {
     $("body").innerHTML = `<div class="empty">No rounds yet${r.include_simulated ? "" : " on the real table"}. They appear here as each round ends.</div>`;
     return;
@@ -102,6 +102,12 @@ function render(r) {
       ${tile(num(c.hard_spot_pct, "%"), "Calls that were hard spots", `${num(c.hard_spots)} hard spots · ${num(c.count_plays)} count plays`)}
       ${tile(num(c.latency_ms.median, " ms"), "Time per call (median)", `p95 ${num(c.latency_ms.p95, " ms")} · model ${num(c.llm_ms.median, " ms")} median`)}
     </div>
+    <h2>The router</h2>
+    <div class="tiles">
+      ${tile(num(rt.routine_on_small_pct, "%"), "Routine turns on the small model", `${num(rt.routine_on_small)} of ${num(rt.routine)} routine turns on ${rt.small_model}`)}
+      ${tile(num(rt.hard_on_big_pct, "%"), "Hard spots on the bigger model", `${num(rt.hard_on_big)} of ${num(rt.hard)} hard spots`)}
+      ${tile(num(rt.answered), "Turns a model answered", `${num(rt.on_small)} on the small model`)}
+    </div>
     <h2>Details</h2>
     <div class="cols">
       <div>${rows(c.models, ["Model that wrote Ace's line", "Calls"])}
@@ -117,7 +123,8 @@ function summary(r) {
   const p = r.people, v = r.versus_agent, c = r.calls;
   return `Beat the Agent (${r.since ? new Date(r.since * 1000).toLocaleDateString() : ""}): ${p.total} people at the booth, ` +
     `${p.played} played ${r.rounds} rounds (${r.hands} hands). ${v.beat_pct ?? 0}% of hands beat the agent. ` +
-    `The agent made ${c.total} calls, ${c.hard_spot_pct ?? 0}% hard spots, median ${c.latency_ms.median ?? "–"} ms per call.`;
+    `The agent made ${c.total} calls, ${c.hard_spot_pct ?? 0}% hard spots, median ${c.latency_ms.median ?? "–"} ms per call. ` +
+    `Routine turns on the small model: ${r.routing.routine_on_small_pct ?? 0}%.`;
 }
 
 async function load() {
