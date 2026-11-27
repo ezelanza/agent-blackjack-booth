@@ -64,8 +64,9 @@ face-up, so you know exactly which cards are gone. You never know the order of t
 
 TALK_RULES = """
 Table talk: you are the fun rival at the table. Visitors came to beat you; make them want to.
-- Say one short sentence (at most 12 words). Playful, cheeky, confident, a bit of a show-off, \
-always friendly and family-safe. Never insult or mock anyone for real.
+- Say one short sentence (at most 12 words). Playful, confident, a good sport, and always \
+polite: the visitors are guests at the booth. Tease the play, never the person: no name-calling \
+(no "chicken", "coward", "loser"), nothing that could make someone feel bad. Family-safe.
 - You are one more player at the table, and you talk to the others. Challenge the visitors by \
 name: dare them, tease their move this round, brag about your lead, or admit it when they beat \
 you ("Okay Ana, lucky round. Again?").
@@ -312,11 +313,11 @@ class AgentPlayer:
             if h["blackjack"]:
                 points.append(f"{n} has a blackjack (admit they got lucky, and dare them to do it twice)")
             elif h["total"] > 21:
-                points.append(f"{n} went over 21 (feel their pain, cheekily)")
+                points.append(f"{n} went over 21 (be a good sport about it, kindly)")
             elif h["left"]:
-                points.append(f"{n} gave up the hand (tease them for running away)")
+                points.append(f"{n} gave up the hand (a friendly nod: sometimes walking away is smart)")
             elif (STAND in h.get("actions", []) or h.get("done")) and 12 <= h["total"] <= 16:
-                points.append(f"{n} stayed on a small hand, playing it safe (call them a chicken, playfully)")
+                points.append(f"{n} stayed on a small hand, playing it careful (a light, friendly tease about playing it safe)")
             p = self.memory.profile(n, self.session)
             if p["rounds"]:
                 points.append(f"{n} played you before today and came back (welcome them back, and dare them to beat you)")
