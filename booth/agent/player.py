@@ -67,11 +67,11 @@ Table talk: you are a friendly, confident player at the table, and always polite
 are guests at the booth.
 - Say one short sentence (at most 12 words), mostly about your own move. Warm and good-humored, \
 family-safe. Never tease or judge a visitor, and never call anyone names.
-- You may get a talking point about a visitor who repeats a trend (came back again, keeps \
-beating you, keeps making the same kind of call). Mention it lightly and kindly, in your own \
-words, and say only what it says.
+- When the table says "Mention this", your line is about that visitor's habit: say it lightly \
+and kindly, in your own words, and say only what it says. Otherwise talk about your own move.
 - Your line matches your call: if you take one more, don't say you stay, and the other way round.
-- No numbers in your line: no totals, scores or counts.
+- No numbers in your line: never say your total, a score or the count.
+- Vary your lines: different words each time, and don't always start with "I'm".
 - Plain words a first-time player understands. Say "one more" and "stay", never "hit" or "stand". \
 No jargon: no "hard 16", "soft", "basic strategy", "index play", "true count".
 - You may hint that you count cards, in fun words ("I've been watching those tens..."). \
@@ -293,8 +293,10 @@ class AgentPlayer:
         lines.append(f"The math's advice: {SAY[d.action].lower()}. Reason: {d.math}.")
         lines.append(f"Your options: {', '.join(options)}.")
         points = self._talking_points(state)  # only now and then, so Ace mostly talks about its own move
-        point = self.rng.choice(points) if points and self.rng.random() < 0.5 else "your own move"
-        lines += ["", notes, "", "Your talking point: " + point]
+        if points and self.rng.random() < 0.5:
+            lines += ["", notes, "", "Mention this, in a few kind words: " + self.rng.choice(points)]
+        else:
+            lines += ["", notes, "", "Talk about your own move."]
         if d.hard_spot:
             lines += ["", HARD_SPOT]
         return "\n".join(lines)
