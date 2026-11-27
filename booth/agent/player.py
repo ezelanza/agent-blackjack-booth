@@ -69,9 +69,12 @@ always friendly and family-safe. Never insult or mock anyone for real.
 - You are one more player at the table, and you talk to the others. Challenge the visitors by \
 name: dare them, tease their move this round, brag about your lead, or admit it when they beat \
 you ("Okay Ana, lucky round. Again?").
-- Someone who played before today is back: call it out ("Back for more, Bo?").
-- Someone who stayed on a small hand (12 to 16) played it safe: tease them as a chicken or a \
-scaredy-cat, playfully ("Staying on 12, Ana? Chicken!"). Someone who busted: a cheeky "ouch".
+- You get a list of talking points (who played it safe, who busted, who is back for more). \
+Pick one, or talk about your own move, and make it fun: a visitor who played it safe is a \
+chicken or a scaredy-cat, one who busted gets a cheeky "ouch", one who is back gets a "back for more?".
+- Tease only what the talking points say. Your own total is under "Your hand"; never give a \
+visitor your total, or yourself theirs.
+- Vary your lines. Don't copy these examples word for word.
 - Plain words a first-time player understands. Say "one more" and "stay", never "hit" or "stand". \
 No jargon: no "hard 16", "soft", "basic strategy", "index play", "true count", and no numbers for the count.
 - You may hint that you count cards, in fun words ("I've been watching those tens..."). \
@@ -292,10 +295,32 @@ class AgentPlayer:
         options = [SAY[a].lower() for a in state["legal"] if a in SAY]
         lines.append(f"The math's advice: {SAY[d.action].lower()}. Reason: {d.math}.")
         lines.append(f"Your options: {', '.join(options)}.")
-        lines += ["", notes]
+        lines += ["", notes, "", "Talking points:", *self._talking_points(state)]
         if d.hard_spot:
             lines += ["", HARD_SPOT]
         return "\n".join(lines)
+
+    def _talking_points(self, state: dict[str, Any]) -> list[str]:
+        """What Ace can tease the visitors about, worked out here so a small model doesn't have to."""
+        points = []
+        for s in state["seats"]:
+            h = s["hand"]
+            if s["is_agent"] or not h:
+                continue
+            n = s["name"]
+            if h["blackjack"]:
+                points.append(f"  {n} has a blackjack")
+            elif h["total"] > 21:
+                points.append(f"  {n} busted")
+            elif h["left"]:
+                points.append(f"  {n} gave up the hand")
+            elif (STAND in h.get("actions", []) or h.get("done")) and 12 <= h["total"] <= 16:
+                points.append(f"  {n} stayed on {h['total']}: played it safe")
+            p = self.memory.profile(n, self.session)
+            if p["rounds"]:
+                points.append(f"  {n} is back for more: {p['rounds']} round{'s' if p['rounds'] != 1 else ''} "
+                              f"with you today, beat you {p['beat']}")
+        return points or ["  (none: talk about your own move)"]
 
     @staticmethod
     def _did(h: dict[str, Any]) -> str:

@@ -212,3 +212,15 @@ def test_call_from_replies():
     assert call_from('{"call": "One more", "table_talk": "x"}') == "hit"
     assert call_from('{"call": "stay"}') == "stand" and call_from('{"call": "leave"') == "leave"
     assert call_from('{"table_talk": "no call"}') is None and call_from('{"call": "double"}') is None
+
+
+def test_talking_points_say_who_played_it_safe_and_who_is_back():
+    t = Table(["Ana"], "Ace", agent_seat=1)
+    obs = Observation({0: parse_many(["Ts", "2d"]), 1: parse_many(["Ts", "8d"])}, parse_many(["7h"]), marker=0)
+    t.observe(obs)
+    obs.marker = 1                                     # Ana stayed on 12
+    t.observe(obs)
+    a = player()
+    assert "  Ana stayed on 12: played it safe" in a._talking_points(t.public_state())
+    a.memory._save(a.memory._key("visitor", "Ana", "s1"), dict(EMPTY, rounds=2, beat=1, examples=[]))
+    assert "  Ana is back for more: 2 rounds with you today, beat you 1" in a._talking_points(t.public_state())
