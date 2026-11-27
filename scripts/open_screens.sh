@@ -78,5 +78,7 @@ else
 fi
 
 mkdir -p "$PROFILE"
-nohup "$BROWSER" --user-data-dir="$PROFILE" --no-first-run --new-window "$@" >/dev/null 2>&1 &
+# --test-type hides Chrome's "unsupported command-line flag" bar, which --host-resolver-rules shows on
+# the booth's screen. It only affects this window's own profile, not the computer's normal Chrome.
+nohup "$BROWSER" --user-data-dir="$PROFILE" --no-first-run --test-type --new-window "$@" >/dev/null 2>&1 &
 echo "Screens: opened $OPENED."
