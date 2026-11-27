@@ -121,7 +121,9 @@ The same scan as Deck (fast), one card at a time: use it when one card is missin
 1. The empty table must be photographed (on this tab or on Deck (fast)).
 2. Pick the card in the grid. A green 1 means it is scanned already; scanning it again replaces it.
 3. Lay only that card on the table, face up, flat, and click **Scan this card**.
-4. Click **Generate training photos**, then **Train cards**. Training always teaches the whole deck at once, starting from the current card model, so fixing one card is: scan it again, generate, train.
+4. Click **Generate training photos**, then **Train cards** (the whole deck, 30 to 60 minutes).
+
+**Only one card wrong?** Rescan just that card (steps 2 and 3), then click **Retrain just <card>** in the box under the grid. It makes about 300 hands that all include that card, adds about 300 of your existing card photos so the rest of the deck isn't forgotten, and trains for 15 epochs from the current card model: about 10 minutes on the booth PC. Then click **Use the new model** and check that card on `/detect`. It needs a card model trained on the whole deck once. From a terminal: `.venv/bin/python -m booth.training.train cards --fix 7H`.
 
 **Hand** (overlapped cards from real photos)
 

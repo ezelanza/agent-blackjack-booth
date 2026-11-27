@@ -431,6 +431,7 @@ async def undo(body: PhotoIn):
 
 class TrainIn(BaseModel):
     kind: str
+    fix: str | None = None  # cards only: retrain just this card (booth.training.train --fix)
 
 
 @router.post("/api/train/run")
@@ -438,13 +439,22 @@ async def run(body: TrainIn):
     _dataset(body.kind)
     if job.get("process") and job["process"].poll() is None:
         raise HTTPException(409, f"already training {job['kind']}")
+    args = [sys.executable, "-m", "booth.training.train", body.kind]
+    kind = body.kind
+    if body.fix:
+        card = body.fix.strip().upper()
+        if body.kind != "cards" or card not in CARD_CLASSES:
+            raise HTTPException(400, "fix needs kind cards and a card name such as 7H")
+        if card not in _deck().cards():
+            raise HTTPException(409, f"scan {card} first (One card tab)")
+        args += ["--fix", card]
+        kind = "cards-fix"
     log = DATASETS / body.kind / "train.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     out = log.open("w")
-    process = subprocess.Popen([sys.executable, "-m", "booth.training.train", body.kind],
-                               cwd=REPO, stdout=out, stderr=subprocess.STDOUT)
-    job.update(kind=body.kind, process=process, log=log)
-    return {"started": body.kind}
+    process = subprocess.Popen(args, cwd=REPO, stdout=out, stderr=subprocess.STDOUT)
+    job.update(kind=kind, process=process, log=log)
+    return {"started": kind}
 
 
 STARTED = time.time()  # the booth loads its models at start: that counts as "used" for models older than this

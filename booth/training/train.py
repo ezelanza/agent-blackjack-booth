@@ -4,6 +4,7 @@ Usage (the /train page runs this for you)::
 
     .venv/bin/python -m booth.training.train cards [--epochs 40]
     .venv/bin/python -m booth.training.train marker [--epochs 80]
+    .venv/bin/python -m booth.training.train cards --fix 7H [--epochs 15]   # retrain one card, quickly
 
 Steps:
 
@@ -14,6 +15,10 @@ Steps:
 3. Export the result to OpenVINO and install it in ``models/``. The previous
    model is kept as ``models/<kind>.previous.pt``.
 4. For the marker, point ``vision.marker_model`` in config.yaml at the new model.
+
+``--fix <card>`` retrains one card quickly: about 300 generated hands that all include that card,
+plus about 300 of the existing card photos so the rest of the deck isn't forgotten, trained for a
+few epochs from the current card model. Rescan that card first (One card tab).
 
 Restart the booth, or click Load detectors on /detect, to use the new model.
 """
@@ -49,7 +54,7 @@ def train(kind: str, epochs: int, datasets: Path = DATASETS, models: Path = MODE
     """Train on ``datasets/<kind>``; returns the best weights. ``base`` overrides the starting model."""
     from ultralytics import YOLO
 
-    dataset = Dataset(datasets / kind, CARD_CLASSES if kind == "cards" else MARKER_CLASSES)
+    dataset = Dataset(datasets / kind, CARD_CLASSES if kind.startswith("cards") else MARKER_CLASSES)
     photos = dataset.photos()
     if photos < MIN_PHOTOS:
         sys.exit(f"only {photos} photos in {dataset.root}; take at least {MIN_PHOTOS} on the /train page")
@@ -71,6 +76,37 @@ def train(kind: str, epochs: int, datasets: Path = DATASETS, models: Path = MODE
     print(f"Check on the val photos: mAP50 {metrics.box.map50:.3f}, precision {metrics.box.mp:.3f}, "
           f"recall {metrics.box.mr:.3f}", flush=True)
     return best
+
+
+def fix_card(card: str, epochs: int, datasets: Path = DATASETS, models: Path = MODELS,
+             focus_photos: int = 300, others: int = 300) -> Path:
+    """Retrain one card: a small dataset (datasets/cards_fix) with hands that all include ``card`` and a sample
+    of the existing card photos, trained from the current card model. Returns the best weights."""
+    import random
+
+    from .synth import generate
+
+    card = card.upper()
+    if card not in CARD_CLASSES:
+        sys.exit(f"{card} is not a card name (use 7H, 10C, KS…)")
+    start = models / "cards.pt"
+    if not start.exists():
+        sys.exit("No card model to start from (models/cards.pt). Train the whole deck once first.")
+    fix = datasets / "cards_fix"
+    shutil.rmtree(fix, ignore_errors=True)
+    (fix / "images").mkdir(parents=True)
+    src = datasets / "cards"
+    if (src / "classes.txt").exists():  # same class order as the card photos
+        shutil.copy2(src / "classes.txt", fix / "classes.txt")
+    print(f"Retraining {card}: {focus_photos} hands that include it, plus up to {others} existing card photos", flush=True)
+    generate(focus_photos, datasets=datasets, focus=card, out=fix, prefix="fix_")
+    labels = [p for p in src.glob("labels/*/*.txt") if (src / "images" / p.parent.name / f"{p.stem}.jpg").exists()]
+    for lab in random.Random(7).sample(labels, min(others, len(labels))):
+        split = lab.parent.name
+        for sub, name in (("labels", lab.name), ("images", f"{lab.stem}.jpg")):
+            (fix / sub / split).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src / sub / split / name, fix / sub / split / name)
+    return train("cards_fix", epochs, datasets=datasets, models=models, base=str(start))
 
 
 def install(kind: str, best: Path, models: Path = MODELS, imgsz: int = 640) -> Path:
@@ -102,8 +138,15 @@ def point_config_at_marker(exported: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("kind", choices=["cards", "marker"])
-    parser.add_argument("--epochs", type=int, default=None, help="default: 40 for cards, 80 for the marker")
+    parser.add_argument("--epochs", type=int, default=None, help="default: 40 for cards, 80 for the marker, 15 with --fix")
+    parser.add_argument("--fix", metavar="CARD", help="cards only: retrain just this card, quickly (e.g. 7H)")
     args = parser.parse_args()
+    if args.fix:
+        if args.kind != "cards":
+            sys.exit("--fix is for cards")
+        exported = install("cards", fix_card(args.fix, args.epochs or 15))
+        print("Done.", flush=True)
+        return
     epochs = args.epochs or (40 if args.kind == "cards" else 80)
     exported = install(args.kind, train(args.kind, epochs))
     if args.kind == "marker":

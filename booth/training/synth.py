@@ -69,7 +69,7 @@ def _augment(img, rng: random.Random):
     return img
 
 
-def make_one(table, cards: dict, template, card_h: float, region, zone, rng: random.Random):
+def make_one(table, cards: dict, template, card_h: float, region, zone, rng: random.Random, focus: str | None = None):
     """One photo of one zone: (image, [(class_id, cx, cy, w, h) normalised])."""
     import cv2
 
@@ -81,7 +81,11 @@ def make_one(table, cards: dict, template, card_h: float, region, zone, rng: ran
         return None
     scale = card_h * rng.uniform(0.92, 1.08) / CARD_H                  # the card's size on this table
     n = rng.choices([1, 2, 3, 4], weights=[1, 4, 3, 1])[0]
-    hand = rng.sample(sorted(cards), n)
+    if focus:  # every hand has this card, at a random place in the hand (on top, or partly covered)
+        hand = rng.sample(sorted(c for c in cards if c != focus), n - 1)
+        hand.insert(rng.randrange(n), focus)
+    else:
+        hand = rng.sample(sorted(cards), n)
     # where the hand starts: a point inside the zone, in canvas pixels
     zx = [p[0] * W - rx1 for p in zone.points]
     zy = [p[1] * H - ry1 for p in zone.points]
@@ -137,7 +141,10 @@ def make_one(table, cards: dict, template, card_h: float, region, zone, rng: ran
     return _augment(canvas, rng), labels
 
 
-def generate(n: int, datasets: Path = DATASETS, seed: int | None = None) -> int:
+def generate(n: int, datasets: Path = DATASETS, seed: int | None = None, focus: str | None = None,
+             out: Path | None = None, prefix: str = "synth_") -> int:
+    """``n`` photos into ``out`` (default ``datasets/cards``), replacing earlier ``<prefix>*`` photos there.
+    With ``focus``, every hand includes that card (to retrain one card)."""
     import cv2
 
     deck = Deck(datasets / "deck")
@@ -158,11 +165,13 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None) -> int:
                  "(after a new empty-table photo, the size is measured again).")
     template = deck.corner_template()
     cards = {k: cv2.imread(str(deck.root / f"{k}.png")) for k in names}
-    out = datasets / "cards"
+    if focus and focus not in names:
+        sys.exit(f"{focus} isn't scanned yet: scan it on the One card tab first.")
+    out = out or datasets / "cards"
     for split in ("train", "val"):
         (out / "images" / split).mkdir(parents=True, exist_ok=True)
         (out / "labels" / split).mkdir(parents=True, exist_ok=True)
-    for old in list(out.glob("images/*/synth_*.jpg")) + list(out.glob("labels/*/synth_*.txt")):
+    for old in list(out.glob(f"images/*/{prefix}*.jpg")) + list(out.glob(f"labels/*/{prefix}*.txt")):
         old.unlink()
     rng = random.Random(seed)
     print(f"Generating {n} photos from {len(names)} scanned cards, {len(regions)} zones, "
@@ -170,19 +179,19 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None) -> int:
     made = 0
     while made < n:
         name, region, zone = rng.choice(regions)
-        one = make_one(table, cards, template, card_h, region, zone, rng)
+        one = make_one(table, cards, template, card_h, region, zone, rng, focus)
         if not one or not one[1]:
             continue
         img, labels = one
         split = "val" if made % 10 == 9 else "train"
-        stem = f"synth_{made:05d}"
+        stem = f"{prefix}{made:05d}"
         cv2.imwrite(str(out / "images" / split / f"{stem}.jpg"), img, [cv2.IMWRITE_JPEG_QUALITY, 90])
         (out / "labels" / split / f"{stem}.txt").write_text(
             "\n".join(f"{c} {x:.6f} {y:.6f} {w:.6f} {h:.6f}" for c, x, y, w, h in labels) + "\n")
         made += 1
         if made % 100 == 0:
             print(f"  {made} of {n}", flush=True)
-    print(f"Done: {made} photos in {out}. Now click Train cards.", flush=True)
+    print(f"Done: {made} photos in {out}." + (" Now click Train cards." if prefix == "synth_" else ""), flush=True)
     return made
 
 

@@ -63,6 +63,11 @@
           <button class="secondary" id="c-second" hidden></button>
         </div>
         <div class="grid" id="card-grid"></div>
+        <div class="guide" id="fix-box">
+          <div class="step">Only one card wrong?</div>
+          <div class="say" id="fix-say"></div>
+          <button class="main" id="fix-one"></button>
+        </div>
       </section>
 
       <section id="deck" hidden>
@@ -511,8 +516,29 @@ async function runStep(x) {
   try { await x.run(); } catch (e) { say(e.message, "bad"); }
   stepBusy = false; await poll();
 }
+// Retrain just the picked card: rescan it, then a short training on hands with that card plus a sample of the rest.
+function renderFix() {
+  if (!status || kind !== "cards") return;
+  const s = status, scanned = s.deck.scanned.includes(label), job = s.job;
+  const busy = job && job.running, fixing = busy && job.kind === "cards-fix";
+  const trained = s.times.cards_trained > 0;
+  $("fix-say").innerHTML = fixing ? "Retraining… about 10 minutes on this computer. The log is under 2. Train."
+    : !trained ? "Train the whole deck once first, then you can fix single cards here."
+    : !scanned ? `Pick the card that's read wrong, then scan it again in the steps above (${esc(label)} isn't scanned yet).`
+    : `Rescan ${esc(label)} in the steps above if it changed, then retrain just this card: about 10 minutes, and the rest of the deck stays as it is. Then click Use the new model.`;
+  const b = $("fix-one");
+  b.textContent = fixing ? "Retraining…" : `Retrain just ${label}`;
+  b.disabled = !!busy || !scanned || !trained || stepBusy;
+  b.onclick = () => runStep({ run: async () => {
+    if (!confirm(`Retrain just ${label}? About 10 minutes; the booth keeps working.`)) return;
+    await api("/api/train/run", { kind: "cards", fix: label });
+    say(`Retraining ${label}.`, "ok");
+  } });
+}
+
 function renderSteps() {
   if (!status) return;
+  renderFix();
   if (kind === "marker") drawSteps("m", markerSteps(status), [null, null, "generate-marker", "marker", null]);
   if (kind === "cards") drawSteps("c", cardSteps(status), [null, null, "generate", "cards", null]);
 }
