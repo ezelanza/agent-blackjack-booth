@@ -113,35 +113,37 @@ You can scan the cards anywhere (at home, on any surface: each card is cut out a
 
 Generating again replaces the generated photos (`synth_*`) and keeps your own. Real photos from the **Real hands** tab are trained together with the generated ones, so a few of them help with what your camera does that a generated photo can't.
 
-Changing to a different deck? Click **Start over with a new deck** first. It deletes the scanned cards and their generated photos, and the next card training starts from the model that came with the booth instead of from the old deck (the trained one is kept as `cards.replaced-<time>.pt`). The empty-table photo stays. Tick **also delete the One card and Real hands tab photos** to remove those too. The booth keeps the current card model until you train and click **Use the new model**.
+Changing to a different deck? Click **Start over with a new deck** first. It deletes the scanned cards and their generated photos, and the next card training starts from the model that came with the booth instead of from the old deck (the trained one is kept as `cards.replaced-<time>.pt`). The empty-table photo stays. Tick **also delete the Some cards and Real hands tab photos** to remove those too. The booth keeps the current card model until you train and click **Use the new model**.
 
-**One card** (to add or fix a single card)
+**Some cards** (to add a card, or fix a few)
 
-The same scan as Whole deck, one card at a time: use it when one card is missing or keeps being misread. Like the Turn marker tab, it guides you one step at a time, through **Train cards** and **Use the new model**.
+The same scan as Whole deck, for a few cards: use it when cards are missing or keep being misread. Like the Turn marker tab, it guides you one step at a time, through **Train cards** and **Use the new model**.
+
+To add a card:
 
 1. The empty table must be photographed (on this tab or on Whole deck).
 2. Pick the card in the grid. A green 1 means it is scanned already; scanning it again replaces it.
 3. Lay only that card on the table, face up, flat. The picture shows what the scan sees: a green outline around the card when it is found, or a red box with the reason (too small, too big, not card-shaped, two cards touching), and the top line says how many cards it sees. When the card has a green outline, click **Scan this card**. The scan finds a card by what changed since the empty-table photo, and, when that finds nothing (the light or the camera changed since the photo), by the card's white face against the darker table.
 4. Click **Generate training photos**, then **Train cards** (the whole deck, 30 to 60 minutes).
 
-**Only one card wrong?** Use the steps under the grid, **Fix just that card**. Retraining needs a new photo of the card, so the box asks for one first:
+**A few cards wrong?** Use the steps at the bottom, **Fix just those**. Retraining needs new photos of the cards, so the box asks for them first:
 
-1. Pick the card the booth reads wrong in the grid.
-2. Lay only that card on the empty table, under the booth's light, and click **Photograph <card>**. Use the physical card the booth will play with. The new photo replaces the old one and shows in the box.
-3. Click **Retrain just <card>**. It stays greyed out until the card has a photo newer than the current model. It makes about 300 hands that all include that card, adds about 300 of your existing card photos so the rest of the deck isn't forgotten, and trains for 15 epochs from the current card model: about 10 minutes on the booth PC.
-4. Click **Use the new model** and check that card on the **Test detection** tab.
+1. Tap every card the booth reads wrong in the grid under the steps, then click **Done picking**.
+2. Lay the picked cards on the empty table, face up, flat and apart, under the booth's light, and click **Find the cards**. Up to 8 fit at once; lay the rest after saving. Use the physical cards the booth will play with. Each card found is named after the model's guess when that guess is one of the picked cards; tap a card to change its name or skip it, then click **Save**. The new photos replace the old ones. The step is done when every picked card has a new photo.
+3. Click **Retrain just these cards**. It makes about 300 hands (100 more for each extra card) that each include at least one of them, adds about 300 of your existing card photos so the rest of the deck isn't forgotten, and trains for 15 epochs from the current card model: about 10 minutes on the booth PC for one card, a few more for each extra card.
+4. Click **Use the new model** and check those cards on the **Test detection** tab.
 
-It needs a card model trained on the whole deck once. From a terminal, after the new photo: `.venv/bin/python -m booth.training.train cards --fix 7H`.
+It needs a card model trained on the whole deck once. From a terminal, after the new photos: `.venv/bin/python -m booth.training.train cards --fix 7H,QS,10C`.
 
 **Real hands** (overlapped cards from real photos)
 
-Whole deck and One card already generate overlapped hands, so you rarely need this tab. It builds real photos of overlapped hands, one step at a time:
+Whole deck and Some cards already generate overlapped hands, so you rarely need this tab. It builds real photos of overlapped hands, one step at a time:
 
 1. Clear a seat zone and click **Start a hand**.
 2. It names a card to lay, the one in the fewest hands so far. Lay it in the zone, overlapping the cards already there, with its corner (rank and suit) showing. When it says **✓ I can see the new card**, click **Add**.
 3. Repeat for 2 to 4 cards, then click **Finish this hand**, pick the cards up, and start the next hand in another seat.
 
-Mostly 2-card and 3-card hands, like a game: a hand built to 3 cards saves photos with 1, 2, and 3 cards. In the picture, cards already in the hand are boxed in blue with their names, and the new card in green. The progress line counts the hands built and the cards in 5 or more hands; at about 40 of 52, train cards. To lay a different card, open **Pick a different card**. If a card is never seen, scan it on the **One card** tab first. The photos go with the card photos, so **Train cards** uses them.
+Mostly 2-card and 3-card hands, like a game: a hand built to 3 cards saves photos with 1, 2, and 3 cards. In the picture, cards already in the hand are boxed in blue with their names, and the new card in green. The progress line counts the hands built and the cards in 5 or more hands; at about 40 of 52, train cards. To lay a different card, open **Pick a different card**. If a card is never seen, scan it on the **Some cards** tab first. The photos go with the card photos, so **Train cards** uses them.
 
 **Turn marker**
 

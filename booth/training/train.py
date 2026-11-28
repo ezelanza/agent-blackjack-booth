@@ -20,7 +20,7 @@ Steps:
 ``--fix <cards>`` retrains one card, or a few, quickly: about 300 generated hands (100 more for each
 extra card) that each include at least one of them, plus about 300 of the existing card photos so the
 rest of the deck isn't forgotten, trained for a few epochs from the current card model. Rescan those
-cards first (One card tab).
+cards first (Some cards tab).
 
 Restart the booth, or click Load detectors on the Test detection tab of /train, to use the new model.
 """

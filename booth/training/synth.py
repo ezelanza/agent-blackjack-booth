@@ -171,7 +171,7 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None, focus: 
     cards = {k: cv2.imread(str(deck.root / f"{k}.png")) for k in names}
     unscanned = [c for c in focus or [] if c not in names]
     if unscanned:
-        sys.exit(f"{', '.join(unscanned)} isn't scanned yet: scan it on the One card tab first.")
+        sys.exit(f"{', '.join(unscanned)} isn't scanned yet: scan it on the Some cards tab first.")
     out = out or datasets / "cards"
     for split in ("train", "val"):
         (out / "images" / split).mkdir(parents=True, exist_ok=True)

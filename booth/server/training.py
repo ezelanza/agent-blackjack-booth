@@ -130,7 +130,7 @@ def _find_preview(request: Request):
 @router.get("/api/train/preview.jpg")
 async def preview(request: Request, kind: str, label: str):
     """The camera picture with the boxes that would be saved, in green. ``kind=find``: what the card
-    scan sees now (One card and Whole deck tabs)."""
+    scan sees now (Some cards and Whole deck tabs)."""
     import asyncio
 
     import cv2
@@ -367,7 +367,7 @@ async def empty_table(request: Request):
 
 
 class DeckStartOverIn(BaseModel):
-    photos_too: bool = False  # also delete the photos taken on the One card and Real hands tabs
+    photos_too: bool = False  # also delete the photos taken on the Some cards and Real hands tabs
 
 
 @router.post("/api/train/deck/start-over")
@@ -487,7 +487,7 @@ async def run(body: TrainIn):
             raise HTTPException(400, "fix needs kind cards and card names such as 7H")
         unscanned = [c for c in cards if c not in _deck().cards()]
         if unscanned:
-            raise HTTPException(409, f"scan {', '.join(unscanned)} first (One card tab)")
+            raise HTTPException(409, f"scan {', '.join(unscanned)} first (Some cards tab)")
         args += ["--fix", ",".join(cards)]
         kind = "cards-fix"
     log = DATASETS / body.kind / "train.log"
