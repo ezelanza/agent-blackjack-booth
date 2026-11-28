@@ -9,6 +9,7 @@
 #   deploy/eks/cluster.sh undeploy <model>   stop serving a model, for example before replacing it
 #   deploy/eks/cluster.sh admin-password     set the platform-admin password from the agent's token ("up" does it too)
 #   deploy/eks/cluster.sh tidy     after an install: remove duplicate models, restart the agent, warm the models and the agent
+#   deploy/eks/cluster.sh ecr-keep keep only the newest 5 agent images in ECR ("agent" does it after each push)
 #
 # Gated models (Llama) need a Hugging Face token: HF_TOKEN, or the file ~/.blackjack-demo/hf_token.
 #
@@ -370,12 +371,46 @@ agent() {
   image=$(sed -n 's/^ *image: ACCOUNT_ID\.dkr\.ecr\.[^/]*\///p' deploy/eks/agent.yaml)
   say "Build and push $image"
   aws ecr get-login-password | docker login --username AWS --password-stdin "$reg"
-  docker build --platform linux/amd64 -f deploy/agent.Dockerfile -t "$reg/$image" .
+  # One image per version: no provenance or SBOM attestation, which would push an index plus two untagged parts
+  docker build --platform linux/amd64 --provenance=false --sbom=false -f deploy/agent.Dockerfile -t "$reg/$image" .
   docker push "$reg/$image"
   say "Deploy"
   sed "s/ACCOUNT_ID/$account/" deploy/eks/agent.yaml | k apply -f -
   k rollout status deployment/blackjack-agent -n blackjack-booth --timeout=10m
   k get pods -n blackjack-booth -o wide
+  ecr_keep
+}
+
+# ECR keeps the newest KEEP_IMAGES (5) versions of the agent image. A lifecycle rule expires older tags, and
+# this removes them now, with every untagged part no kept version uses (the images pushed before
+# 2026-11-28 are an index with two untagged parts each: a rule for untagged images would break them).
+ecr_keep() {
+  local repo keep=${KEEP_IMAGES:-5} all kept=() old=() d part i
+  repo=$(sed -n 's/^ *image: ACCOUNT_ID\.dkr\.ecr\.[^/]*\/\([^:]*\):.*/\1/p' deploy/eks/agent.yaml)
+  say "Keep the newest $keep agent images in ECR ($repo)"
+  aws ecr put-lifecycle-policy --repository-name "$repo" --lifecycle-policy-text "$(jq -cn --argjson n "$keep" \
+    '{rules: [{rulePriority: 1, description: "keep the newest \($n) versions",
+               selection: {tagStatus: "tagged", tagPatternList: ["*"], countType: "imageCountMoreThan", countNumber: $n},
+               action: {type: "expire"}}]}')" >/dev/null
+  all=$(aws ecr describe-images --repository-name "$repo" --query 'imageDetails[]' --output json)
+  while read -r d; do
+    kept+=("$d")
+    # an index (older pushes): its parts stay with it
+    while read -r part; do [ -n "$part" ] && kept+=("$part"); done < <(aws ecr batch-get-image --repository-name "$repo" \
+      --image-ids imageDigest="$d" --accepted-media-types application/vnd.oci.image.index.v1+json \
+      application/vnd.docker.distribution.manifest.list.v2+json application/vnd.oci.image.manifest.v1+json \
+      application/vnd.docker.distribution.manifest.v2+json --query 'images[0].imageManifest' --output text \
+      | jq -r '.manifests[]?.digest')
+  done < <(jq -r --argjson n "$keep" '[.[] | select(.imageTags)] | sort_by(.imagePushedAt) | reverse | .[:$n][].imageDigest' <<<"$all")
+  while read -r d; do
+    printf '%s\n' "${kept[@]}" | grep -qx "$d" || old+=("imageDigest=$d")
+  done < <(jq -r '.[].imageDigest' <<<"$all")
+  echo "  kept: $(jq -r --argjson n "$keep" '[.[] | select(.imageTags)] | sort_by(.imagePushedAt) | reverse | .[:$n] | map(.imageTags[0]) | join(", ")' <<<"$all")"
+  if [ ${#old[@]} -eq 0 ]; then echo "  nothing to remove"; return; fi
+  for ((i = 0; i < ${#old[@]}; i += 100)); do
+    aws ecr batch-delete-image --repository-name "$repo" --image-ids "${old[@]:i:100}" \
+      --query 'length(imageIds)' --output text | sed 's/^/  removed: /;s/$/ entries/'
+  done
 }
 
 down() {
@@ -431,8 +466,9 @@ case "${1:-}" in
   tidy) tidy ;;
   install) install ;;
   agent) agent ;;
+  ecr-keep) ecr_keep ;;
   undeploy) login; tm ./model-manager undeploy "${2:?model name}" ;;
   down) down ;;
   status) status ;;
-  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
