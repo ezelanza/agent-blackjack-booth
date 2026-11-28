@@ -35,7 +35,7 @@ from ..agent.player import AgentPlayer
 from ..agent.remote import RemoteAgent
 from ..agent.player import count_from, decide, hard_spot_why
 from ..rules import Rules
-from ..config import load_config
+from ..config import load_config, save_setting
 from ..sim import VirtualTable, Visitor
 from .. import stats
 from ..table import Table
@@ -121,8 +121,13 @@ class Booth:
         if mode not in self.games:
             self.games[mode] = self._new_game(mode)
         self.mode = mode
+        self._fresh_turn()
+        return None
+
+    def _fresh_turn(self) -> None:
+        """Each table starts its own turn, call, and talk; the scoreboard stays with the table."""
         agent = self.game.agent
-        # Each table starts its own turn, call, and talk; the scoreboard stays with the table.
+        mode = self.mode
         self.talk: list[dict[str, Any]] = []
         self.decisions: dict[int, list[dict[str, Any]]] = {}
         self.review: dict[str, Any] | None = None
@@ -134,7 +139,29 @@ class Booth:
         self.link = {"remote": isinstance(agent, RemoteAgent),  # where the agent runs, and its last answer
                      "host": agent.host if isinstance(agent, RemoteAgent) else None,
                      "last": None, "health": self.link.get("health")}
-        return None
+
+    def set_agent_seat(self, seat: int) -> None:
+        """Seat the agent first (0), in the middle, or last. The real table moves it between rounds only
+        (ValueError otherwise); the simulated table starts again with the agent there. The camera's marker
+        reach and config.yaml follow, so a restart keeps the seat."""
+        if not 0 <= seat <= len(self.cfg["table"].get("players") or []):
+            raise ValueError("no such seat")
+        cam_game = self.games.get("camera")
+        if cam_game:
+            try:
+                cam_game.table.move_agent(seat)
+            except ValueError:
+                if not self.simulated:
+                    raise
+                del self.games["camera"]     # mid-hand while away: it starts again when the real table is chosen
+        self.cfg["table"]["agent_seat"] = seat
+        if "simulated" in self.games:        # the simulated dealer never waits for an empty table: deal again
+            self.games["simulated"] = self._new_game("simulated")
+        if self.simulated:
+            self._fresh_turn()
+        if self.cam is not None:
+            self.cam.settings.agent_seat = seat
+        save_setting("table", "agent_seat", seat)
 
     @property
     def game(self) -> Game:
@@ -412,6 +439,18 @@ async def rename_player(seat: int, body: dict[str, str]):
             booth.source.rename(old, booth.table.seats[seat].name)
     await booth.broadcast()
     return {"seat": seat, "name": booth.table.seats[seat].name}
+
+
+@app.post("/api/agent-seat/{seat}")
+async def set_agent_seat(seat: int):
+    """Where the agent plays: 0 first, 1 in the middle, 2 last (from the dealer's left)."""
+    async with booth.lock:
+        try:
+            await asyncio.to_thread(booth.set_agent_seat, seat)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+    await booth.broadcast()
+    return {"agent_seat": booth.table.agent_seat}
 
 
 @app.post("/api/scores/reset")

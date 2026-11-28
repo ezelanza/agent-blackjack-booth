@@ -408,3 +408,26 @@ def test_ace_can_play_first_or_in_the_middle(seat):
     assert t.phase == "results"
     res = {r["name"]: r["hand"]["outcome"] for r in t.last_round["results"]}
     assert res == {"Ace": "lose", "Ana": "lose", "Bo": "lose"}   # 16, 16 and 15 against 18
+
+
+def test_moving_ace_swaps_chairs_with_one_visitor_between_rounds_only():
+    t = table()                      # Ana 0, Bo 1, Ace 2
+    t.seats[0].score = 2.0
+    t.move_agent(0)                  # Ace first: Ana takes Ace's old chair, Bo stays
+    assert [(s.index, s.name, s.is_agent) for s in t.seats] == [(0, "Ace", True), (1, "Bo", False), (2, "Ana", False)]
+    assert t.agent_seat == 0 and t.agent.name == "Ace" and t.seats[2].score == 2.0   # scores go with the name
+    deal(t, ["Ts", "6d"], ["Tc", "5h"], ["9s", "7d"], "Th")
+    with pytest.raises(ValueError, match="between rounds"):
+        t.move_agent(2)
+
+
+def test_saving_a_setting_keeps_the_comments(tmp_path, monkeypatch):
+    from booth.config import save_setting
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("table:\n  players: [Seat 1, Seat 2]\n  agent_seat: 2          # Ace's seat\n\nrules:\n  leave: false\n")
+    monkeypatch.setenv("BOOTH_CONFIG", str(cfg))
+    save_setting("table", "agent_seat", 0)
+    assert cfg.read_text() == "table:\n  players: [Seat 1, Seat 2]\n  agent_seat: 0          # Ace's seat\n\nrules:\n  leave: false\n"
+    cfg.write_text("table:\n  players: [Seat 1, Seat 2]\nrules:\n  leave: false\n")    # no agent_seat yet
+    save_setting("table", "agent_seat", 1)
+    assert "table:\n  agent_seat: 1\n  players" in cfg.read_text()

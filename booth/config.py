@@ -41,3 +41,28 @@ def load_config() -> dict[str, Any]:
         a["ca_bundle"] = str(path.parent / a["ca_bundle"])
     print(f"Booth config: {path}", flush=True)
     return cfg
+
+
+def save_setting(section: str, key: str, value: Any) -> Path | None:
+    """Set ``section.key`` in config.yaml, keeping its comments and layout. Returns the file, or None when the
+    booth runs on the example (it is never edited)."""
+    import re
+
+    path = find_config()
+    if path.name != "config.yaml":
+        return None
+    lines = path.read_text().splitlines(keepends=True)
+    start = next((i for i, ln in enumerate(lines) if re.match(rf"^{section}:\s*(#.*)?$", ln)), None)
+    if start is None:
+        lines += [f"\n{section}:\n", f"  {key}: {value}\n"]
+    else:
+        end = next((i for i in range(start + 1, len(lines)) if re.match(r"^\S", lines[i])), len(lines))
+        for i in range(start + 1, end):
+            m = re.match(rf"^(\s+){key}:\s*[^#\n]*?(\s*#.*)?$", lines[i].rstrip("\n"))
+            if m:
+                lines[i] = f"{m.group(1)}{key}: {value}{m.group(2) or ''}\n"
+                break
+        else:
+            lines.insert(start + 1, f"  {key}: {value}\n")
+    path.write_text("".join(lines))
+    return path

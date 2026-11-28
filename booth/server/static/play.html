@@ -37,6 +37,10 @@
     .dot.ok { background: #3ddc84; } .dot.bad { background: var(--bad); }
     .btn-ghost { background: transparent; border: 1px solid var(--line); padding: 7px 14px; font-size: 14px; }
     .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .seat-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+    .seat-pick .btn-ghost { padding: 7px 11px; }
+    .seat-pick .btn-ghost.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+    .seat-pick .btn-ghost:disabled { opacity: .45; cursor: default; }
 
     main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 32px; padding: 28px 40px 40px; }
     h2 { font-family: var(--display); font-weight: 300; font-size: 22px; margin: 0 0 14px; }
@@ -186,6 +190,7 @@
     <div class="sub" id="round"></div>
     <div class="spacer"></div>
     <span class="pill"><span class="dot" id="link-dot"></span><span id="link-text">Agent platform: not checked</span></span>
+    <span class="seat-pick" id="seat-pick"></span>
     <button class="btn-ghost" id="sim" onclick="toggleSim()">Simulation: off</button>
     <button class="btn-ghost" id="pause" onclick="togglePause()">Pause</button>
     <span class="note bad" id="mode-msg"></span>
@@ -256,6 +261,27 @@ async function toggleSim() {
   delete msg.dataset.busy;
   msg.textContent = r.ok ? "" : (await r.json()).detail;
   if (r.ok && !simulated) post("/api/sim/auto");
+}
+
+// Where Ace plays: first, in the middle, or last. The real table moves it between rounds only (no cards out);
+// the simulated table deals again with Ace there. Ace swaps chairs with the visitor in that seat.
+const ORDINAL = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th"];
+function drawSeatPick(s, v) {
+  const empty = s.phase === "dealing" && !s.dealer.cards.length && s.seats.every((x) => !x.hand);
+  const can = v.simulated || empty, a = s.seats[s.agent_seat];
+  const key = `${s.agent_seat}|${s.seats.length}|${can}`;
+  const box = document.getElementById("seat-pick");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.title = can ? `Where ${a.name} plays this round` : `Move ${a.name} between rounds, with no cards on the table`;
+  box.innerHTML = `${esc(a.name)} plays:` + s.seats.map((_, i) =>
+    `<button class="btn-ghost${i === s.agent_seat ? " on" : ""}" data-seat-pick="${i}" ${can && i !== s.agent_seat ? "" : "disabled"}>${ORDINAL[i]}</button>`).join("");
+  box.querySelectorAll("[data-seat-pick]").forEach((b) => b.onclick = async () => {
+    const i = Number(b.dataset.seatPick), msg = document.getElementById("mode-msg");
+    const r = await post(`/api/agent-seat/${i}`);
+    msg.textContent = r.ok ? (v.simulated ? "" : `${a.name} now plays ${ORDINAL[i]}. Retrain the turn marker on /train for its new spot.`)
+                           : (await r.json()).detail;
+  });
 }
 
 function act() { post("/api/sim/next"); }
@@ -518,6 +544,7 @@ connect((v) => {
   document.getElementById("alerts").innerHTML = (s.alerts || []).map((a) => `<div>⚠ ${esc(a)}</div>`).join("");
   drawScore(s, v);
   drawPlayers(s);
+  drawSeatPick(s, v);
   drawAgent(v);
   drawPopup(v);
 });

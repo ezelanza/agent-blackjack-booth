@@ -127,6 +127,19 @@ class Table:
         old, seat.name = seat.name, name
         return old
 
+    def move_agent(self, seat: int) -> None:
+        """Seat the agent at ``seat`` (0 = first from the dealer's left), swapping places with the visitor
+        there, so only those two change chairs. Names and scores go with each player. Between rounds only."""
+        if not 0 <= seat < len(self.seats):
+            raise ValueError("no such seat")
+        if self.phase != "dealing" or self.dealer or any(s.hand for s in self.seats):
+            raise ValueError(f"Move {self.agent.name} between rounds, with no cards on the table")
+        old = self.agent_seat
+        self.seats[old], self.seats[seat] = self.seats[seat], self.seats[old]
+        for i, s in enumerate(self.seats):
+            s.index = i
+        self.agent_seat = seat
+
     def reset_scores(self) -> None:
         """Start the tally against the agent again from zero."""
         for s in self.seats:
