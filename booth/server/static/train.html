@@ -102,6 +102,7 @@
           <div class="say" id="f-say"></div>
           <div id="f-thumb"></div>
           <button class="main" id="f-main"></button>
+          <button class="secondary" id="f-second" hidden></button>
         </div>
       </section>
 
@@ -153,6 +154,7 @@
           <div class="step" id="m-step"></div>
           <div class="say" id="m-say"></div>
           <button class="main" id="m-main"></button>
+          <button class="secondary" id="m-second" hidden></button>
           <div id="mscan-thumb"></div>
         </div>
         <p><button id="marker-start-over" class="secondary">Start over with a new marker</button></p>
@@ -253,10 +255,12 @@ function renderTraining() {
     const n = s.photos[k], done = Object.values(s[k]).filter((v) => v >= GOAL).length, total = Object.keys(s[k]).length;
     const ready = n >= 20 && !running;
     return `<p><b>${k === "cards" ? "Cards" : "Turn marker"}</b>: ${n} photos${k === "cards" ? `, ${done} of ${total} cards at ${GOAL}` : ""}
-      <button data-train="${k}" ${ready ? "" : "disabled"}>${running && job.kind === k ? "Training…" : "Train " + k}</button></p>`;
+      ${running && job.kind === k ? "<button disabled>Training…</button>"
+        : `<button data-train="${k}" data-playing="1" ${ready ? "" : "disabled"}>Train ${k} while playing</button>
+           <button class="secondary" data-train="${k}" data-playing="" ${ready ? "" : "disabled"}>at full speed (don't play)</button>`}</p>`;
   }).join("");
   document.querySelectorAll("[data-train]").forEach((b) => b.onclick = async () => {
-    try { await api("/api/train/run", { kind: b.dataset.train }); say("Training started.", "ok"); poll(); }
+    try { await trainKind(b.dataset.train, !!b.dataset.playing); poll(); }
     catch (e) { say(e.message, "bad"); }
   });
   $("log").hidden = !job;
@@ -536,7 +540,18 @@ async function scanMarker() {
   say(`Marker scanned (${r.size[0]}×${r.size[1]} px).`, "ok");
 }
 async function emptyTable() { await api("/api/train/empty-table", {}); say("Empty table saved.", "ok"); }
-async function trainKind(k) { await api("/api/train/run", { kind: k }); say("Training started. It runs on this computer; the booth keeps working.", "ok"); }
+// Two ways to train: while playing (lowest priority, half the cores: the camera and /play keep their speed,
+// training takes longer) or at full speed (every core: fastest, but don't play meanwhile).
+const PLAYING = "Train while playing", FULL = "Train at full speed (don't play)";
+async function startTraining(body, playing) {
+  await api("/api/train/run", { ...body, while_playing: playing });
+  say(playing ? "Training started at low priority: you can keep playing; it takes longer."
+              : "Training started at full speed: don't play until it's done.", "ok");
+}
+const trainKind = (k, playing) => startTraining({ kind: k }, playing);
+// The two buttons for a training step: the main one trains while playing, the second at full speed.
+const trainButtons = (body) => ({ button: PLAYING, run: () => startTraining(body, true),
+                                  second: { text: FULL, run: () => startTraining(body, false) } });
 async function useModel() {
   const models = await api("/api/train/use-new-model", {});
   say(`Loaded. Cards: ${models.cards}. Turn marker: ${models.marker}. Check it on the Test detection tab.`, "ok");
@@ -558,8 +573,8 @@ function markerSteps(s) {
       say: "About 300 photos: your marker all around Ace's spot, turned, in different light, with cards around it, and some photos without it. A minute or two.",
       button: "Generate training photos", busyText: "Generating…", run: () => api("/api/train/marker/generate", { n: 300 }) },
     { title: "Train the marker", done: t.marker_trained > t.marker_generated, busy: running(s, "marker"),
-      say: "10 to 30 minutes on this computer; the booth keeps working. The log is under Training and its log.",
-      button: "Train marker", busyText: "Training…", run: () => trainKind("marker") },
+      say: "10 to 30 minutes at full speed; longer while playing. The log is under Training and its log.",
+      busyText: "Training…", ...trainButtons({ kind: "marker" }) },
     { title: "Use the new model", done: t.models_used > t.marker_trained,
       say: "Load the new marker model, then check it on the Test detection tab with the Marker confidence slider.",
       button: "Use the new model", run: useModel },
@@ -580,8 +595,8 @@ function cardSteps(s) {
       say: "About 1,200 photos: your scanned cards dealt into overlapped hands on your table. A few minutes.",
       button: "Generate training photos", busyText: "Generating…", run: deckGenerate },
     { title: "Train cards", done: t.cards_trained > t.cards_generated, busy: running(s, "cards"),
-      say: "Teaches the whole deck at once, from the current card model: 30 to 60 minutes on the booth PC. The log is under Training and its log.",
-      button: "Train cards", busyText: "Training…", run: () => trainKind("cards") },
+      say: "Teaches the whole deck at once, from the current card model: 30 to 60 minutes at full speed on the booth PC, longer while playing. The log is under Training and its log.",
+      busyText: "Training…", ...trainButtons({ kind: "cards" }) },
     { title: "Use the new model", done: t.models_used > t.cards_trained,
       say: "Load the new card model, then check it on the Test detection tab.", button: "Use the new model", run: useModel },
   ];
@@ -608,7 +623,7 @@ function drawSteps(prefix, steps, kindForFailure) {
   main.textContent = x.busy ? x.busyText : x.button;
   main.disabled = !!x.busy || stepBusy;
   main.onclick = () => runStep(x);
-  if (second && x.second) { second.hidden = false; second.textContent = x.second.text; second.onclick = () => runStep(x.second); }
+  if (second && x.second && !x.busy) { second.hidden = false; second.textContent = x.second.text; second.onclick = () => runStep(x.second); }
 }
 let stepBusy = false;
 async function runStep(x) {
@@ -648,9 +663,8 @@ function fixSteps(s) {
       button: fixFound && fixFound.length ? `Save ${fixFound.filter((f) => f.name).length} photo${fixFound.filter((f) => f.name).length === 1 ? "" : "s"}` : "Find the cards",
       run: fixFound && fixFound.length ? fixSave : fixFind },
     { title: `Retrain just ${theseCards()}`, done: trained, busy: running(s, "cards-fix"),
-      say: `About 10 minutes for one card, a few more for each extra card. The rest of the deck stays as it is, and the booth keeps working. The log is under Training and its log.`,
-      button: `Retrain just ${theseCards()}`, busyText: "Retraining…",
-      run: () => api("/api/train/run", { kind: "cards", fix: fixSet }).then(() => say(`Retraining ${fixSet.join(", ")}.`, "ok")) },
+      say: `Retrains just ${theseCards()}: about 10 minutes at full speed for one card, a few more for each extra card, longer while playing. The rest of the deck stays as it is. The log is under Training and its log.`,
+      busyText: "Retraining…", ...trainButtons({ kind: "cards", fix: fixSet }) },
     { title: "Use the new model", done: trained && t.models_used > t.cards_trained,
       say: `Load the new card model, then check ${fixSet.map(esc).join(", ")} on the Test detection tab.`, button: "Use the new model", run: useModel },
   ];

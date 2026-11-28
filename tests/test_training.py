@@ -81,3 +81,27 @@ def test_delete_a_card_removes_every_photo_that_shows_it(tmp_path):
     assert ds.photos_of("5H") == {"alone": 1, "in_hands": 1}
     assert ds.delete_class("5H") == {"alone": 1, "in_hands": 1}
     assert ds.counts()["5H"] == 0 and ds.counts()["KS"] == 1 and ds.photos() == 1
+
+
+def test_train_while_playing_runs_at_low_priority(monkeypatch, tmp_path):
+    import asyncio
+    from booth.server import training as T
+    started = {}
+
+    class Proc:
+        def poll(self): return None
+
+    def popen(args, **kw):
+        started.update(args=args, env=kw["env"])
+        return Proc()
+
+    monkeypatch.setattr(T, "DATASETS", tmp_path)
+    monkeypatch.setattr(T, "_dataset", lambda kind: None)
+    monkeypatch.setattr(T.subprocess, "Popen", popen)
+    monkeypatch.setattr(T, "job", {})
+    r = asyncio.run(T.run(T.TrainIn(kind="cards", while_playing=True)))
+    assert r["while_playing"] and started["env"].get("TRAIN_WHILE_PLAYING") == "1"
+    assert started["args"][:3] == ["nice", "-n", "19"]
+    monkeypatch.setattr(T, "job", {})
+    asyncio.run(T.run(T.TrainIn(kind="cards")))
+    assert started["args"][0] != "nice" and "TRAIN_WHILE_PLAYING" not in started["env"]

@@ -28,6 +28,7 @@ Restart the booth, or click Load detectors on the Test detection tab of /train, 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import sys
@@ -65,10 +66,17 @@ def train(kind: str, epochs: int, datasets: Path = DATASETS, models: Path = MODE
     start = models / f"{kind}.pt"
     base = base or (str(start) if start.exists() else "yolo11n.pt")
     device = best_device()
-    print(f"Training {kind}: {photos} photos, starting from {base}, {epochs} epochs on {device}", flush=True)
+    gentle = os.getenv("TRAIN_WHILE_PLAYING") == "1"   # /train's "Train while playing" (also runs at nice 19)
+    extra = {}
+    if gentle:
+        import torch
+        torch.set_num_threads(max(1, (os.cpu_count() or 2) // 2))
+        extra["workers"] = 1
+    print(f"Training {kind}: {photos} photos, starting from {base}, {epochs} epochs on {device}"
+          + (", while playing: low priority, half the cores" if gentle else ", at full speed"), flush=True)
 
     model = YOLO(base)
-    model.train(data=str(data), epochs=epochs, imgsz=imgsz, batch=16, device=device,
+    model.train(data=str(data), epochs=epochs, imgsz=imgsz, batch=16, device=device, **extra,
                 project=str(dataset.root / "runs"), name="train", exist_ok=True,
                 patience=15, plots=False, verbose=False)
     best = Path(model.trainer.best)

@@ -19,6 +19,8 @@ Train: runs ``booth.training.train`` in the background and shows its log.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 import time
@@ -472,6 +474,7 @@ async def undo(body: PhotoIn):
 class TrainIn(BaseModel):
     kind: str
     fix: str | list[str] | None = None  # cards only: retrain just these cards (booth.training.train --fix)
+    while_playing: bool = False  # lowest CPU priority and half the cores, so the camera and /play keep their speed
 
 
 @router.post("/api/train/run")
@@ -493,9 +496,14 @@ async def run(body: TrainIn):
     log = DATASETS / body.kind / "train.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     out = log.open("w")
-    process = subprocess.Popen(args, cwd=REPO, stdout=out, stderr=subprocess.STDOUT)
-    job.update(kind=kind, process=process, log=log)
-    return {"started": kind}
+    env = dict(os.environ)
+    if body.while_playing:   # lowest CPU priority, and train.py uses half the cores and one data loader
+        env["TRAIN_WHILE_PLAYING"] = "1"
+        if shutil.which("nice"):
+            args = ["nice", "-n", "19", *args]
+    process = subprocess.Popen(args, cwd=REPO, stdout=out, stderr=subprocess.STDOUT, env=env)
+    job.update(kind=kind, process=process, log=log, while_playing=body.while_playing)
+    return {"started": kind, "while_playing": body.while_playing}
 
 
 STARTED = time.time()  # the booth loads its models at start: that counts as "used" for models older than this
@@ -525,6 +533,7 @@ async def status(request: Request):
         code = job["process"].poll()
         lines = job["log"].read_text(errors="replace").splitlines() if job["log"].exists() else []
         state = {"kind": job["kind"], "running": code is None, "exit_code": code,
+                 "while_playing": job.get("while_playing", False),
                  "log": [ln for ln in lines if ln.strip()][-12:]}
     return {
         "cards": cards.counts(), "marker": marker.counts(), "hands": cards.hand_counts(),
