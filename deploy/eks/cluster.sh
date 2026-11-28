@@ -363,6 +363,7 @@ install() {
 # The agent: build for the x86 nodes, push to ECR, apply deploy/eks/agent.yaml (its image tag).
 agent() {
   login
+  docker_up   # the image is built here; Docker Desktop may be closed (2026-11-28)
   local account reg image
   account=$(aws sts get-caller-identity --query Account --output text)
   reg="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
