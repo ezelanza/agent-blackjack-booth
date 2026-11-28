@@ -137,7 +137,7 @@ tm() {
   docker start "$TM" >/dev/null
   TM_DIR=${TM_DIR:-$(tm_checkout)}
   tm_patches
-  docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig $([ -n "${AWS_PROFILE:-}" ] && echo -e AWS_PROFILE) -e AWS_REGION -e HF_TOKEN \
+  docker exec $([ -t 0 ] && echo -it) -e KUBECONFIG=/work/eks-kubeconfig $([ -n "${AWS_PROFILE:-}" ] && printf '%s' "-e AWS_PROFILE") -e AWS_REGION -e HF_TOKEN \
     -w "$TM_DIR" "$TM" "$@"
 }
 
