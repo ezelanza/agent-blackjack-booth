@@ -94,7 +94,7 @@ Ace is a [LangChain](https://python.langchain.com) agent (`booth/agent/player.py
 | `visitor_notes` | tool | What Ace remembers about each visitor, from the toolkit's Redis |
 | `play` | chain: prompt, then `ChatOpenAI` | Ace's move and its line, through the toolkit's gateway |
 
-The model makes the move. It reads the whole table, the count, the `decide` tool's advice and why, the options it has, and what Ace remembers about the visitors, and answers with its move and a line. The math is its advice, not its orders: `/play` shows **Move chosen by: the model**, and whether it went against the math. If the model is slow, blocked, or answers with a move the table doesn't allow, Ace plays the math's advice with a stock line; if the booth cannot reach the agent, the booth plays the math itself. Up to release [v0.2.2](https://github.com/ezelanza/agent-blackjack-booth/releases/tag/v0.2.2), the math made every move and the model only wrote the line.
+The model makes the move. It reads the whole table, the count, the `decide` tool's advice and why, the options it has, what Ace remembers about the visitors, and Ace's record today (how its rounds ended when it went against the math, and when it followed it), and answers with its move and a line. The math is its advice, not its orders: `/play` shows **Move chosen by: the model**, and whether it went against the math. The record lets the model learn from its own results during the day; no screen shows it. If the model is slow, blocked, or answers with a move the table doesn't allow, Ace plays the math's advice with a stock line; if the booth cannot reach the agent, the booth plays the math itself. Up to release [v0.2.2](https://github.com/ezelanza/agent-blackjack-booth/releases/tag/v0.2.2), the math made every move and the model only wrote the line.
 
 A turn is a **hard spot** when the count changes the play, the math says leave (with `rules.leave: true`), or Ace has a stiff hand (hard 12 to 16) against a dealer 7 through ace. That is about 1 of Ace's turns in 4. Then the agent asks the model to think carefully about the move, and the toolkit's router sends the request to the larger model. `/play` shows hard spot or routine while Ace decides, then the model that answered.
 
@@ -103,7 +103,7 @@ A turn is a **hard spot** when the count changes the play, the math says leave (
 | Gateway (LiteLLM) | One endpoint for every model, with the agent's own key, limited to `hybrid-router` | **Service**, **Move chosen by** |
 | Hybrid Router | Picks the model for each move. In the EKS setup: `qwen3-4b` for routine plays, `llama-3-1-8b` for hard spots | **Model**, and **Hard spot** or **Routine** |
 | Guardrails | Checks every request before the model sees it | **Guardrail: checked: content_safety** |
-| Redis | Visitor profiles and Ace's recent rounds, for one booth day | Ace's table talk |
+| Redis | Visitor profiles, Ace's recent rounds, and Ace's record against the math, for one booth day | Ace's table talk (the record is not shown) |
 | Langfuse | One session per booth start (`booth <date> <id>`), one trace per round (`Round 12`) with each of Ace's moves inside it (`Ace's move`, `Ace's move (hard spot)`): prompt, reply, model, time. Warm-up turns are tagged `warm-up` | In Langfuse |
 | Kubernetes on Intel® Xeon® processors | Runs the agent and the models | **Agent pod**, **Node** |
 

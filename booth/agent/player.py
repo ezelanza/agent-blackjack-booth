@@ -85,6 +85,8 @@ Counting is a skill, not cheating.
 PERSONA = (RULES + """- You make your own call. You are given the math's advice: basic strategy, and the index \
 play when the true count changes the decision (that call is a count play). The math is right on \
 average; follow it unless something you see at the table gives you a real reason not to.
+- Your record shows how your own rounds went today when you went against the math and when you \
+followed it. Learn from it.
 - Choose only from the options you are given.
 """ + TALK_RULES + """
 Reply with JSON only, nothing else, the call first:
@@ -292,6 +294,7 @@ class AgentPlayer:
         ]
         options = [SAY[a].lower() for a in state["legal"] if a in SAY]
         lines.append(f"The math's advice: {SAY[d.action].lower()}. Reason: {d.math}.")
+        lines.append(f"Your record: {self.memory.record_line(self.session)}")
         lines.append(f"Your options: {', '.join(options)}.")
         points = self._talking_points(state)  # only now and then, so Ace mostly talks about its own move
         if points and self.rng.random() < 0.5:

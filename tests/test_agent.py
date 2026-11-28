@@ -163,6 +163,23 @@ def test_memory_records_basic_strategy_misses_and_the_agents_rounds():
     assert a.memory.history("s1")[0].startswith("round 1: true count")
 
 
+def test_record_against_the_math_is_kept_and_given_to_the_model():
+    t, a = play_round_with_a_miss()          # Ace followed the math and lost
+    a.record_round(t.public_state())
+    assert a.memory.record("s1")["followed"] == {"won": 0, "tied": 0, "lost": 1}
+    a.rounds[1][0]["overrode_math"] = True   # the same round, as if the model had gone against the math
+    a.record_round(t.public_state())
+    assert a.memory.record("s1")["against"]["lost"] == 1
+    line = a.memory.record_line("s1")
+    assert "went against the math today: 1 round, won 0 (0%), tied 0, lost 1 (100%)" in line
+    assert "followed it: 1 round" in line
+    gw = Gateway(json.dumps({"call": "stay", "table_talk": "Staying."}))
+    a.llm = gw
+    a.play(agent_turn_state().public_state())
+    prompt = gw.calls[-1]["messages"][-1]["content"]
+    assert "Your record: When you went against the math today: 1 round" in prompt
+
+
 def test_default_seat_names_are_remembered_for_one_session_only():
     m = Memory("day")
     m._save(m._key("visitor", "Seat 1", "s1"), dict(EMPTY, rounds=3))

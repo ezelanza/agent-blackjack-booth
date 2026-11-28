@@ -4,6 +4,9 @@
   agent, blackjacks, and plays that differ from basic strategy ("stayed on
   hard 12 against 2"), which the agent uses for table talk.
 - **The agent's own recent rounds**: count, plays, and result.
+- **The agent's record against the math**: how its rounds ended when the model went against the
+  math's advice, and when it didn't. The model reads it before each move, so its own results
+  can teach it when its hunches pay. Kept in the backend only; no screen shows it.
 
 Memory covers one booth day (the booth's local date, or ``AGENT_MEMORY_SCOPE``),
 so a visitor who comes back later the same day is recognized by name. Visitors
@@ -23,6 +26,8 @@ from ..rules import SAY, hand_value
 from ..strategy import advise
 
 TTL_S = 36 * 3600
+RESULT = {"blackjack": "won", "win": "won", "push": "tied", "lose": "lost", "bust": "lost", "left": "lost"}
+EMPTY_RECORD = {"against": {"won": 0, "tied": 0, "lost": 0}, "followed": {"won": 0, "tied": 0, "lost": 0}}
 EMPTY = {"rounds": 0, "beat": 0, "tie": 0, "lost": 0, "blackjacks": 0, "mistakes": 0, "examples": []}
 
 
@@ -81,6 +86,22 @@ class Memory:
     def history(self, session: str) -> list[str]:
         return self._load(self._key("agent", "history", session), [])
 
+    def record(self, session: str) -> dict[str, dict[str, int]]:
+        """Ace's rounds today, split by whether the model went against the math in that round."""
+        return self._load(self._key("agent", "record", session), json.loads(json.dumps(EMPTY_RECORD)))
+
+    def record_line(self, session: str) -> str:
+        """The record as the model reads it: "Against the math today: 6 rounds, won 1, tied 1, lost 4. ..."""
+        rec = self.record(session)
+        def part(label: str, r: dict[str, int]) -> str:
+            n = sum(r.values())
+            if not n:
+                return f"{label}: no rounds yet."
+            return (f"{label}: {n} round{'s' if n != 1 else ''}, won {r['won']} ({r['won'] / n:.0%}), "
+                    f"tied {r['tied']}, lost {r['lost']} ({r['lost'] / n:.0%}).")
+        return " ".join([part("When you went against the math today", rec["against"]),
+                         part("When you followed it", rec["followed"])])
+
     # ---- writes ------------------------------------------------------------
 
     def record_round(self, state: dict[str, Any], session: str, decisions: list[dict[str, Any]]) -> None:
@@ -109,6 +130,12 @@ class Memory:
                     f"said {', '.join(plays)}; result {me['hand']['outcome']}")
             key = self._key("agent", "history", session)
             self._save(key, (self._load(key, []) + [line])[-3:])
+
+            result = RESULT.get(me["hand"]["outcome"])
+            if result:
+                rec = self.record(session)
+                rec["against" if any(d.get("overrode_math") for d in decisions) else "followed"][result] += 1
+                self._save(self._key("agent", "record", session), rec)
 
 
 def _misses(hand: dict[str, Any], up) -> list[str]:
