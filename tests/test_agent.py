@@ -250,3 +250,21 @@ def test_talking_points_are_trends_only():
     assert a._talking_points(t.public_state()) == [
         "Ana keeps beating you today (tip your hat, and say you're coming for them)",
         "Ana keeps staying early (mention the habit, kindly)"]
+
+
+@pytest.mark.parametrize("seat,line", [
+    (0, "You play first: the players after you haven't played yet, so their hands aren't final."),
+    (1, "You play in the middle: Ana played before you; Bo plays after you, so that hand isn't final."),
+    (2, "You play last: every player before you is done."),
+])
+def test_the_model_is_told_where_ace_plays(seat, line):
+    t = Table(["Ana", "Bo"], "Ace", agent_seat=seat)
+    hands = [["9s", "7d"], ["Tc", "5h"]]
+    hands.insert(seat, ["Ts", "6d"])
+    obs = Observation({i: parse_many(h) for i, h in enumerate(hands)}, parse_many(["Th"]), marker=None)
+    t.observe(obs)
+    obs.marker = seat
+    t.observe(obs)
+    gw = Gateway(json.dumps({"call": "stay", "table_talk": "Staying."}))
+    player(gw).play(t.public_state())
+    assert line in gw.calls[-1]["messages"][-1]["content"]

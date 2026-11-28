@@ -292,6 +292,7 @@ class AgentPlayer:
             f"Count: running {d.running_count:+d}, true {d.true_count:+.1f}, {d.cards_remaining} cards left in the deck.",
             f"Your hand: {say(me['cards'])} ({me['total']}{' soft' if me['soft'] else ''}).",
         ]
+        lines.append(self._position(state))
         options = [SAY[a].lower() for a in state["legal"] if a in SAY]
         lines.append(f"The math's advice: {SAY[d.action].lower()}. Reason: {d.math}.")
         lines.append(f"Your record: {self.memory.record_line(self.session)}")
@@ -304,6 +305,20 @@ class AgentPlayer:
         if d.hard_spot:
             lines += ["", HARD_SPOT]
         return "\n".join(lines)
+
+    @staticmethod
+    def _position(state: dict[str, Any]) -> str:
+        """Where Ace plays this round, so the model doesn't take a hand still being played as final."""
+        me = state["agent_seat"]
+        names = lambda xs: " and ".join(xs) if len(xs) <= 2 else ", ".join(xs[:-1]) + " and " + xs[-1]
+        before = [s["name"] for s in state["seats"][:me] if s["hand"]]
+        after = [s["name"] for s in state["seats"][me + 1:] if s["hand"]]
+        if not after:
+            return "You play last: every player before you is done."
+        if not before:
+            return "You play first: the players after you haven't played yet, so their hands aren't final."
+        return (f"You play in the middle: {names(before)} played before you; {names(after)} play{'s' if len(after) == 1 else ''} after you, "
+                f"so {'their hands aren' if len(after) > 1 else 'that hand isn'}'t final.")
 
     def _talking_points(self, state: dict[str, Any]) -> list[str]:
         """Trends Ace may mention, worked out here from what Ace remembers across rounds today, so a

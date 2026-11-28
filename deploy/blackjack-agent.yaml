@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: blackjack-agent
-          image: <registry>/blackjack-agent:0.3.10
+          image: <registry>/blackjack-agent:0.3.11
           ports:
             - containerPort: 8080
           env:
