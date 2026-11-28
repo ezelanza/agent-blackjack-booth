@@ -105,7 +105,7 @@ Do this at the booth, with its table, light, and camera position. Open <http://l
 Photograph each card once, flat, and let the booth make the training photos. About 10 minutes at the table, then the computer works on its own.
 
 1. Open the **Whole deck** tab. Take every card off the table and click **Photograph the empty table**. Keep the camera and the light as they will be at the booth.
-2. Lay 6 to 8 cards **face up, flat, apart** (not touching) and click **Find the cards**. Each card is cut out and shown with the name the current model guesses; if one is wrong, tap that card, then tap its right name in the grid (or Skip). Click **Save these cards**, pick them up, and lay the next ones. The page lists the cards still to scan.
+2. Lay 6 to 8 cards **face up, flat, apart** (not touching) and click **Find the cards**. Each card is cut out and shown with the name the current model guesses; if one is wrong, tap **change** under it, then tap its right name in the grid; a card it couldn't name says **Which card?**. Click **Save these cards**, pick them up, and lay the next ones. The page lists the cards still to scan.
 3. When all 52 are scanned (40 or more works), click **Generate training photos**. The booth deals your scanned cards into about 1,200 overlapped hands on the photo of your own table (half staggered, half in an abanico fanned around a point near the bottom), in every zone, with the light, blur and angle varied, and labels every visible corner exactly. A few minutes.
 4. Click **Train cards** under **Training and its log**: about 30 to 60 minutes on the booth PC, from the current card model. Then **Use the new model**, and check it on the **Test detection** tab.
 
@@ -129,7 +129,7 @@ To add a card:
 **A few cards wrong?** Use the steps at the bottom, **Fix just those**. Retraining needs new photos of the cards, so the box asks for them first:
 
 1. Tap every card the booth reads wrong in the grid under the steps, then click **Done picking**.
-2. Lay the picked cards on the empty table, face up, flat and apart, under the booth's light, and click **Find the cards**. Up to 8 fit at once; lay the rest after saving. Use the physical cards the booth will play with. Each card found is named after the model's guess when that guess is one of the picked cards; tap a card to change its name or skip it, then click **Save**. The new photos replace the old ones. The step is done when every picked card has a new photo.
+2. Lay the picked cards on the empty table, face up, flat and apart, under the booth's light, and click **Find the cards**. Up to 8 fit at once; lay the rest after saving. Use the physical cards the booth will play with. Each card found is named after the model's guess when that guess is one of the picked cards; a card it couldn't name says **Which card?**: tap it and pick its name (**change** fixes a wrong one, **Don't save this one** leaves it out), then click **Save**. The new photos replace the old ones. The step is done when every picked card has a new photo.
 3. Click **Retrain just these cards**. It makes about 300 hands (100 more for each extra card) that each include at least one of them, adds about 300 of your existing card photos so the rest of the deck isn't forgotten, and trains for 15 epochs from the current card model: about 10 minutes on the booth PC for one card, a few more for each extra card.
 4. Click **Use the new model** and check those cards on the **Test detection** tab.
 

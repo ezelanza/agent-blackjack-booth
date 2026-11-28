@@ -416,7 +416,7 @@ function renderDeck() {
     main.textContent = "Photograph the empty table"; main.disabled = false; main.onclick = deckTable;
   } else if (found) {
     $("d-step").textContent = `Step 2 · name the ${found.length} card${found.length === 1 ? "" : "s"} found`;
-    $("d-say").innerHTML = found.length ? "Check each name. If one is wrong, tap that card and tap its right name in the grid (or Skip). A yellow outline replaces a card scanned before."
+    $("d-say").innerHTML = found.length ? "Check each name. If one is wrong, tap <b>change</b> under it and tap its right name in the grid. A card the booth couldn't name says <b>Which card?</b>: tap it and pick its name. A yellow outline replaces a card scanned before."
                                         : "No cards found. Lay them flat, face up, apart (not touching), inside the camera's view.";
     // Built once per scan: the 2-second status refresh must not replace what he is choosing.
     if ($("d-found").dataset.batch !== String(foundBatch)) {
@@ -465,14 +465,14 @@ function drawFound() {
   $("d-found").innerHTML = found.map((f) => `<div>
       <img src="${f.thumb}"><br>
       <button class="secondary${f.scanned ? " replace" : ""}" data-pick="${f.i}" style="width:100%">
-        ${f.name ? cards([asCard(f.name)]) : "skip"} ✎</button></div>`).join("")
+        ${f.name ? `${cards([asCard(f.name)])} <span class="dim">change</span>` : "Which card?"}</button></div>`).join("")
     + (picking === null ? "" : `<div style="grid-column: 1 / -1">
       <div class="dim">Card ${picking + 1}: tap its name${taken.size ? " (greyed: given to another card)" : ""}.</div>
       <div class="grid">${ALL_CARDS.map((c) => {
         const mine = found[picking].name === c, used = taken.has(c) && !mine;
         return `<button class="pick${mine ? " on" : ""}" data-name="${c}" ${used ? "disabled" : ""}>${cards([asCard(c)])}</button>`;
       }).join("")}</div>
-      <button class="secondary" data-name="">Skip this card</button></div>`);
+      <button class="secondary" data-name="">Don't save this one</button></div>`);
   document.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => {
     picking = picking === Number(b.dataset.pick) ? null : Number(b.dataset.pick); drawFound();
   });
@@ -640,7 +640,7 @@ function fixSteps(s) {
       } },
     { title: `Take new photos of ${theseCards()}`, done: photographed,
       say: fixFound
-        ? (fixFound.length ? "Check each name: tap a card to change it, or to skip it. Then save."
+        ? (fixFound.length ? "Tap <b>Which card?</b> under each photo and pick its name (or <b>change</b> a wrong one). Photos without a name aren't saved. Then save."
                            : "No cards found. Lay them flat, face up and apart (not touching), inside the camera's view.")
         : `Lay ${todo.length > 8 ? "up to 8 of " : ""}<b>${todo.map(esc).join(", ")}</b> on the empty table, face up, flat and apart, `
           + `under the booth's light, then click Find the cards. Use the physical cards the booth plays with: the new photos `
@@ -688,12 +688,12 @@ function fixExtra() {
   if (!fixFound || !fixFound.length) { box.innerHTML = ""; return; }
   const taken = new Set(fixFound.filter((f) => f.name).map((f) => f.name));
   box.innerHTML = `<div class="found">${fixFound.map((f, i) => `<div><img src="${f.thumb}" alt="card ${i + 1} as found"><br>
-      <button class="secondary" data-fixname="${i}" style="width:100%">${f.name ? cards([asCard(f.name)]) : "skip"} ✎</button></div>`).join("")}</div>`
+      <button class="secondary" data-fixname="${i}" style="width:100%">${f.name ? `${cards([asCard(f.name)])} <span class="dim">change</span>` : "Which card?"}</button></div>`).join("")}</div>`
     + (fixNaming === null ? "" : `<div class="dim">Card ${fixNaming + 1}: tap its name.</div>
       <div class="grid">${fixSet.map((c) => {
         const mine = fixFound[fixNaming].name === c, used = taken.has(c) && !mine;
         return `<button class="pick${mine ? " on" : ""}" data-fixas="${c}" ${used ? "disabled" : ""}>${cards([asCard(c)])}</button>`;
-      }).join("")}</div><button class="secondary" data-fixas="">Skip this card</button>`);
+      }).join("")}</div><button class="secondary" data-fixas="">Don't save this one</button>`);
   box.querySelectorAll("[data-fixname]").forEach((b) => b.onclick = () => {
     fixNaming = fixNaming === Number(b.dataset.fixname) ? null : Number(b.dataset.fixname); renderSteps();
   });
