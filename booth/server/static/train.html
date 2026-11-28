@@ -95,7 +95,7 @@
           <button class="secondary" id="c-second" hidden></button>
         </div>
         <div class="grid" id="card-grid"></div>
-        <h3>Only one card read wrong? Fix just that card</h3>
+        <h3>A few cards read wrong? Fix just those</h3>
         <ol class="steps" id="f-steps"></ol>
         <div class="guide" id="fix-box">
           <div class="step" id="f-step"></div>
@@ -242,7 +242,7 @@ function renderPickers() {
   }).join("")).join("");
   $(kind === "hand" ? "hand-grid" : "card-grid").innerHTML = grid;
   $(kind === "hand" ? "card-grid" : "hand-grid").innerHTML = "";
-  document.querySelectorAll(".pick").forEach((b) => b.onclick = () => { if (b.dataset.label !== label) fixThumb = ""; label = b.dataset.label; picked = true; if (kind === "cards") fixPicked = true; renderPickers(); renderGuide(); renderSteps(); });
+  document.querySelectorAll(".pick[data-label]").forEach((b) => b.onclick = () => { label = b.dataset.label; picked = true; renderPickers(); renderGuide(); renderSteps(); });
 }
 
 function renderTraining() {
@@ -272,13 +272,13 @@ const TAB_HELP = {
   zones: "Mark where the dealer's cards and each seat's cards go on the camera picture. Do this first, and again whenever the camera moves.",
   test: "Check what the booth reads: put cards in the zones and the marker on Ace's spot. If a card or the marker is read wrong, teach it with the tabs on the right.",
   deck: "The fastest way to teach a new deck: lay 6 to 8 cards at a time, the booth cuts each one out and makes the training photos for you.",
-  cards: "Add or fix single cards: scan one card at a time. If only one card is read wrong, fix just that card at the bottom, in about 10 minutes.",
+  cards: "Add or fix single cards: scan one card at a time. If a few cards are read wrong, fix just those at the bottom: pick them, photograph them together, retrain in 10 to 20 minutes.",
   hand: "Optional: real photos of overlapped hands, if the photos made on Whole deck or One card are not enough.",
   marker: "Teach the booth your turn marker, from one photo of it on the table.",
 };
 function setTab(k) {
   if (kind === "zones" && k !== "zones" && !zonesTab.leave()) return;
-  kind = k; label = k === "marker" ? "marker" : "AS"; fixPicked = false; fixThumb = "";
+  kind = k; label = k === "marker" ? "marker" : "AS"; fixReset();
   for (const t of ["zones", "test", "deck", "cards", "hand", "marker"]) { $(t).hidden = k !== t; $(`tab-${t}`).classList.toggle("on", k === t); }
   $("train-box").hidden = k === "test" || k === "zones";
   $("t-view").hidden = k === "zones"; $("z-view").hidden = k !== "zones";
@@ -616,26 +616,90 @@ async function runStep(x) {
   try { await x.run(); } catch (e) { say(e.message, "bad"); }
   stepBusy = false; await poll();
 }
-// Fix one card: pick it, take a NEW photo of it (retraining on the old photo would learn the same thing
-// again), then a short training on hands that all include it, plus a sample of the rest of the deck.
-let fixPicked = false, fixThumb = "";
+// Fix a few cards: pick every card that's read wrong, take NEW photos of them (retraining on the old photos
+// would learn the same thing again), then one short training on hands that each include at least one of
+// them, plus a sample of the rest of the deck.
+let fixSet = [], fixPicking = true, fixSince = 0, fixFound = null, fixNaming = null;
+function fixReset() { fixSet = []; fixPicking = true; fixSince = 0; fixFound = null; fixNaming = null; }
+const shotOf = (s, c) => (s.deck.scan_times || {})[c] || 0;
+const theseCards = () => fixSet.length === 1 ? fixSet[0] : `these ${fixSet.length} cards`;
 function fixSteps(s) {
-  const t = s.times, shot = (s.deck.scan_times || {})[label] || 0;
+  const t = s.times, n = fixSet.length;
+  const fresh = fixSet.filter((c) => shotOf(s, c) > fixSince), todo = fixSet.filter((c) => !fresh.includes(c));
+  const photographed = n > 0 && !fixPicking && !todo.length;
+  const newest = Math.max(0, ...fixSet.map((c) => shotOf(s, c)));
+  const trained = photographed && t.cards_trained > newest;
   return [
-    { title: "Pick the card that's read wrong", done: fixPicked,
-      say: "Click the card in the grid above that the booth reads wrong (check it on the Test detection tab).",
-      button: "Pick it in the grid above", run: async () => say("Click the card in the grid above.", "") },
-    { title: `Take a new photo of ${label}`, done: fixPicked && shot > t.cards_trained,
-      say: `Lay <b>only ${esc(label)}</b> on the empty table, face up and flat, under the booth's light. `
-           + "Use the physical card the booth will play with: this new photo replaces the old one.",
-      button: `Photograph ${label}`, run: async () => { const r = await scanOne(); fixThumb = r ? r.thumb : ""; } },
-    { title: `Retrain just ${label}`, done: fixPicked && shot > 0 && t.cards_trained > shot, busy: running(s, "cards-fix"),
-      say: `About 10 minutes on this computer, and the rest of the deck stays as it is. The booth keeps working. The log is under Training and its log.`,
-      button: `Retrain just ${label}`, busyText: "Retraining…",
-      run: () => api("/api/train/run", { kind: "cards", fix: label }).then(() => say(`Retraining ${label}.`, "ok")) },
-    { title: "Use the new model", done: fixPicked && t.cards_trained > shot && t.models_used > t.cards_trained,
-      say: `Load the new card model, then check ${esc(label)} on the Test detection tab.`, button: "Use the new model", run: useModel },
+    { title: "Pick the cards that are read wrong", done: n > 0 && !fixPicking,
+      say: "Tap every card the booth reads wrong (check them on the Test detection tab), then click Done picking.",
+      button: n ? `Done picking (${n})` : "Tap the cards below",
+      run: async () => {
+        if (!fixPicking) { fixPicking = true; fixFound = null; return; }   // redo: pick again
+        if (!n) { say("Tap the cards below first.", "bad"); return; }
+        fixPicking = false; fixSince = s.times.cards_trained; fixFound = null;
+      } },
+    { title: `Take new photos of ${theseCards()}`, done: photographed,
+      say: fixFound
+        ? (fixFound.length ? "Check each name: tap a card to change it, or to skip it. Then save."
+                           : "No cards found. Lay them flat, face up and apart (not touching), inside the camera's view.")
+        : `Lay ${todo.length > 8 ? "up to 8 of " : ""}<b>${todo.map(esc).join(", ")}</b> on the empty table, face up, flat and apart, `
+          + `under the booth's light, then click Find the cards. Use the physical cards the booth plays with: the new photos `
+          + `replace the old ones. ${fresh.length} of ${n} photographed.`,
+      button: fixFound && fixFound.length ? `Save ${fixFound.filter((f) => f.name).length} photo${fixFound.filter((f) => f.name).length === 1 ? "" : "s"}` : "Find the cards",
+      run: fixFound && fixFound.length ? fixSave : fixFind },
+    { title: `Retrain just ${theseCards()}`, done: trained, busy: running(s, "cards-fix"),
+      say: `About 10 minutes for one card, a few more for each extra card. The rest of the deck stays as it is, and the booth keeps working. The log is under Training and its log.`,
+      button: `Retrain just ${theseCards()}`, busyText: "Retraining…",
+      run: () => api("/api/train/run", { kind: "cards", fix: fixSet }).then(() => say(`Retraining ${fixSet.join(", ")}.`, "ok")) },
+    { title: "Use the new model", done: trained && t.models_used > t.cards_trained,
+      say: `Load the new card model, then check ${fixSet.map(esc).join(", ")} on the Test detection tab.`, button: "Use the new model", run: useModel },
   ];
+}
+async function fixFind() {
+  const r = await api("/api/train/deck/find", {});
+  const taken = new Set();
+  fixFound = r.cards.map((f) => {   // the model's guess, if it's one of the picked cards; otherwise ask
+    const name = fixSet.includes(f.guess) && !taken.has(f.guess) ? f.guess : "";
+    if (name) taken.add(name);
+    return { ...f, name };
+  });
+  fixNaming = null;
+  if (!fixFound.length) say("No card found.", "bad");
+}
+async function fixSave() {
+  const r = await api("/api/train/deck/save", { names: fixFound.map((f) => f.name || "") });
+  const saved = fixFound.filter((f) => f.name).map((f) => f.name);
+  fixFound = null; fixNaming = null;
+  say(`Saved new photos of ${saved.join(", ") || "no card"}. ${r.scanned.length} of 52 scanned.`, "ok");
+}
+// Below the fix steps: the cards to pick while picking, then the cards found, each named from the picked ones.
+function fixExtra() {
+  const box = $("f-thumb");
+  if (fixPicking) {
+    box.innerHTML = `<div class="grid">${ALL_CARDS.map((c) =>
+      `<button class="pick${fixSet.includes(c) ? " on" : ""}" data-fix="${c}">${cards([asCard(c)])}</button>`).join("")}</div>`;
+    box.querySelectorAll("[data-fix]").forEach((b) => b.onclick = () => {
+      const c = b.dataset.fix;
+      fixSet = fixSet.includes(c) ? fixSet.filter((x) => x !== c) : [...fixSet, c];
+      renderSteps();
+    });
+    return;
+  }
+  if (!fixFound || !fixFound.length) { box.innerHTML = ""; return; }
+  const taken = new Set(fixFound.filter((f) => f.name).map((f) => f.name));
+  box.innerHTML = `<div class="found">${fixFound.map((f, i) => `<div><img src="${f.thumb}" alt="card ${i + 1} as found"><br>
+      <button class="secondary" data-fixname="${i}" style="width:100%">${f.name ? cards([asCard(f.name)]) : "skip"} ✎</button></div>`).join("")}</div>`
+    + (fixNaming === null ? "" : `<div class="dim">Card ${fixNaming + 1}: tap its name.</div>
+      <div class="grid">${fixSet.map((c) => {
+        const mine = fixFound[fixNaming].name === c, used = taken.has(c) && !mine;
+        return `<button class="pick${mine ? " on" : ""}" data-fixas="${c}" ${used ? "disabled" : ""}>${cards([asCard(c)])}</button>`;
+      }).join("")}</div><button class="secondary" data-fixas="">Skip this card</button>`);
+  box.querySelectorAll("[data-fixname]").forEach((b) => b.onclick = () => {
+    fixNaming = fixNaming === Number(b.dataset.fixname) ? null : Number(b.dataset.fixname); renderSteps();
+  });
+  box.querySelectorAll("[data-fixas]").forEach((b) => b.onclick = () => {
+    fixFound[fixNaming].name = b.dataset.fixas; fixNaming = null; renderSteps();
+  });
 }
 function renderFix() {
   if (!status || kind !== "cards") return;
@@ -646,7 +710,7 @@ function renderFix() {
     $("f-main").hidden = true; $("f-thumb").innerHTML = ""; return;
   }
   drawSteps("f", fixSteps(status), [null, null, "cards-fix", null]);
-  $("f-thumb").innerHTML = fixThumb ? `<img src="${fixThumb}" alt="the new photo of ${esc(label)}" style="max-height:110px;margin:6px 0;border:2px solid #7be38f">` : "";
+  fixExtra();
 }
 
 function renderSteps() {

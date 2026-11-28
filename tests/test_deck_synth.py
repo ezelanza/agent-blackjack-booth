@@ -50,6 +50,23 @@ def test_generated_hands_label_only_visible_corners():
         assert len(labels) <= 2 * 4                            # at most 2 corners per card, 4 cards
 
 
+
+def test_fixing_a_few_cards_puts_them_in_every_hand():
+    from booth.training.dataset import CARD_CLASSES
+    zone = Zone("seat0", [(0.1, 0.55), (0.45, 0.55), (0.45, 0.95), (0.1, 0.95)])
+    region = S._regions([zone])[0][1]
+    cards = {k: _card(k) for k in ["5H", "KS", "9D", "AC", "QD", "2C"]}
+    focus, rng, seen, with_focus = ["5H", "KS"], random.Random(4), set(), 0
+    ids = {CARD_CLASSES.index(c) for c in focus}
+    for _ in range(40):
+        img, labels = S.make_one(_table(), cards, D.DEFAULT_CORNER, D.CARD_H * 0.45, region, zone, rng, focus)
+        classes = {c for c, *_ in labels}
+        seen |= classes & ids
+        with_focus += bool(classes & ids)
+    assert seen == ids            # both cards are taught, not just one
+    assert with_focus >= 36       # nearly every photo shows one (a covered corner can hide it)
+
+
 def test_a_new_table_photo_forgets_the_card_size_but_keeps_the_cards(tmp_path):
     deck = D.Deck(tmp_path)
     deck.save_table(_table())

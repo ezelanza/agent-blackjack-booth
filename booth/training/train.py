@@ -5,6 +5,7 @@ Usage (the /train page runs this for you)::
     .venv/bin/python -m booth.training.train cards [--epochs 40]
     .venv/bin/python -m booth.training.train marker [--epochs 80]
     .venv/bin/python -m booth.training.train cards --fix 7H [--epochs 15]   # retrain one card, quickly
+    .venv/bin/python -m booth.training.train cards --fix 7H,QS,10C          # or a few cards at once
 
 Steps:
 
@@ -16,9 +17,10 @@ Steps:
    model is kept as ``models/<kind>.previous.pt``.
 4. For the marker, point ``vision.marker_model`` in config.yaml at the new model.
 
-``--fix <card>`` retrains one card quickly: about 300 generated hands that all include that card,
-plus about 300 of the existing card photos so the rest of the deck isn't forgotten, trained for a
-few epochs from the current card model. Rescan that card first (One card tab).
+``--fix <cards>`` retrains one card, or a few, quickly: about 300 generated hands (100 more for each
+extra card) that each include at least one of them, plus about 300 of the existing card photos so the
+rest of the deck isn't forgotten, trained for a few epochs from the current card model. Rescan those
+cards first (One card tab).
 
 Restart the booth, or click Load detectors on the Test detection tab of /train, to use the new model.
 """
@@ -78,17 +80,20 @@ def train(kind: str, epochs: int, datasets: Path = DATASETS, models: Path = MODE
     return best
 
 
-def fix_card(card: str, epochs: int, datasets: Path = DATASETS, models: Path = MODELS,
-             focus_photos: int = 300, others: int = 300) -> Path:
-    """Retrain one card: a small dataset (datasets/cards_fix) with hands that all include ``card`` and a sample
-    of the existing card photos, trained from the current card model. Returns the best weights."""
+def fix_cards(cards: list[str], epochs: int, datasets: Path = DATASETS, models: Path = MODELS,
+              focus_photos: int | None = None, others: int = 300) -> Path:
+    """Retrain a few cards: a small dataset (datasets/cards_fix) with hands that each include at least one of
+    ``cards`` and a sample of the existing card photos, trained from the current card model. Returns the best
+    weights."""
     import random
 
     from .synth import generate
 
-    card = card.upper()
-    if card not in CARD_CLASSES:
-        sys.exit(f"{card} is not a card name (use 7H, 10C, KS…)")
+    cards = sorted({c.strip().upper() for c in cards if c.strip()})
+    wrong = [c for c in cards if c not in CARD_CLASSES]
+    if not cards or wrong:
+        sys.exit(f"{', '.join(wrong) or 'nothing'} is not a card name (use 7H, 10C, KS…)")
+    focus_photos = focus_photos or 300 + 100 * (len(cards) - 1)
     start = models / "cards.pt"
     if not start.exists():
         sys.exit("No card model to start from (models/cards.pt). Train the whole deck once first.")
@@ -98,8 +103,9 @@ def fix_card(card: str, epochs: int, datasets: Path = DATASETS, models: Path = M
     src = datasets / "cards"
     if (src / "classes.txt").exists():  # same class order as the card photos
         shutil.copy2(src / "classes.txt", fix / "classes.txt")
-    print(f"Retraining {card}: {focus_photos} hands that include it, plus up to {others} existing card photos", flush=True)
-    generate(focus_photos, datasets=datasets, focus=card, out=fix, prefix="fix_")
+    print(f"Retraining {', '.join(cards)}: {focus_photos} hands that include "
+          f"{'it' if len(cards) == 1 else 'one or more of them'}, plus up to {others} existing card photos", flush=True)
+    generate(focus_photos, datasets=datasets, focus=cards, out=fix, prefix="fix_")
     labels = [p for p in src.glob("labels/*/*.txt") if (src / "images" / p.parent.name / f"{p.stem}.jpg").exists()]
     for lab in random.Random(7).sample(labels, min(others, len(labels))):
         split = lab.parent.name
@@ -139,12 +145,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("kind", choices=["cards", "marker"])
     parser.add_argument("--epochs", type=int, default=None, help="default: 40 for cards, 80 for the marker, 15 with --fix")
-    parser.add_argument("--fix", metavar="CARD", help="cards only: retrain just this card, quickly (e.g. 7H)")
+    parser.add_argument("--fix", metavar="CARDS", help="cards only: retrain just these cards, quickly (e.g. 7H or 7H,QS)")
     args = parser.parse_args()
     if args.fix:
         if args.kind != "cards":
             sys.exit("--fix is for cards")
-        exported = install("cards", fix_card(args.fix, args.epochs or 15))
+        exported = install("cards", fix_cards(args.fix.split(","), args.epochs or 15))
         print("Done.", flush=True)
         return
     epochs = args.epochs or (40 if args.kind == "cards" else 80)

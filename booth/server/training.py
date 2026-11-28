@@ -471,7 +471,7 @@ async def undo(body: PhotoIn):
 
 class TrainIn(BaseModel):
     kind: str
-    fix: str | None = None  # cards only: retrain just this card (booth.training.train --fix)
+    fix: str | list[str] | None = None  # cards only: retrain just these cards (booth.training.train --fix)
 
 
 @router.post("/api/train/run")
@@ -482,12 +482,13 @@ async def run(body: TrainIn):
     args = [sys.executable, "-m", "booth.training.train", body.kind]
     kind = body.kind
     if body.fix:
-        card = body.fix.strip().upper()
-        if body.kind != "cards" or card not in CARD_CLASSES:
-            raise HTTPException(400, "fix needs kind cards and a card name such as 7H")
-        if card not in _deck().cards():
-            raise HTTPException(409, f"scan {card} first (One card tab)")
-        args += ["--fix", card]
+        cards = sorted({c.strip().upper() for c in ([body.fix] if isinstance(body.fix, str) else body.fix) if c.strip()})
+        if body.kind != "cards" or not cards or any(c not in CARD_CLASSES for c in cards):
+            raise HTTPException(400, "fix needs kind cards and card names such as 7H")
+        unscanned = [c for c in cards if c not in _deck().cards()]
+        if unscanned:
+            raise HTTPException(409, f"scan {', '.join(unscanned)} first (One card tab)")
+        args += ["--fix", ",".join(cards)]
         kind = "cards-fix"
     log = DATASETS / body.kind / "train.log"
     log.parent.mkdir(parents=True, exist_ok=True)

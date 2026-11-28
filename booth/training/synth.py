@@ -69,7 +69,8 @@ def _augment(img, rng: random.Random):
     return img
 
 
-def make_one(table, cards: dict, template, card_h: float, region, zone, rng: random.Random, focus: str | None = None):
+def make_one(table, cards: dict, template, card_h: float, region, zone, rng: random.Random,
+             focus: list[str] | None = None):
     """One photo of one zone: (image, [(class_id, cx, cy, w, h) normalised])."""
     import cv2
 
@@ -81,9 +82,10 @@ def make_one(table, cards: dict, template, card_h: float, region, zone, rng: ran
         return None
     scale = card_h * rng.uniform(0.92, 1.08) / CARD_H                  # the card's size on this table
     n = rng.choices([1, 2, 3, 4], weights=[1, 4, 3, 1])[0]
-    if focus:  # every hand has this card, at a random place in the hand (on top, or partly covered)
-        hand = rng.sample(sorted(c for c in cards if c != focus), n - 1)
-        hand.insert(rng.randrange(n), focus)
+    if focus:  # every hand has one or more of these cards, anywhere in the hand (on top, or partly covered)
+        m = rng.randint(1, min(n, len(focus)))
+        hand = rng.sample(sorted(focus), m) + rng.sample(sorted(c for c in cards if c not in focus), n - m)
+        rng.shuffle(hand)
     else:
         hand = rng.sample(sorted(cards), n)
     # where the hand starts: a point inside the zone, in canvas pixels
@@ -141,10 +143,12 @@ def make_one(table, cards: dict, template, card_h: float, region, zone, rng: ran
     return _augment(canvas, rng), labels
 
 
-def generate(n: int, datasets: Path = DATASETS, seed: int | None = None, focus: str | None = None,
+def generate(n: int, datasets: Path = DATASETS, seed: int | None = None, focus: str | list[str] | None = None,
              out: Path | None = None, prefix: str = "synth_") -> int:
     """``n`` photos into ``out`` (default ``datasets/cards``), replacing earlier ``<prefix>*`` photos there.
-    With ``focus``, every hand includes that card (to retrain one card)."""
+    With ``focus`` (a card or a list of cards), every hand includes at least one of them (to retrain just those)."""
+    if isinstance(focus, str):
+        focus = [focus]
     import cv2
 
     deck = Deck(datasets / "deck")
@@ -165,8 +169,9 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None, focus: 
                  "(after a new empty-table photo, the size is measured again).")
     template = deck.corner_template()
     cards = {k: cv2.imread(str(deck.root / f"{k}.png")) for k in names}
-    if focus and focus not in names:
-        sys.exit(f"{focus} isn't scanned yet: scan it on the One card tab first.")
+    unscanned = [c for c in focus or [] if c not in names]
+    if unscanned:
+        sys.exit(f"{', '.join(unscanned)} isn't scanned yet: scan it on the One card tab first.")
     out = out or datasets / "cards"
     for split in ("train", "val"):
         (out / "images" / split).mkdir(parents=True, exist_ok=True)
