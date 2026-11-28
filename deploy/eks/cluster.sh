@@ -21,6 +21,9 @@ cd "$(dirname "$0")/../.."
 if [ -n "${USE_INSTANCE_ROLE:-}" ]; then unset AWS_PROFILE; else export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}; fi
 export AWS_REGION=${CLUSTER_REGION:-us-east-1}   # the cluster's region, whatever the shell sets
 CLUSTER=${CLUSTER:-blackjack-booth}
+# The tools the README's prerequisites list; say which are missing before any step starts.
+missing=$(for t in aws eksctl kubectl helm jq; do command -v "$t" >/dev/null || printf ' %s' "$t"; done)
+[ -z "$missing" ] || { echo "Missing on this machine:$missing. Install them (macOS: brew install$missing), then run again." >&2; exit 1; }
 # The kubectl context eksctl (or `aws eks update-kubeconfig`) made for this cluster; KUBE_CONTEXT overrides.
 kube_context() {
   kubectl config get-contexts -o name 2>/dev/null \
