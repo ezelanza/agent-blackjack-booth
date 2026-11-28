@@ -378,8 +378,11 @@ function callHtml(v) {
                       <div class="waiting">${esc(a)} is deciding on the agent platform…</div></div>${bustHtml(v)}${routeHtml(v, false)}` };
   const d = v.link.last;
   // At the real table, Ace's call shows only while the marker is on Ace's spot: the dealer carries it out, then lifts the marker.
-  // A stay ends the players' turn, so the table is already on the dealer: keep showing it there too.
-  const acesTurn = (s.phase === "playing" && cur && cur.is_agent) || (s.phase === "dealer" && d && d.action === "stand");
+  // A stay ends Ace's turn: the table moves on to the next player (Ace 1st or 2nd) or to the dealer (Ace last), so keep
+  // showing the stay until the marker comes off Ace's spot, in any seat.
+  const me = s.seats[s.agent_seat].hand;
+  const aceStayed = d && d.action === "stand" && me && me.done && !me.left && (s.phase === "playing" || s.phase === "dealer");
+  const acesTurn = (s.phase === "playing" && cur && cur.is_agent) || aceStayed;
   if (!v.simulated && d && d.round === s.round && acesTurn && s.marker === s.agent_seat && CALL[d.action]) {
     const c = CALL[d.action];
     return { html: `<div class="says">${esc(a)}: ${c.big}<small>${c.say}</small></div>

@@ -135,8 +135,10 @@ class VirtualTable:
             else:
                 action = self._visitor_play(seat.name, cards)
             total = hand_value(cards)[0]
-            if action == STAND:
+            if action == STAND:   # shown before the next player goes; the agent's call a little longer
                 self.last_action = f"{seat.name} says stay on {total}"
+                for _ in range(3 if seat.is_agent else 1):
+                    yield
                 return
             if action == LEAVE:
                 self.hands[i] = []

@@ -399,6 +399,9 @@ def test_ace_can_play_first_or_in_the_middle(seat):
     t.observe(obs)
     assert t.current.is_agent and t.need_agent
     t.set_agent_action("stand")
+    t.observe(obs)                   # the marker is still on Ace's spot: lift it first
+    nxt = "Ana and Bo" if seat == 0 else "Bo"
+    assert t.instruction == f"Take the marker off Ace's spot, then play with {nxt}."
     obs.marker = None
     t.observe(obs)
     assert t.current.name == ("Ana" if seat == 0 else "Bo")
@@ -431,3 +434,22 @@ def test_saving_a_setting_keeps_the_comments(tmp_path, monkeypatch):
     cfg.write_text("table:\n  players: [Seat 1, Seat 2]\nrules:\n  leave: false\n")    # no agent_seat yet
     save_setting("table", "agent_seat", 1)
     assert "table:\n  agent_seat: 1\n  players" in cfg.read_text()
+
+
+
+@pytest.mark.parametrize("seat", [0, 1, 2])
+def test_the_simulated_table_shows_aces_stay_in_any_seat(seat):
+    t = Table(["Ana", "Bo"], "Ace", agent_seat=seat, rules=Rules())
+    vt = VirtualTable(t, [Visitor("Ana", 0.0), Visitor("Bo", 0.0)], seed=3, pause_steps=1)
+    shown = []
+    for _ in range(400):
+        vt.step()
+        t.observe(vt.observe())
+        if t.need_agent:
+            t.set_agent_action("stand")
+        shown.append(vt.last_action)
+        if t.phase == "results":
+            break
+    stay = [i for i, x in enumerate(shown) if x.startswith("Ace says stay")]
+    assert stay, shown                                      # Ace's stay reaches the screen...
+    assert shown[stay[0] + 1].startswith("Ace says stay")  # ...and stays there for more than one step

@@ -542,7 +542,8 @@ class Table:
                     if self.marker_seen == self.agent_seat and not self.marker_off_in_play else "")
             if not a.hand or a.hand.done:   # the agent has played (or sits out): only visitors are left
                 after = [x.name for x in self.seats[seat.index:] if not x.is_agent and x.hand and not x.hand.done]
-                return take_away + f"Play with {_names(after) or seat.name}."
+                lift_now = f"Take the marker off {a.name}'s spot, then play" if self.marker_seen == self.agent_seat else "Play"
+                return take_away + f"{lift_now} with {_names(after) or seat.name}."
             before = [x.name for x in self.seats[:self.agent_seat] if x.hand and not x.hand.done]
             return (take_away + lift + f"Play with {_names(before) or seat.name}. When "
                     f"{'they are' if len(before) != 1 else before[0] + ' is'} done, "
