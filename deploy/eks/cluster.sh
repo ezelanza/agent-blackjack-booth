@@ -118,6 +118,8 @@ for i, (ace, up) in enumerate([(["Ts", "6d"], "Th"), (["Ts", "9d"], "5h"), (["Ts
             break
     except Exception as e:
         print("  agent did not answer: %s" % e)
+        d = {}
+raise SystemExit(0 if d.get("model") else 1)   # 1: no turn reached a model
 '
 
 # Toolkit Manager's checkout in the container: /work/toolkit-manager (a clone of intel/toolkit-manager)
@@ -295,7 +297,15 @@ tidy() {
   k exec -n litellm deploy/litellm -c litellm -- python -c "$WARM_MODELS"
   if k get deployment/blackjack-agent -n blackjack-booth >/dev/null 2>&1; then
     say "Warm up the agent (two real turns)"
-    k exec -n blackjack-booth deploy/blackjack-agent -- python -c "$WARM_AGENT"
+    # After a start, the agent restarted above while the models were still cold can keep failing
+    # every turn (2026-11-28: three timeouts; a restart with warm models fixed it). Restart once more.
+    if ! k exec -n blackjack-booth deploy/blackjack-agent -- python -c "$WARM_AGENT"; then
+      echo "  no turn reached a model: restarting the agent, with the models warm now"
+      k rollout restart deployment/blackjack-agent -n blackjack-booth
+      k rollout status deployment/blackjack-agent -n blackjack-booth --timeout=10m
+      k exec -n blackjack-booth deploy/blackjack-agent -- python -c "$WARM_AGENT" \
+        || echo "  the agent still gets no model answer: check LiteLLM and the agent's logs" >&2
+    fi
   fi
 }
 
