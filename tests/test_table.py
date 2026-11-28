@@ -382,3 +382,29 @@ def test_the_agent_never_decides_without_the_marker_during_play():
     obs.marker = 2
     t.observe(obs)
     assert t.need_agent
+
+
+@pytest.mark.parametrize("seat", [0, 1])
+def test_ace_can_play_first_or_in_the_middle(seat):
+    t = Table(["Ana", "Bo"], "Ace", agent_seat=seat)
+    hands = [["9s", "7d"], ["Tc", "5h"]]
+    hands.insert(seat, ["Ts", "6d"])
+    obs = Observation({i: C(h) for i, h in enumerate(hands)}, C(["Th"]), marker=None)
+    t.observe(obs)
+    if seat == 1:   # Ana plays first, then the marker on Ace means she stayed
+        assert t.current.name == "Ana" and "When Ana is done, put the marker on Ace" in t.instruction
+    else:
+        assert t.current.is_agent and t.instruction == "Put the marker on Ace for its call."
+    obs.marker = seat
+    t.observe(obs)
+    assert t.current.is_agent and t.need_agent
+    t.set_agent_action("stand")
+    obs.marker = None
+    t.observe(obs)
+    assert t.current.name == ("Ana" if seat == 0 else "Bo")
+    assert t.instruction == ("Play with Ana and Bo." if seat == 0 else "Play with Bo.")
+    obs.dealer = C(["Th", "8c"])     # the first dealer card: the visitors left stayed
+    t.observe(obs)
+    assert t.phase == "results"
+    res = {r["name"]: r["hand"]["outcome"] for r in t.last_round["results"]}
+    assert res == {"Ace": "lose", "Ana": "lose", "Bo": "lose"}   # 16, 16 and 15 against 18

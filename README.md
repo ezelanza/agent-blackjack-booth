@@ -64,9 +64,9 @@ Open `http://<booth-pc>:8000`, with the booth PC's IP address, from any device o
 
 ## How a round works
 
-1. The dealer shuffles the whole deck, then deals two face-up cards to each player and one to the dealer. There is no hole card. Ace sits in the last seat.
-2. Each visitor in turn says **one more** (take a card) or **stay**. The dealer deals the cards; nothing else is needed. A visitor over 21 busts and loses the round, and `/play` shows it.
-3. When the visitors are done, the dealer puts the turn marker on Ace's spot. `/play` shows Ace's call, one more or stay, while the marker is on Ace's spot, and the dealer carries it out. The dealer's next step (for example **Dealer: draw a card.**) shows in the same big panel all through the round. After each card, Ace calls again.
+1. The dealer shuffles the whole deck, then deals two face-up cards to each player and one to the dealer. There is no hole card. Ace sits in the last seat by default, so it acts last and sees the most cards; `table.agent_seat` puts it first or in the middle.
+2. Each player in turn, from the dealer's left, says **one more** (take a card) or **stay**. The dealer deals the cards; nothing else is needed. A visitor over 21 busts and loses the round, and `/play` shows it.
+3. On Ace's turn (when the players before it are done), the dealer puts the turn marker on Ace's spot. `/play` shows Ace's call, one more or stay, while the marker is on Ace's spot, and the dealer carries it out. The dealer's next step (for example **Dealer: draw a card.**) shows in the same big panel all through the round. After each card, Ace calls again. When Ace stays, the dealer takes the marker off and the players after it play.
 4. The dealer draws to 17 or more. `/play` shows the winner, each player's result, and Ace's count.
 5. The dealer clears the cards and takes the marker off Ace's spot. The next card starts the next hand.
 
@@ -132,6 +132,7 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 | `vision.camera.width`, `height` | `1920`, `1080` | The picture size asked of the USB camera. The **Test detection** tab on `/train` shows the size it gives |
 | `vision.read_by_zone` | `true` | Read each zone at the camera's full resolution, so overlapped cards keep enough pixels; `false` reads the whole frame at once |
 | `table.players` | `Seat 1`, `Seat 2` | Visitor names on the real table; `/play` renames them while it runs |
+| `table.agent_seat` | `2`, the last seat | Ace's seat, 0-based from the dealer's left: `0` plays first, `1` in the middle. It's the zone Ace's cards go in, so after moving Ace, train the turn marker again on `/train`: its photos are made around Ace's spot |
 | `agent.url` | `null` | The agent service. `AGENT_URL` in `.env` overrides it. |
 | `agent.ca_bundle` | `null` | PEM file to trust the cluster's self-signed certificate |
 | `agent.timeout_seconds` | `20` | Time limit before the booth plays the math |

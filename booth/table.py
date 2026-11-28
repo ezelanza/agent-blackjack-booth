@@ -79,6 +79,11 @@ class Hand:
         return d
 
 
+
+def _names(names: list[str]) -> str:
+    """ "Ana", "Ana and Bo", "Ana, Bo and Cy" """
+    return " and ".join(names) if len(names) <= 2 else ", ".join(names[:-1]) + " and " + names[-1]
+
 @dataclass
 class Seat:
     index: int
@@ -513,7 +518,8 @@ class Table:
             seat = self.current
             if seat.is_agent:
                 if not self.agent_called:
-                    return f"Players are done? Put the marker on {seat.name} for its call."
+                    before = [x.name for x in self.seats[:self.agent_seat] if x.hand]
+                    return (f"{_names(before)} done? " if before else "") + f"Put the marker on {seat.name} for its call."
                 if self.agent_action is None and self.marker_seen != self.agent_seat:
                     return f"Put the marker back on {seat.name} for its next call."
                 if self.agent_action is None:
@@ -521,10 +527,13 @@ class Table:
                 return f"{seat.name} says ONE MORE. Deal {seat.name} one card."
             lift = (f"The marker is by {a.name} since the deal: lift it, and put it back when the players are done. "
                     if self.marker_seen == self.agent_seat and not self.marker_off_in_play else "")
-            players = [x.name for x in self.seats if not x.is_agent and x.hand]
-            names = " and ".join(players) if len(players) <= 2 else ", ".join(players[:-1]) + " and " + players[-1]
-            return (take_away + lift + f"Play with {names or seat.name}. When the players are done, put the marker on "
-                    f"{a.name}'s spot to ask {a.name}.")
+            if not a.hand or a.hand.done:   # the agent has played (or sits out): only visitors are left
+                after = [x.name for x in self.seats[seat.index:] if not x.is_agent and x.hand and not x.hand.done]
+                return take_away + f"Play with {_names(after) or seat.name}."
+            before = [x.name for x in self.seats[:self.agent_seat] if x.hand and not x.hand.done]
+            return (take_away + lift + f"Play with {_names(before) or seat.name}. When "
+                    f"{'they are' if len(before) != 1 else before[0] + ' is'} done, "
+                    f"put the marker on {a.name}'s spot to ask {a.name}.")
         if self.phase == "dealer":
             return take_away + ("Dealer: draw a card." if self.dealer_needs_card() else "Dealer stands.")
         if self.phase == "results":

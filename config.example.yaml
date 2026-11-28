@@ -2,7 +2,7 @@
 
 table:
   agent_name: Ace
-  agent_seat: 2          # 0-based, counted from the dealer's left. The last seat acts last and sees the most cards.
+  agent_seat: 2          # Ace's seat, 0-based from the dealer's left: 0 first, 2 last (acts last, sees the most cards). Retrain the marker after moving it
   players: [Seat 1, Seat 2]   # visitor names in camera mode; the table has one more seat, for the agent
 
 rules:
