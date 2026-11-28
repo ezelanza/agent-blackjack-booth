@@ -1,6 +1,6 @@
 from booth.cards import parse, parse_many
 from booth.counting import Count
-from booth.rules import Rules, dealer_should_draw, hand_value, is_blackjack, outcome, versus
+from booth.rules import Rules, dealer_should_draw, hand_value, is_blackjack, outcome, tiebreak, versus
 from booth.strategy import advise
 
 
@@ -68,3 +68,20 @@ def test_outcomes_and_the_round_against_the_agent():
     assert versus(-0.5, -1.0) == "beat"  # leaving loses half
     assert versus(-1.0, -1.0) == "tie"
     assert versus(0.0, 1.0) == "lost"    # a push loses to a win
+
+
+def test_total_breaks_a_tie_only_when_both_beat_the_dealer():
+    rules = Rules()
+    hand = lambda outcome, total: {"outcome": outcome, "total": total}
+    # Dealer busts: 17 and 12 both win (+1 each); the higher total wins.
+    assert versus(1.0, 1.0, tiebreak(hand("win", 17), hand("win", 12), rules)) == "beat"
+    assert versus(1.0, 1.0, tiebreak(hand("win", 15), hand("win", 15), rules)) == "tie"
+    # Dealer 18: 17 and 12 both lose; both lost, no tiebreak.
+    assert tiebreak(hand("lose", 17), hand("lose", 12), rules) is None
+    assert versus(-1.0, -1.0, tiebreak(hand("lose", 17), hand("lose", 12), rules)) == "tie"
+    # Pushes and blackjacks stay tied; points still come first.
+    assert tiebreak(hand("push", 18), hand("push", 18), rules) is None
+    assert tiebreak(hand("blackjack", 21), hand("blackjack", 21), rules) is None
+    assert versus(1.0, 1.5, tiebreak(hand("win", 20), hand("blackjack", 21), rules)) == "lost"
+    # rules.tiebreak_total: false is plain blackjack.
+    assert tiebreak(hand("win", 17), hand("win", 12), Rules(tiebreak_total=False)) is None

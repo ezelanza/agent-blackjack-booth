@@ -83,6 +83,8 @@ The camera infers every play from the cards (`booth/table.py`): a new card is on
 
 A count play is a call that differs from basic strategy because of the true count, for example staying on 12 against a 3 at a true count of +2. Without bets, the bonus is what makes counting pay: over 4,632 simulated rounds, Ace won about 2% more rounds than a perfect basic-strategy player. `rules.count_bonus: 0` turns it off.
 
+A visitor beats Ace with more points. When they have the same points and both beat the dealer with a plain win, the higher total wins: if the dealer busts, a visitor who stayed on 17 beats Ace on 12. When both lose, both lost, whatever their totals: against a dealer 18, a 17 and a 12 tie. Pushes and blackjacks stay tied. The winner on `/play` follows the same rule. `rules.tiebreak_total: false` turns it off.
+
 ## How the agent works
 
 Ace is a [LangChain](https://python.langchain.com) agent (`booth/agent/player.py`). On each turn it runs three tools and one model call:
@@ -133,7 +135,7 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 | `agent.url` | `null` | The agent service. `AGENT_URL` in `.env` overrides it. |
 | `agent.ca_bundle` | `null` | PEM file to trust the cluster's self-signed certificate |
 | `agent.timeout_seconds` | `20` | Time limit before the booth plays the math |
-| `rules.*` | one deck, shuffled before every round, dealer stands on soft 17 | Table rules and scoring. `rules.shuffle_every_round: false` keeps the deck going between rounds until fewer than `rules.reshuffle_below` cards are left |
+| `rules.*` | one deck, shuffled before every round, dealer stands on soft 17 | Table rules and scoring. `rules.shuffle_every_round: false` keeps the deck going between rounds until fewer than `rules.reshuffle_below` cards are left. `rules.tiebreak_total: false` drops the tiebreak by total |
 | `simulation.*` | two visitors | Pace and visitors for the simulated table |
 | `links` | Intel® Agent Toolkit (github.com/intel/agent-toolkit), Intel® Software Catalog (swcatalog.intel.com/developers) | The QR codes under the game on `/play`, "Build your own agent": a label, a note and a URL each. The booth draws them itself, no internet needed |
 

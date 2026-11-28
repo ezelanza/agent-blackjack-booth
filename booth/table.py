@@ -34,7 +34,7 @@ from typing import Any
 
 from .cards import Card
 from .counting import Count
-from .rules import HIT, LEAVE, POINTS, SAY, STAND, Rules, dealer_should_draw, hand_value, is_blackjack, outcome, versus
+from .rules import HIT, LEAVE, POINTS, SAY, STAND, Rules, dealer_should_draw, hand_value, is_blackjack, outcome, tiebreak, versus
 from .strategy import advise
 
 DEALER = "dealer"
@@ -486,7 +486,8 @@ class Table:
         if agent:
             for r in results:
                 if not r["is_agent"]:
-                    r["versus_agent"] = versus(r["hand"]["points"], agent.points)
+                    r["versus_agent"] = versus(r["hand"]["points"], agent.points,
+                                               tiebreak(r["hand"], agent.view(), self.rules))
                     self.seats[r["seat"]].record[r["versus_agent"]] += 1
         self.phase = "results"
         self.last_round = {"round": self.round_no, "dealer": [str(c) for c in self.dealer],

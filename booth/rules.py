@@ -46,6 +46,7 @@ class Rules:
     shuffle_every_round: bool = False  # config.yaml default: on (the booth reshuffles before every round)
     count_bonus: float = 0.5  # points for each count play; 0 turns it off
     leave: bool = False       # allow "leave" on the first two cards (off at the booth: one more or stay)
+    tiebreak_total: bool = True  # two players who both beat the dealer with equal points: the higher total wins
 
     @classmethod
     def from_config(cls, cfg: dict[str, Any] | None) -> "Rules":
@@ -95,7 +96,23 @@ def outcome(cards: list[Card], left: bool, dealer: list[Card]) -> str:
     return "push" if total == dealer_total else "lose"
 
 
-def versus(visitor_points: float, agent_points: float) -> str:
-    """One round of the booth game: ``beat``, ``tie``, or ``lost`` (the visitor against the agent)."""
+def versus(visitor_points: float, agent_points: float,
+           totals: tuple[int, int] | None = None) -> str:
+    """One round of the booth game: ``beat``, ``tie``, or ``lost`` (the visitor against the agent).
+
+    ``totals`` (visitor's, agent's) breaks a tie in points, the higher total winning. Give it only when
+    both hands beat the dealer (see ``tiebreak``): a 17 that wins beats a 12 that wins, but when both
+    lose, both lost.
+    """
     diff = visitor_points - agent_points
+    if diff == 0 and totals:
+        diff = totals[0] - totals[1]
     return "beat" if diff > 0 else "lost" if diff < 0 else "tie"
+
+
+def tiebreak(a: dict[str, Any], b: dict[str, Any], rules: "Rules") -> tuple[int, int] | None:
+    """The two hands' totals when the total may break their tie: both hands won against the dealer
+    (a plain win, not a blackjack) and ``rules.tiebreak_total`` is on. Hands are ``Hand.view()`` dicts."""
+    if rules.tiebreak_total and a["outcome"] == "win" and b["outcome"] == "win":
+        return a["total"], b["total"]
+    return None

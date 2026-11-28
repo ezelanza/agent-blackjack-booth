@@ -50,8 +50,8 @@ def test_full_round_inferred_from_the_camera():
     res = {r["name"]: (r["hand"]["outcome"], r.get("versus_agent")) for r in t.last_round["results"]}
     assert res == {"Ana": ("win", "beat"), "Bo": ("win", "beat"), "Ace": ("lose", None)}
     assert t.seats[0].record == {"beat": 1, "tie": 0, "lost": 0}
-    # the score adds up each hand's points (count plays add more, so at least the win's 1 and the loss's -1)
-    assert t.seats[0].score >= 1 and t.agent.score <= -1
+    # the score adds up each hand's points (a count play adds 0.5: at least the win's 1, and below 0 for the loss)
+    assert t.seats[0].score >= 1 and t.agent.score < 0   # a lost hand with a count play scores -0.5
     assert "Clear the cards and the marker" in t.instruction
     # Clearing the cards ends the round; the next card starts the next one.
     t.observe(Observation())
@@ -84,6 +84,32 @@ def test_the_agent_leaves_and_the_dealer_takes_its_cards():
     res = {r["name"]: (r["hand"]["outcome"], r.get("versus_agent")) for r in t.last_round["results"]}
     # Ana 19 beats 17. Bo 18 beats 17. Both beat an agent that left (-0.5).
     assert res == {"Ana": ("win", "beat"), "Bo": ("win", "beat"), "Ace": ("left", None)}
+
+
+
+def play_17_15_12(dealer):
+    """Ana stays on 17, Bo on 15, Ace on 12 against a dealer 6, then the dealer draws to ``dealer``."""
+    t = table()
+    obs = deal(t, ["Ts", "7d"], ["Tc", "5h"], ["Td", "2d"], "6h")
+    obs.marker = 1        # Ana stayed on 17
+    t.observe(obs)
+    obs.marker = 2        # Bo stayed on 15
+    t.observe(obs)
+    t.set_agent_action("stand")
+    obs.dealer = C(dealer)
+    t.observe(obs)
+    assert t.phase == "results"
+    return {r["name"]: (r["hand"]["outcome"], r.get("versus_agent")) for r in t.last_round["results"]}
+
+
+def test_dealer_busts_the_higher_total_breaks_the_tie():
+    res = play_17_15_12(["6h", "Jh", "9c"])   # dealer 25: everyone still standing wins
+    assert res == {"Ana": ("win", "beat"), "Bo": ("win", "beat"), "Ace": ("win", None)}
+
+
+def test_everyone_loses_no_tiebreak():
+    res = play_17_15_12(["6h", "Jh", "2c"])   # dealer 18: 17, 15 and 12 all lose
+    assert res == {"Ana": ("lose", "tie"), "Bo": ("lose", "tie"), "Ace": ("lose", None)}
 
 
 def test_leaving_beats_losing():

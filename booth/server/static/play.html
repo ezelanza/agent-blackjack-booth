@@ -305,12 +305,24 @@ function routeHtml(v, answered) {
   return `<div class="route">${badge}${model}</div>`;
 }
 
-// The round's result: who won (most points; Ace counts too), and each player's result.
+// The round's winners: most points (Ace counts too). Players tied on points who all beat the dealer
+// with a plain win are split by total (rules.tiebreak_total), as in booth/rules.py tiebreak().
+function roundTop(rs, rules) {
+  const best = Math.max(...rs.map((x) => x.hand.points));
+  let top = rs.filter((x) => x.hand.points === best);
+  if (top.length > 1 && rules && rules.tiebreak_total && top.every((x) => x.hand.outcome === "win")) {
+    const most = Math.max(...top.map((x) => x.hand.total));
+    top = top.filter((x) => x.hand.total === most);
+  }
+  return { best, top };
+}
+
+// The round's result: who won, and each player's result.
 function winnerHtml(v) {
   const s = v.state, r = s.last_round;
   if (s.phase !== "results" || !r || r.round !== s.round) return "";
-  const rs = r.results, best = Math.max(...rs.map((x) => x.hand.points));
-  const top = rs.filter((x) => x.hand.points === best).map((x) => x.name);
+  const rs = r.results, { best, top: topSeats } = roundTop(rs, s.rules);
+  const top = topSeats.map((x) => x.name);
   const who = best < 0 ? "The dealer wins" : top.length === 1 ? `${top[0]} wins` : `Tie: ${top.join(" and ")}`;
   const line = rs.map((x) => `<span>${esc(x.name)} <b class="${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}</b></span>`).join("");
   return `<div class="winner"><div class="who">${esc(who)}</div>
@@ -438,8 +450,7 @@ function drawPopup(v) {
   if (s.phase !== "results" || !r || r.round !== s.round) { el.className = ""; popupRound = null; return; }
   if (closedRound === s.round || popupRound === s.round) return;
   popupRound = s.round;
-  const rs = r.results, best = Math.max(...rs.map((x) => x.hand.points));
-  const top = rs.filter((x) => x.hand.points === best);
+  const rs = r.results, { best, top } = roundTop(rs, s.rules);
   const dealerWins = best < 0;
   const who = dealerWins ? "The dealer wins" : top.length === 1 ? `${top[0].name} wins!` : `Tie: ${top.map((x) => x.name).join(" & ")}`;
   const agent = rs.find((x) => x.is_agent), beat = rs.filter((x) => !x.is_agent && x.versus_agent === "beat").map((x) => x.name);
@@ -447,7 +458,7 @@ function drawPopup(v) {
   document.getElementById("popup-box").innerHTML = `
     <div class="round">Round ${r.round} · Dealer ${r.dealer_total > 21 ? "busts" : r.dealer_total}</div>
     <div class="who">${esc(who)}</div><div class="sub">${esc(sub)}</div>
-    <div class="rows">${rs.map((x) => `<div class="p${!dealerWins && x.hand.points === best ? " best" : ""}">
+    <div class="rows">${rs.map((x) => `<div class="p${!dealerWins && top.includes(x) ? " best" : ""}">
         <div class="n">${esc(x.name)}${x.is_agent ? " 🤖" : ""}</div>
         <div class="t">${x.hand.total}</div>
         <div class="r ${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}</div></div>`).join("")}</div>

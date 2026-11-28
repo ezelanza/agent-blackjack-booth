@@ -11,6 +11,7 @@ rules:
   dealer_hits_soft_17: false
   count_bonus: 0.5       # points for a call the count changed (an index play); 0 turns it off
   leave: false           # true adds "leave" (give up the hand on the first two cards); the booth plays one more or stay
+  tiebreak_total: true   # same points and both beat the dealer: the higher total wins (false: plain blackjack, a tie)
 
 links:                   # QR codes on /play, "Build your own agent"; leave out for these defaults
   - label: "Intel® Agent Toolkit"
