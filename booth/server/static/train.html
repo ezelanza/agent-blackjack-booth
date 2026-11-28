@@ -258,7 +258,9 @@ function renderTraining() {
       ${running && job.kind === k ? "<button disabled>Training…</button>"
         : `<button data-train="${k}" data-playing="1" ${ready ? "" : "disabled"}>Train ${k} while playing</button>
            <button class="secondary" data-train="${k}" data-playing="" ${ready ? "" : "disabled"}>at full speed (don't play)</button>`}</p>`;
-  }).join("");
+  }).join("") + (running ? `<p><button class="secondary" id="stop-job">Stop ${jobWord(job.kind)}</button>
+      <span class="dim">${job.while_playing ? "while playing" : ""}</span></p>` : "");
+  if (running) $("stop-job").onclick = () => stopJob().then(poll).catch((e) => say(e.message, "bad"));
   document.querySelectorAll("[data-train]").forEach((b) => b.onclick = async () => {
     try { await trainKind(b.dataset.train, !!b.dataset.playing); poll(); }
     catch (e) { say(e.message, "bad"); }
@@ -452,6 +454,7 @@ function renderDeck() {
     $("d-step").textContent = "Step 3 · generating training photos";
     $("d-say").textContent = "Making about 1,200 photos of overlapped hands on your table. A few minutes; the log is under Training and its log.";
     main.textContent = "Generating…"; main.disabled = true;
+    if (busy) { second.hidden = false; second.textContent = "Stop generating photos"; second.onclick = () => stopJob().then(poll).catch((e) => say(e.message, "bad")); }
   } else {
     $("d-step").textContent = d.generated ? "Step 4 · train" : "Step 3 · generate training photos";
     $("d-say").innerHTML = d.generated
@@ -560,7 +563,16 @@ async function useModel() {
 // ---- guided steps: one step at a time, the others greyed out ------------------------------------
 const jobOf = (s, k) => s.job && s.job.kind === k ? s.job : null;
 const running = (s, k) => !!(jobOf(s, k) && jobOf(s, k).running);
-const failed = (s, k) => !!(jobOf(s, k) && !jobOf(s, k).running && jobOf(s, k).exit_code);
+const failed = (s, k) => !!(jobOf(s, k) && !jobOf(s, k).running && jobOf(s, k).exit_code && !jobOf(s, k).stopped);
+const stopped = (s, k) => !!(jobOf(s, k) && !jobOf(s, k).running && jobOf(s, k).stopped);
+// Stop a training or photo generation started by mistake. Nothing is installed; start it again any time.
+const jobWord = (k) => k && k.startsWith("generate") ? "generating photos" : "training";
+async function stopJob() {
+  const k = status && status.job ? status.job.kind : "";
+  if (!confirm(`Stop ${jobWord(k)}? Nothing is installed, and you can start it again later.`)) return;
+  await api("/api/train/stop", {});
+  say(`Stopped ${jobWord(k)}. The booth keeps its current model.`, "ok");
+}
 function markerSteps(s) {
   const t = s.times;
   return [
@@ -570,7 +582,7 @@ function markerSteps(s) {
     { title: "Scan the marker", done: t.marker_scan > 0,
       say: "Put the marker on Ace's spot, with nothing else on the table.", button: "Scan the marker", run: scanMarker },
     { title: "Generate training photos", done: t.marker_generated > t.marker_scan, busy: running(s, "generate-marker"),
-      say: "About 300 photos: your marker all around Ace's spot, turned, in different light, with cards around it, and some photos without it. A minute or two.",
+      say: "About 300 photos: your marker in every seat (Ace can sit in any), turned, in different light, with cards around it, and some photos without it. A minute or two.",
       button: "Generate training photos", busyText: "Generating…", run: () => api("/api/train/marker/generate", { n: 300 }) },
     { title: "Train the marker", done: t.marker_trained > t.marker_generated, busy: running(s, "marker"),
       say: "10 to 30 minutes at full speed; longer while playing. The log is under Training and its log.",
@@ -618,12 +630,14 @@ function drawSteps(prefix, steps, kindForFailure) {
   const x = steps[now];
   main.hidden = false;
   $(`${prefix}-step`).textContent = `Step ${now + 1} of ${steps.length} · ${x.title}`;
-  const fail = x.busy === undefined ? "" : (failed(status, kindForFailure[now]) ? " <span class=\"bad\">The last run failed: see the log under Training and its log.</span>" : "");
+  const fail = x.busy === undefined ? "" : failed(status, kindForFailure[now]) ? " <span class=\"bad\">The last run failed: see the log under Training and its log.</span>"
+    : stopped(status, kindForFailure[now]) ? " <span class=\"dim\">Stopped. Start it again when you're ready.</span>" : "";
   $(`${prefix}-say`).innerHTML = x.say + fail;
   main.textContent = x.busy ? x.busyText : x.button;
   main.disabled = !!x.busy || stepBusy;
   main.onclick = () => runStep(x);
-  if (second && x.second && !x.busy) { second.hidden = false; second.textContent = x.second.text; second.onclick = () => runStep(x.second); }
+  if (second && x.busy) { second.hidden = false; second.textContent = `Stop ${jobWord(status.job && status.job.kind)}`; second.onclick = () => runStep({ run: stopJob }); }
+  else if (second && x.second) { second.hidden = false; second.textContent = x.second.text; second.onclick = () => runStep(x.second); }
 }
 let stepBusy = false;
 async function runStep(x) {

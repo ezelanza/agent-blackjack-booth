@@ -132,7 +132,7 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 | `vision.camera.width`, `height` | `1920`, `1080` | The picture size asked of the USB camera. The **Test detection** tab on `/train` shows the size it gives |
 | `vision.read_by_zone` | `true` | Read each zone at the camera's full resolution, so overlapped cards keep enough pixels; `false` reads the whole frame at once |
 | `table.players` | `Seat 1`, `Seat 2` | Visitor names on the real table; `/play` renames them while it runs |
-| `table.agent_seat` | `2`, the last seat | Ace's seat, 0-based from the dealer's left: `0` plays first, `1` in the middle. **Ace plays** on `/play` sets it while the booth runs and saves it here: on the real table between rounds only (no cards out), and Ace swaps chairs with the visitor in that seat; the simulated table deals again with Ace there. It's the zone Ace's cards go in, so after moving Ace, train the turn marker again on `/train`: its photos are made around Ace's spot |
+| `table.agent_seat` | `2`, the last seat | Ace's seat, 0-based from the dealer's left: `0` plays first, `1` in the middle. **Ace plays** on `/play` sets it while the booth runs and saves it here: on the real table between rounds only (no cards out), and Ace swaps chairs with the visitor in that seat; the simulated table deals again with Ace there. It's the zone Ace's cards go in. The turn marker is read in any seat, so moving Ace needs no new training |
 | `agent.url` | `null` | The agent service. `AGENT_URL` in `.env` overrides it. |
 | `agent.ca_bundle` | `null` | PEM file to trust the cluster's self-signed certificate |
 | `agent.timeout_seconds` | `20` | Time limit before the booth plays the math |

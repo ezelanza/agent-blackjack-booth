@@ -18,6 +18,7 @@ Train: runs ``booth.training.train`` in the background and shows its log.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -352,8 +353,8 @@ async def generate(body: GenerateIn):
     log = DATASETS / "deck" / "generate.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     process = subprocess.Popen([sys.executable, "-m", "booth.training.synth", "--n", str(max(100, min(body.n, 5000)))],
-                               cwd=REPO, stdout=log.open("w"), stderr=subprocess.STDOUT)
-    job.update(kind="generate", process=process, log=log)
+                               cwd=REPO, stdout=log.open("w"), stderr=subprocess.STDOUT, start_new_session=True)
+    job.update(kind="generate", process=process, log=log, stopped=False)
     return {"started": "generate"}
 
 
@@ -438,8 +439,8 @@ async def marker_generate(body: GenerateIn):
     log = DATASETS / "marker_scan" / "generate.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     process = subprocess.Popen([sys.executable, "-m", "booth.training.marker_synth", "--n", str(max(50, min(body.n, 2000)))],
-                               cwd=REPO, stdout=log.open("w"), stderr=subprocess.STDOUT)
-    job.update(kind="generate-marker", process=process, log=log)
+                               cwd=REPO, stdout=log.open("w"), stderr=subprocess.STDOUT, start_new_session=True)
+    job.update(kind="generate-marker", process=process, log=log, stopped=False)
     return {"started": "generate-marker"}
 
 
@@ -501,8 +502,8 @@ async def run(body: TrainIn):
         env["TRAIN_WHILE_PLAYING"] = "1"
         if shutil.which("nice"):
             args = ["nice", "-n", "19", *args]
-    process = subprocess.Popen(args, cwd=REPO, stdout=out, stderr=subprocess.STDOUT, env=env)
-    job.update(kind=kind, process=process, log=log, while_playing=body.while_playing)
+    process = subprocess.Popen(args, cwd=REPO, stdout=out, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+    job.update(kind=kind, process=process, log=log, while_playing=body.while_playing, stopped=False)
     return {"started": kind, "while_playing": body.while_playing}
 
 
@@ -525,6 +526,39 @@ async def use_new_model(request: Request):
     return result
 
 
+@router.post("/api/train/stop")
+async def stop():
+    """Stop the training (or photo generation) that is running, with its data loaders. Nothing is installed:
+    the booth keeps the model it uses, and a stopped training can simply be started again."""
+    process = job.get("process")
+    if not process or process.poll() is not None:
+        raise HTTPException(409, "nothing is running")
+    import signal
+    job["stopped"] = True
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    for _ in range(50):            # up to 5 s, then make sure
+        if process.poll() is not None:
+            break
+        await asyncio.sleep(0.1)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    note = "Nothing was installed; the booth keeps its current model."
+    if job["kind"].startswith("generate"):   # half a set would look finished: a new run makes the whole set again
+        folder = DATASETS / ("marker" if job["kind"] == "generate-marker" else "cards")
+        for old in list(folder.glob("images/*/synth_*.jpg")) + list(folder.glob("labels/*/synth_*.txt")):
+            old.unlink(missing_ok=True)
+        note = "The photos made so far were deleted; generate again to make the whole set."
+    with job["log"].open("a") as f:
+        f.write(f"\nStopped from /train. {note}\n")
+    return {"stopped": job["kind"]}
+
+
 @router.get("/api/train/status")
 async def status(request: Request):
     cards, marker = _dataset("cards"), _dataset("marker")
@@ -533,7 +567,7 @@ async def status(request: Request):
         code = job["process"].poll()
         lines = job["log"].read_text(errors="replace").splitlines() if job["log"].exists() else []
         state = {"kind": job["kind"], "running": code is None, "exit_code": code,
-                 "while_playing": job.get("while_playing", False),
+                 "while_playing": job.get("while_playing", False), "stopped": job.get("stopped", False),
                  "log": [ln for ln in lines if ln.strip()][-12:]}
     return {
         "cards": cards.counts(), "marker": marker.counts(), "hands": cards.hand_counts(),

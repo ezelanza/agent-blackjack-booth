@@ -279,8 +279,7 @@ function drawSeatPick(s, v) {
   box.querySelectorAll("[data-seat-pick]").forEach((b) => b.onclick = async () => {
     const i = Number(b.dataset.seatPick), msg = document.getElementById("mode-msg");
     const r = await post(`/api/agent-seat/${i}`);
-    msg.textContent = r.ok ? (v.simulated ? "" : `${a.name} now plays ${ORDINAL[i]}. Retrain the turn marker on /train for its new spot.`)
-                           : (await r.json()).detail;
+    msg.textContent = r.ok ? "" : (await r.json()).detail;
   });
 }
 

@@ -10,8 +10,8 @@ empty-table photo, finds what changed, and keeps the marker as a cut-out with it
 
 ``generate()`` writes ``synth_*`` photos into ``datasets/marker``, next to any real ones, so
 **Train marker** uses both. Each photo is the whole empty table, as the camera sees it, with the
-marker pasted in: mostly in and around the agent's zone, where the game looks for it, and sometimes
-elsewhere. It is turned and scaled a little, and the light, blur and noise vary. Some photos also get
+marker pasted in and around every seat's zone, evenly, so the model reads it in whichever seat the agent
+sits (``table.agent_seat``, or **Ace plays** on /play) without training again after a move. It is turned and scaled a little, and the light, blur and noise vary. Some photos also get
 scanned cards (from the Whole deck tab) as distractors, and some have no marker at all, so the model also
 learns what is not a marker. Each run replaces the previous ``synth_*`` photos.
 """
@@ -133,13 +133,9 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None) -> int:
     H, W = table.shape[:2]
     cfg = load_config()
     zones = load_zones(HOME / cfg["vision"].get("zones_file", "zones.yaml"), cfg["vision"].get("zones"))
-    t = cfg.get("table", {})
-    agent_seat = t.get("agent_seat")
-    if agent_seat is None:
-        agent_seat = len(t.get("players", [])) or 2
-    agent = zones.get(f"seat{agent_seat}")
+    seats = [z for name, z in zones.items() if name.startswith("seat")]   # the agent can sit in any of them
     others = [z for name, z in zones.items() if name != "felt"]
-    if not agent and not others:
+    if not seats and not others:
         sys.exit("No zones: draw them on the Zones tab of /train first.")
     cards = _card_cutouts(datasets)
     card_h = marker.shape[0]
@@ -157,7 +153,7 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None) -> int:
         old.unlink()
     rng = random.Random(seed)
     print(f"Generating {n} photos from the marker scan ({marker.shape[1]}x{marker.shape[0]} px), "
-          f"agent zone {'seat%d' % agent_seat if agent else 'not drawn'}, {len(cards)} scanned cards as distractors", flush=True)
+          f"{len(seats)} seat zones (the agent can sit in any), {len(cards)} scanned cards as distractors", flush=True)
     made = 0
     while made < n:
         canvas = table.copy()
@@ -170,7 +166,7 @@ def generate(n: int, datasets: Path = DATASETS, seed: int | None = None) -> int:
                 _paste(canvas, _rotate(card, rng.uniform(-30, 30), s), rng.uniform(x1, x2), rng.uniform(y1, y2))
         labels = []
         if rng.random() >= NO_MARKER:
-            z = agent if agent and rng.random() < 0.7 else rng.choice(others or [agent])
+            z = rng.choice(seats) if seats and rng.random() < 0.85 else rng.choice(others or seats)
             x1, y1, x2, y2 = _zone_box(z, W, H)
             grow = 0.15 * max(x2 - x1, y2 - y1)  # in and around the zone: the marker counts near it too
             cut = _rotate(marker, rng.uniform(0, 360), rng.uniform(0.85, 1.15))

@@ -105,3 +105,38 @@ def test_train_while_playing_runs_at_low_priority(monkeypatch, tmp_path):
     monkeypatch.setattr(T, "job", {})
     asyncio.run(T.run(T.TrainIn(kind="cards")))
     assert started["args"][0] != "nice" and "TRAIN_WHILE_PLAYING" not in started["env"]
+
+
+def test_stop_ends_the_training_and_its_children(monkeypatch, tmp_path):
+    import asyncio
+    import subprocess
+    import sys
+    from booth.server import training as T
+    log = tmp_path / "train.log"
+    # a stand-in training: a parent with a child, like the trainer with its data loaders
+    code = "import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); time.sleep(60)"
+    proc = subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
+    monkeypatch.setattr(T, "job", {"kind": "cards", "process": proc, "log": log})
+    r = asyncio.run(T.stop())
+    assert r == {"stopped": "cards"} and proc.poll() is not None and T.job["stopped"]
+    assert "Nothing was installed" in log.read_text()
+    import pytest
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException):
+        asyncio.run(T.stop())        # nothing running now
+
+
+def test_stopping_photo_generation_deletes_the_half_set(monkeypatch, tmp_path):
+    import asyncio
+    import subprocess
+    import sys
+    from booth.server import training as T
+    half = tmp_path / "cards" / "images" / "train"
+    half.mkdir(parents=True)
+    (half / "synth_00001.jpg").write_bytes(b"x")
+    (half / "real_0001.jpg").write_bytes(b"x")       # photos taken on /train stay
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    monkeypatch.setattr(T, "DATASETS", tmp_path)
+    monkeypatch.setattr(T, "job", {"kind": "generate", "process": proc, "log": tmp_path / "generate.log"})
+    asyncio.run(T.stop())
+    assert not (half / "synth_00001.jpg").exists() and (half / "real_0001.jpg").exists()

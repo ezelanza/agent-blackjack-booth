@@ -151,7 +151,7 @@ One photo of the marker is enough: the booth makes the training photos from it. 
 
 1. Open the **Turn marker** tab. Clear the table and click **Photograph empty table**.
 2. Put the marker on Ace's spot, with nothing else on the table, and click **Scan the marker**. The page shows the marker it cut out.
-3. Click **Generate training photos** (about 300, a minute or two). The booth pastes your marker on the empty-table photo, mostly in and around Ace's zone, turned and scaled a little, in different light, with scanned cards around it (if the deck is scanned on Whole deck), and some photos with no marker at all, so the model also learns what is not a marker.
+3. Click **Generate training photos** (about 300, a minute or two). The booth pastes your marker on the empty-table photo, in and around every seat's zone evenly (so moving Ace with **Ace plays** on `/play` needs no new training), turned and scaled a little, in different light, with scanned cards around it (if the deck is scanned on Whole deck), and some photos with no marker at all, so the model also learns what is not a marker.
 4. Click **Train marker while playing** or **at full speed (don't play)** under **Training and its log**.
 
 
@@ -166,7 +166,7 @@ Every training step has two buttons:
 | **Train while playing** | Trains at the lowest CPU priority, on half the cores, with one data loader. The camera and `/play` keep their speed; training takes longer | The booth is in use |
 | **Train at full speed (don't play)** | Trains on every core. Fastest, but the camera reads cards more slowly meanwhile | Nobody is playing |
 
-Training takes 10 to 30 minutes at full speed, and the log shows its progress and the mode. When it finishes, click **Use the new model**, and check it on the **Test detection** tab.
+Training takes 10 to 30 minutes at full speed, and the log shows its progress and the mode. Started one by mistake? **Stop training** (under **Training and its log**, or in the step while it runs) ends it. Nothing is installed, so the booth keeps its current model, and a stopped photo generation deletes the photos it made so far. When it finishes, click **Use the new model**, and check it on the **Test detection** tab.
 
 - Training runs inside the container, on the CPU. Card training starts from `booth-data/models/cards.pt`.
 - The new model is installed in `booth-data/models/`, and the previous one is kept as `cards.previous.pt` or `marker.previous.pt`.
