@@ -16,4 +16,13 @@ services:
       AGENT_URL: ${AGENT_URL:-}
       AGENT_TOKEN: ${AGENT_TOKEN:-}
     restart: unless-stopped
-    # The USB camera on Linux: add docker-compose.camera.yml, see that file.
+    # The USB camera (Linux). booth.sh sets CAMERA_DEVICE to the first /dev/video* it finds;
+    # CAMERA_DEVICE=/dev/video2 picks another. Inside the container it is always /dev/video0, so
+    # vision.camera.source stays 0. No camera (or macOS): /dev/null, and the booth starts simulated.
+    devices:
+      - ${CAMERA_DEVICE:-/dev/null}:/dev/video0
+    # The agent's name on the cluster's load balancer. scripts/connect_agent.sh writes AGENT_HOST
+    # and AGENT_HOST_IP to .env; a container does not read this computer's /etc/hosts.
+    # Not connected: the name points nowhere, and the booth plays the math itself.
+    extra_hosts:
+      - "${AGENT_HOST:-agent.blackjack.example.com}:${AGENT_HOST_IP:-127.0.0.1}"

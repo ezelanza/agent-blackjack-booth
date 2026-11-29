@@ -17,17 +17,11 @@
 set -e
 cd "$(dirname "$0")"
 
+# One compose file. The camera, when there is one, goes in through CAMERA_DEVICE (docker-compose.yml).
 compose() {
-  files="-f docker-compose.yml"
   camera="${CAMERA_DEVICE:-$(ls /dev/video* 2>/dev/null | head -n 1)}"
-  if [ -n "$camera" ]; then
-    files="$files -f docker-compose.camera.yml"
-    export CAMERA_DEVICE="$camera"
-  fi
-  if grep -q '^AGENT_HOST_IP=.' .env 2>/dev/null; then
-    files="$files -f docker-compose.agent.yml"
-  fi
-  docker compose $files "$@"
+  if [ -n "$camera" ]; then export CAMERA_DEVICE="$camera"; fi
+  docker compose "$@"
 }
 
 # Once: a config.yaml from before 2026-11-19 starts on the simulated table. Start on the real one;

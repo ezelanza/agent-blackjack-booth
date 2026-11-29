@@ -1,7 +1,0 @@
-# Adds the USB camera on Linux. ./booth.sh start adds this file on its own when
-# it finds a camera. CAMERA_DEVICE picks another camera, e.g. CAMERA_DEVICE=/dev/video2. Inside the
-# container it is always /dev/video0, so vision.camera.source stays 0.
-services:
-  booth:
-    devices:
-      - ${CAMERA_DEVICE:-/dev/video0}:/dev/video0
