@@ -538,7 +538,7 @@ class Table:
                 if self.agent_action is None:
                     return f"{seat.name} is deciding."
                 return f"{seat.name} says ONE MORE. Deal {seat.name} one card."
-            lift = (f"The marker is by {a.name} since the deal: lift it, and put it back when the players are done. "
+            lift = (f"The marker is by {a.name} since the deal: lift it, and put it back when it's {a.name}'s turn. "
                     if self.marker_seen == self.agent_seat and not self.marker_off_in_play else "")
             # The next player, by the name they chose. The marker stays where it is after the agent's turn.
             if not a.hand or a.hand.done:
