@@ -540,14 +540,12 @@ class Table:
                 return f"{seat.name} says ONE MORE. Deal {seat.name} one card."
             lift = (f"The marker is by {a.name} since the deal: lift it, and put it back when the players are done. "
                     if self.marker_seen == self.agent_seat and not self.marker_off_in_play else "")
-            if not a.hand or a.hand.done:   # the agent has played (or sits out): only visitors are left
-                after = [x.name for x in self.seats[seat.index:] if not x.is_agent and x.hand and not x.hand.done]
-                lift_now = f"Take the marker off {a.name}'s spot, then play" if self.marker_seen == self.agent_seat else "Play"
-                return take_away + f"{lift_now} with {_names(after) or seat.name}."
-            before = [x.name for x in self.seats[:self.agent_seat] if x.hand and not x.hand.done]
-            return (take_away + lift + f"Play with {_names(before) or seat.name}. When "
-                    f"{'they are' if len(before) != 1 else before[0] + ' is'} done, "
-                    f"put the marker on {a.name}'s spot to ask {a.name}.")
+            # The next player, by the name they chose. The marker stays where it is after the agent's turn.
+            if not a.hand or a.hand.done:
+                return take_away + f"Play with {seat.name}."
+            last_before = not any(x.hand and not x.hand.done for x in self.seats[seat.index + 1:self.agent_seat])
+            return (take_away + lift + f"Play with {seat.name}."
+                    + (f" Then put the marker on {a.name}'s spot to ask {a.name}." if last_before else ""))
         if self.phase == "dealer":
             return take_away + ("Dealer: draw a card." if self.dealer_needs_card() else "Dealer stands.")
         if self.phase == "results":

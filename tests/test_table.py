@@ -392,20 +392,16 @@ def test_ace_can_play_first_or_in_the_middle(seat):
     obs = Observation({i: C(h) for i, h in enumerate(hands)}, C(["Th"]), marker=None)
     t.observe(obs)
     if seat == 1:   # Ana plays first, then the marker on Ace means she stayed
-        assert t.current.name == "Ana" and "When Ana is done, put the marker on Ace" in t.instruction
+        assert t.current.name == "Ana" and t.instruction == "Play with Ana. Then put the marker on Ace's spot to ask Ace."
     else:
         assert t.current.is_agent and t.instruction == "Put the marker on Ace for its call."
     obs.marker = seat
     t.observe(obs)
     assert t.current.is_agent and t.need_agent
     t.set_agent_action("stand")
-    t.observe(obs)                   # the marker is still on Ace's spot: lift it first
-    nxt = "Ana and Bo" if seat == 0 else "Bo"
-    assert t.instruction == f"Take the marker off Ace's spot, then play with {nxt}."
-    obs.marker = None
-    t.observe(obs)
+    t.observe(obs)                   # the marker stays on Ace's spot: just the next player, by name
     assert t.current.name == ("Ana" if seat == 0 else "Bo")
-    assert t.instruction == ("Play with Ana and Bo." if seat == 0 else "Play with Bo.")
+    assert t.instruction == ("Play with Ana." if seat == 0 else "Play with Bo.")
     obs.dealer = C(["Th", "8c"])     # the first dealer card: the visitors left stayed
     t.observe(obs)
     assert t.phase == "results"

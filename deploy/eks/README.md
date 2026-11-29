@@ -6,7 +6,7 @@ Five steps give you Intel® Agent Toolkit on an AWS EKS cluster with Intel® Xeo
 
 ## Prerequisites
 
-- On the Mac: `aws` CLI v2, `eksctl`, `kubectl`, `helm`, `jq`, and Docker Desktop.
+- On the Mac: `aws` CLI v2, `eksctl`, `kubectl`, `helm`, `jq`, and Docker Desktop. `cluster.sh` checks the command-line tools before any step and names the missing ones (`brew install …`); it starts Docker Desktop itself when it needs it.
 - An AWS role that can create EKS clusters, IAM roles, EFS file systems, and load balancers.
 - A Hugging Face token with access to [meta-llama/Llama-3.1-8B-Instruct](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct), saved where `cluster.sh` reads it:
 
@@ -164,7 +164,9 @@ deploy/eks/cluster.sh admin-password
 kubectl run bj-check -n blackjack-booth --rm -i --restart=Never --image=curlimages/curl -- curl -s http://blackjack-agent/healthz
 ```
 
-Expected: `agent` ends with a `blackjack-agent` pod `Running`, `admin-password` prints `platform-admin password: …`, and the last command prints `{"status":"ok"}`.
+Expected: `agent` ends with a `blackjack-agent` pod `Running` and `kept: <tag>`, `admin-password` prints `platform-admin password: …`, and the last command prints `{"status":"ok"}`.
+
+`agent` builds one image per version (no provenance or SBOM attestation) and keeps the newest 5 in ECR: it sets a lifecycle rule that expires older tags, and removes them right away with their untagged parts. `KEEP_IMAGES=10 deploy/eks/cluster.sh ecr-keep` keeps more.
 
 ## 5. Connect the booth
 
@@ -264,6 +266,7 @@ deploy/eks/cluster.sh status   # nodes, and the services the booth needs
 deploy/eks/cluster.sh install  # rerun the install, after a settings change, with the nodes running
 deploy/eks/cluster.sh tidy     # remove duplicate models, restart the agent, warm the models and the agent
 deploy/eks/cluster.sh agent    # after a code change: build, push, and deploy the image named in agent.yaml
+deploy/eks/cluster.sh ecr-keep # keep only the newest 5 agent images in ECR (agent does it after each push)
 deploy/eks/cluster.sh undeploy qwen2-5-coder-14b   # stop serving a model, before replacing it
 ```
 
@@ -363,6 +366,7 @@ Toolkit Manager's PostgreSQL role labels every database consumer's namespace `re
 | EKS control plane | $0.10/hour | $0.10/hour |
 | Network Load Balancer | about $0.03/hour | about $0.03/hour |
 | EFS (model cache, about 40 GB) | about $0.30/GB-month | same |
+| ECR (the newest 5 agent images, about 80 MB each) | about $0.04/month | same |
 
 ### Files in this folder
 

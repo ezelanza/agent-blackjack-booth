@@ -66,7 +66,7 @@ Open `http://<booth-pc>:8000`, with the booth PC's IP address, from any device o
 
 1. The dealer shuffles the whole deck, then deals two face-up cards to each player and one to the dealer. There is no hole card. Ace sits in the last seat by default, so it acts last and sees the most cards; **Ace plays: 1st · 2nd · 3rd** in the `/play` header (or `table.agent_seat`) puts it first or in the middle.
 2. Each player in turn, from the dealer's left, says **one more** (take a card) or **stay**. The dealer deals the cards; nothing else is needed. A visitor over 21 busts and loses the round, and `/play` shows it.
-3. On Ace's turn (when the players before it are done), the dealer puts the turn marker on Ace's spot. `/play` shows Ace's call, one more or stay, while the marker is on Ace's spot, and the dealer carries it out. The dealer's next step (for example **Dealer: draw a card.**) shows in the same big panel all through the round. After each card, Ace calls again. When Ace stays, the dealer takes the marker off and the players after it play.
+3. On Ace's turn (when the players before it are done), the dealer puts the turn marker on Ace's spot. `/play` shows Ace's call, one more or stay, while the marker is on Ace's spot, and the dealer carries it out. The dealer's next step (for example **Dealer: draw a card.**) shows in the same big panel all through the round. After each card, Ace calls again. When Ace stays, `/play` keeps **Ace: STAY** on screen: with Ace 1st or 2nd until the next player makes a move (the panel then says **Play with** that player, by the name they chose; the marker can stay on Ace's spot), with Ace last while the dealer draws.
 4. The dealer draws to 17 or more. `/play` shows the winner, each player's result, and Ace's count.
 5. The dealer clears the cards and takes the marker off Ace's spot. The next card starts the next hand.
 
@@ -154,5 +154,6 @@ Settings are in `booth-data/config.yaml`, created from [`config.example.yaml`](c
 | `deploy/` | The agent's image (`agent.Dockerfile`), and a manifest for a cluster with an ingress (`blackjack-agent.yaml`) |
 | `deploy/eks/` | AWS EKS: the cluster, the toolkit settings, the agent's manifest, and the `cluster.sh` and `demo.sh` scripts |
 | `tests/` | Rules, table, simulation, the agent, and its service. Run `pytest`. |
+| `CHANGELOG.md` | What changed, by date and agent version |
 
 Intel, the Intel logo and Xeon are trademarks of Intel Corporation or its subsidiaries.

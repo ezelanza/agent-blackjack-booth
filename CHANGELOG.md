@@ -1,0 +1,32 @@
+# Changelog
+
+Changes to the booth and the agent, newest first. Agent versions are the image tags in `deploy/eks/agent.yaml`.
+
+## 2026-11-28 (agent 0.3.11)
+
+### Game
+
+- **Tiebreak by total.** Two players with the same points who both beat the dealer with a plain win: the higher total wins. When both lose, both lost. `rules.tiebreak_total: false` turns it off. Over 40,000 simulated rounds, ties drop from 54% to 36% of visitor-against-Ace results.
+- **Ace can sit in any seat.** **Ace plays: 1st · 2nd · 3rd** in the `/play` header, or `table.agent_seat`. On the real table it moves between rounds only, and Ace swaps chairs with the visitor in that seat; the choice is saved to `booth-data/config.yaml`. The seats on screen and the dealer's instructions follow. The turn marker needs no new training.
+- **Dealer instructions name the next player** by the name they chose: "Play with Maria. Then put the marker on Ace's spot to ask Ace."
+- **Ace's stay stays on screen** in any seat, on the real and the simulated table, until the next player moves.
+
+### Agent
+
+- **0.3.10: Ace's record against the math.** Before each move the model reads how its rounds ended today when it went against the math, and when it followed it. Kept in the toolkit's Redis; no screen shows it.
+- **0.3.11: where Ace plays.** The prompt says whether Ace plays first, in the middle, or last, so the model never takes a hand still being played as final.
+- Ace's strategy is unchanged: the model decides, with basic strategy and the count as its advice. A simulated Ace that played to beat the visitors won 3 more matchups in 100 but went against the math on 1 call in 6.
+
+### Training (`/train`)
+
+- **One card is now Some cards**, and fixes several cards at once: pick them, photograph them together, retrain once (`--fix 7H,QS,10C`). Found cards say **Which card?** until named, and **change** after.
+- **Train while playing** (lowest CPU priority, half the cores) or **Train at full speed (don't play)** on every training step.
+- **Stop training**, for a run started by mistake. Nothing is installed; a stopped photo generation deletes the photos it made.
+- Marker training photos cover every seat evenly.
+
+### EKS (`deploy/eks/cluster.sh`)
+
+- Names missing command-line tools before any step; `agent` starts Docker Desktop when it is closed.
+- Fixed: Toolkit Manager steps failed on the Mac with `No such container: AWS_PROFILE`.
+- `tidy` restarts the agent once more when no warm-up turn reaches a model.
+- One image per version, and ECR keeps the newest 5 (`ecr-keep`, also run after each `agent`).
