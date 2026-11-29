@@ -19,6 +19,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import time
 from typing import Any
 
 from ..cards import parse
@@ -28,6 +29,7 @@ from ..strategy import advise
 TTL_S = 36 * 3600
 RESULT = {"blackjack": "won", "win": "won", "push": "tied", "lose": "lost", "bust": "lost", "left": "lost"}
 EMPTY_RECORD = {"against": {"won": 0, "tied": 0, "lost": 0}, "followed": {"won": 0, "tied": 0, "lost": 0}}
+COME_BACK_S = 600  # a visitor whose last round was this long ago came back (a break), not just played on
 EMPTY = {"rounds": 0, "beat": 0, "tie": 0, "lost": 0, "blackjacks": 0, "mistakes": 0, "examples": []}
 
 
@@ -115,6 +117,7 @@ class Memory:
             key = self._key("visitor", r["name"], session)
             p = self._load(key, dict(EMPTY, examples=[]))
             p["rounds"] += 1
+            p["last_seen"] = time.time()   # when this visitor last played: "came back" means after a break
             if "versus_agent" in r:
                 p[r["versus_agent"]] += 1
             p["blackjacks"] += r["hand"]["outcome"] == "blackjack"

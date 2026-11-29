@@ -46,7 +46,7 @@ from langchain_openai import ChatOpenAI
 from ..cards import parse
 from ..rules import HIT, LEAVE, SAY, STAND
 from ..strategy import advise
-from .memory import Memory
+from .memory import COME_BACK_S, Memory
 
 # ---- the prompt -------------------------------------------------------------
 
@@ -71,6 +71,8 @@ family-safe. Never tease or judge a visitor, and never call anyone names.
 - When the table says "Mention this", your line is about that visitor's habit: say it lightly \
 and kindly, in your own words, and say only what it says. Otherwise talk about your own move.
 - Your line matches your call: if you take one more, don't say you stay, and the other way round.
+- Never say "welcome back" or "good to see you again" unless the table says that visitor came back: \
+visitors play round after round without leaving.
 - No numbers in your line: never say your total, a score or the count.
 - Vary your lines: different words each time, and don't always start with "I'm".
 - Plain words a first-time player understands. Say "one more" and "stay", never "hit" or "stand". \
@@ -203,6 +205,8 @@ class AgentPlayer:
         self.model = model or os.getenv("AGENT_MODEL", "Qwen/Qwen3-4B-Instruct-2507")
         self.rng = rng or random.Random()
         self.rounds: dict[int, list[dict[str, Any]]] = {}
+        self.welcomed: dict[str, float] = {}  # visitor -> the break Ace already welcomed them back from
+        self.welcome_pending: dict[str, tuple[str, float]] = {}
         self.visitor_notes = StructuredTool.from_function(
             self._visitor_notes, name="visitor_notes",
             description="What Ace remembers about each visitor at the table, and Ace's recent rounds.")
@@ -299,7 +303,11 @@ class AgentPlayer:
         lines.append(f"Your options: {', '.join(options)}.")
         points = self._talking_points(state)  # only now and then, so Ace mostly talks about its own move
         if points and self.rng.random() < 0.5:
-            lines += ["", notes, "", "Mention this, in a few kind words: " + self.rng.choice(points)]
+            point = self.rng.choice(points)
+            if point in self.welcome_pending:   # welcomed back once per return, not on every call
+                who, since = self.welcome_pending[point]
+                self.welcomed[who] = since
+            lines += ["", notes, "", "Mention this, in a few kind words: " + point]
         else:
             lines += ["", notes, "", "Talk about your own move."]
         if d.hard_spot:
@@ -322,9 +330,10 @@ class AgentPlayer:
 
     def _talking_points(self, state: dict[str, Any]) -> list[str]:
         """Trends Ace may mention, worked out here from what Ace remembers across rounds today, so a
-        small model doesn't have to: a visitor who came back, keeps beating Ace, keeps getting
-        blackjacks, or keeps making the same kind of call. Nothing about a single round."""
-        points = []
+        small model doesn't have to: a visitor who came back after a break, keeps beating Ace, keeps getting
+        blackjacks, or keeps making the same kind of call. Nothing about a single round. A visitor playing
+        round after round did not come back: that's only after ``COME_BACK_S`` away, and said once."""
+        points, self.welcome_pending = [], {}
         for s in state["seats"]:
             if s["is_agent"] or not s["hand"]:
                 continue
@@ -337,8 +346,11 @@ class AgentPlayer:
             if len(same) >= 2 and same[-1] == same[-2]:
                 kind = "staying early" if same[-1] == "stayed" else "taking one more" if same[-1] == "took" else "walking away"
                 points.append(f"{n} keeps {kind} (mention the habit, kindly)")
-            if p["rounds"] and not points:
-                points.append(f"{n} came back for another round (welcome them back)")
+            back = p.get("last_seen") and time.time() - p["last_seen"] > COME_BACK_S
+            if p["rounds"] and back and self.welcomed.get(n.lower()) != p["last_seen"] and not points:
+                text = f"{n} came back after a break (welcome them back)"
+                points.append(text)
+                self.welcome_pending[text] = (n.lower(), p["last_seen"])
         return points
 
     @staticmethod

@@ -243,8 +243,11 @@ def test_talking_points_are_trends_only():
     a = player()
     assert a._talking_points(t.public_state()) == []
     key = a.memory._key("visitor", "Ana", "s1")
-    a.memory._save(key, dict(EMPTY, rounds=1, examples=[]))
-    assert a._talking_points(t.public_state()) == ["Ana came back for another round (welcome them back)"]
+    import time
+    a.memory._save(key, dict(EMPTY, rounds=1, examples=[], last_seen=time.time()))
+    assert a._talking_points(t.public_state()) == []   # played the last round: still here, not back
+    a.memory._save(key, dict(EMPTY, rounds=1, examples=[], last_seen=time.time() - 3600))
+    assert a._talking_points(t.public_state()) == ["Ana came back after a break (welcome them back)"]
     a.memory._save(key, dict(EMPTY, rounds=3, beat=2, examples=["stayed on hard 12 against 7 (basic strategy: one more)",
                                                                  "stayed on hard 13 against 9 (basic strategy: one more)"]))
     assert a._talking_points(t.public_state()) == [
@@ -268,3 +271,23 @@ def test_the_model_is_told_where_ace_plays(seat, line):
     gw = Gateway(json.dumps({"call": "stay", "table_talk": "Staying."}))
     player(gw).play(t.public_state())
     assert line in gw.calls[-1]["messages"][-1]["content"]
+
+
+
+def test_ace_welcomes_back_only_after_a_break_and_once(monkeypatch):
+    from booth.agent import memory as M
+    from booth.agent import player as P
+    t = agent_turn_state()
+    a = player(Gateway(json.dumps({"call": "stay", "table_talk": "Staying."})))
+    key = a.memory._key("visitor", "Ana", "s1")
+    a.memory._save(key, dict(EMPTY, rounds=3, examples=[], last_seen=1000.0))
+    monkeypatch.setattr(a, "rng", random.Random(0))
+    monkeypatch.setattr(P.time, "time", lambda: 1000.0 + 60)          # played a minute ago: still at the table
+    assert not any("came back" in x for x in a._talking_points(t.public_state()))
+    monkeypatch.setattr(P.time, "time", lambda: 1000.0 + M.COME_BACK_S + 1)   # after a break
+    asked = []
+    for _ in range(20):                                                # said once for this return, not on every call
+        a.llm.calls.clear()
+        a.play(t.public_state())
+        asked.append("came back after a break" in a.llm.calls[-1]["messages"][-1]["content"])
+    assert asked.count(True) == 1
