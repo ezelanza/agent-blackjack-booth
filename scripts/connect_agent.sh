@@ -1,15 +1,17 @@
 #!/bin/sh
 # Connect the booth on this computer to the agent on the EKS cluster, then test it.
 #
-#   scripts/connect_agent.sh [load-balancer]
+#   scripts/connect_agent.sh [load-balancer] [token]
 #
+# deploy/eks/cluster.sh connect, on the Mac, prints this command with both filled in.
 # Run it from the repository on the booth PC, on a network that allows outbound
-# HTTPS (not the Intel network). It asks for the agent's token once, checks it,
+# HTTPS (not the Intel network). Without a token it asks for it once. It checks it,
 # writes .env and booth-data/config.yaml, restarts the booth, and tests the link.
 # Run it again any time; it keeps a token that still works.
 #
 # load-balancer  the gateway's load balancer, a DNS name or an IP. Default: the
-#                one in deploy/eks/README.md, step 5. AGENT_LB also sets it.
+#                one in deploy/eks/README.md. AGENT_LB also sets it.
+# token          the agent's token, from ~/.blackjack-agent-token on the Mac.
 set -e
 cd "$(dirname "$0")/.."
 
@@ -46,8 +48,12 @@ token_works() {
 }
 
 say "3/6 The agent's token"
-TOKEN=$(sed -n 's/^AGENT_TOKEN=//p' .env 2>/dev/null | tail -n 1)
+TOKEN=$(printf '%s' "${2:-}" | tr -d '[:space:]' | sed 's/^AGENT_TOKEN=//')
 if [ -n "$TOKEN" ] && token_works "$TOKEN"; then
+  echo "The token given works."
+elif [ -n "$TOKEN" ]; then
+  fail "the agent refused the token given (${#TOKEN} characters). Run deploy/eks/cluster.sh connect on the Mac for the current one."
+elif TOKEN=$(sed -n 's/^AGENT_TOKEN=//p' .env 2>/dev/null | tail -n 1) && [ -n "$TOKEN" ] && token_works "$TOKEN"; then
   echo "The token in .env works."
 else
   echo "On the Mac, show it with: cat ~/.blackjack-agent-token (the 32 characters after AGENT_TOKEN=)"

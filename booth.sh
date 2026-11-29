@@ -7,6 +7,7 @@
 #   ./booth.sh update    get the latest code, rebuild, and start
 #   ./booth.sh logs      follow the log (Ctrl+C stops following, not the booth)
 #   ./booth.sh status    is it running?
+#   ./booth.sh check     is the booth ready for visitors: running, camera, card model, agent
 #   ./booth.sh run ...   run a command in the booth, e.g. ./booth.sh run python scripts/check_camera.py
 #   ./booth.sh screens   open the game, LiteLLM, and Langfuse in one browser window (start does it)
 #   ./booth.sh login     show the LiteLLM and Langfuse login (start and restart show it too)
@@ -54,6 +55,57 @@ started() {
   scripts/platform_login.sh || true
 }
 
+# Ready for visitors? Everything the booth can check itself, then the one thing it can't.
+check() {
+  problems=0
+  ok()   { printf '  \033[32mok\033[0m    %s\n' "$*"; }
+  warn() { printf '  \033[31mcheck\033[0m %s\n' "$*"; problems=$((problems + 1)); }
+  echo "Is the booth ready?"
+  health=$(compose ps --format '{{.Status}}' booth 2>/dev/null | head -n 1)
+  case "$health" in
+    *healthy*) case "$health" in *unhealthy*) warn "booth: $health. Read ./booth.sh logs" ;; *) ok "booth: $health" ;; esac ;;
+    "") warn "booth: not running. Run ./booth.sh start"; echo; return 1 ;;
+    *)  warn "booth: $health (it shows healthy about 30 seconds after a start; run check again)" ;;
+  esac
+  camera="${CAMERA_DEVICE:-$(ls /dev/video* 2>/dev/null | head -n 1)}"
+  if [ -n "$camera" ]; then ok "camera: $camera"; else warn "camera: none found. Plug in the USB camera, then ./booth.sh restart"; fi
+  # The rest, asked of the booth itself, so this needs nothing on the computer but Docker.
+  compose exec -T booth python - <<'PY' || problems=$((problems + 1))
+import json, sys, urllib.request
+def get(path, post=False):
+    req = urllib.request.Request("http://localhost:8000" + path, method="POST" if post else "GET")
+    return json.load(urllib.request.urlopen(req, timeout=30))
+bad = 0
+def line(good, text):
+    global bad
+    bad += not good
+    print("  \033[%sm%s\033[0m %s" % ("32" if good else "31", "ok   " if good else "check", text))
+s = get("/api/state")
+if s.get("camera_error"):
+    line(False, "real table: " + s["camera_error"])
+else:
+    line(True, "real table: the camera gives a picture and the card model is loaded")
+line(s.get("mode") == "camera", "playing on: " + ("the real table" if s.get("mode") == "camera"
+     else "the simulated table. Simulation on /play switches to the real table"))
+a = get("/api/agent/check", post=True)
+if a.get("ok") and not a.get("host"):
+    line(False, "agent: not connected, so the booth plays the math itself. On the Mac: deploy/eks/cluster.sh connect")
+elif a.get("ok"):
+    line(True, "agent: up at %s, answered in %s ms" % (a["host"], a.get("latency_ms")))
+else:
+    line(False, "agent: no answer (%s). On the Mac: deploy/eks/cluster.sh status" % a.get("error"))
+sys.exit(1 if bad else 0)
+PY
+  echo
+  if [ "$problems" = 0 ]; then
+    echo "Ready. Last check by eye: open http://localhost:8000/train?tab=test, deal 3 overlapped cards in a seat,"
+    echo "and see that all 3 are read. Then put the marker on Ace's spot and see it show on Ace's seat."
+  else
+    echo "Not ready yet: fix the lines marked check, then run ./booth.sh check again."
+    return 1
+  fi
+}
+
 case "${1:-}" in
   start)   real_table_default; compose up -d --build; started ;;
   stop)    compose down ;;
@@ -61,8 +113,9 @@ case "${1:-}" in
   update)  git pull; exec "$0" start ;;  # the new booth.sh does the rest
   logs)    compose logs -f booth ;;
   status)  compose ps ;;
+  check)   check ;;
   run)     shift; compose exec booth "$@" ;;
   screens) scripts/open_screens.sh ;;
   login)   scripts/platform_login.sh ;;
-  *)       sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *)       sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

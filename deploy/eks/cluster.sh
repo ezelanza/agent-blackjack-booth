@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Start, stop, and check the booth's EKS cluster. Runs on the Mac.
 #
+#   deploy/eks/cluster.sh create   a new cluster, from nothing to a deployed agent (about 1.5 hours); safe to rerun
+#   deploy/eks/cluster.sh connect  print the command that connects the booth PC to the agent
 #   deploy/eks/cluster.sh up       start the nodes, repair what a stop breaks, rerun the install, check
 #   deploy/eks/cluster.sh down     stop the nodes; the control plane, storage, and load balancer stay
 #   deploy/eks/cluster.sh status   nodes, and the services the booth needs
@@ -13,8 +15,8 @@
 #
 # Gated models (Llama) need a Hugging Face token: HF_TOKEN, or the file ~/.blackjack-demo/hf_token.
 #
-# "up" takes about 30 minutes, most of it the install rerun. Every step is safe to repeat,
-# so if a step fails, fix the cause and run "up" again.
+# "up" takes about 30 minutes, most of it the install rerun. Every step of "create" and "up" is safe
+# to repeat, so if a step fails, fix the cause and run the same command again.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # On the Mac: the SSO profile. On the Booth Ops instance (USE_INSTANCE_ROLE=1): its IAM role, which
@@ -30,13 +32,18 @@ kube_context() {
   kubectl config get-contexts -o name 2>/dev/null \
     | grep -E "@${CLUSTER}\.${AWS_REGION}\.eksctl\.io\$|^arn:aws:eks:${AWS_REGION}:[0-9]+:cluster/${CLUSTER}\$" | head -1
 }
-CTX=${KUBE_CONTEXT:-$(kube_context || true)}
-[ -n "$CTX" ] || { echo "No kubectl context for cluster $CLUSTER in $AWS_REGION. Run: aws eks update-kubeconfig --name $CLUSTER --region $AWS_REGION, or set KUBE_CONTEXT." >&2; exit 1; }
+# Looked up on first use, so "create" can make the cluster (and its context) first.
+CTX=${KUBE_CONTEXT:-}
+need_ctx() {
+  [ -n "$CTX" ] && return
+  CTX=$(kube_context || true)
+  [ -n "$CTX" ] || { echo "No kubectl context for cluster $CLUSTER in $AWS_REGION. Run: aws eks update-kubeconfig --name $CLUSTER --region $AWS_REGION, or set KUBE_CONTEXT." >&2; exit 1; }
+}
 TM=${TM_CONTAINER:-toolkit-manager}
 HF_TOKEN=${HF_TOKEN:-$(cat "$HOME/.blackjack-demo/hf_token" 2>/dev/null || true)}
 export HF_TOKEN
 
-k() { kubectl --context "$CTX" "$@"; }
+k() { need_ctx; kubectl --context "$CTX" "$@"; }
 
 DEDUPE_MODELS='
 import os, json, urllib.request
@@ -218,7 +225,19 @@ tm_patches() {
 }
 
 # The install runs in the Toolkit Manager container, so Docker Desktop must be running.
-docker_up() {
+docker_# New nodes have new names. Envoy Gateway runs only on a node labeled control-plane, and the
+# taint keeps model pods and the NRI CPU policy off the small gateway node (README, "Stop and start").
+gateway_node() {
+  say "Label and taint the gateway node"
+  local gw
+  gw=$(k get nodes -l workload-class=platform -o jsonpath='{.items[0].metadata.name}')
+  k label node "$gw" node-role.kubernetes.io/control-plane="" --overwrite
+  k taint node "$gw" node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
+  k delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons \
+    --field-selector spec.nodeName="$gw" --ignore-not-found
+}
+
+up() {
   docker info >/dev/null 2>&1 && return
   say "Start Docker Desktop"
   if [ "$(uname)" = Darwin ]; then open -a Docker; else sudo systemctl start docker; fi
@@ -247,14 +266,7 @@ up() {
   eksctl scale nodegroup --cluster "$CLUSTER" --name xeon --nodes 2 --nodes-min 0
   wait_for_nodes
 
-  # New nodes have new names. Envoy Gateway runs only on a node labeled control-plane, and the
-  # taint keeps model pods and the NRI CPU policy off the small gateway node (README, "Stop and start").
-  say "Label and taint the gateway node"
-  GW=$(k get nodes -l workload-class=platform -o jsonpath='{.items[0].metadata.name}')
-  k label node "$GW" node-role.kubernetes.io/control-plane="" --overwrite
-  k taint node "$GW" node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
-  k delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons \
-    --field-selector spec.nodeName="$GW" --ignore-not-found
+  gateway_node
   label_model_slots
 
   # Istio certificates last one hour, so they expire while the nodes are off. cert-manager renews
@@ -357,8 +369,6 @@ install() {
 
   tidy
   status
-  echo
-  echo "Next: deploy/eks/README.md, step 4 (first install) or deploy/eks/demo.sh start (a restart, from a Mac)"
 }
 
 # The agent: build for the x86 nodes, push to ECR, apply deploy/eks/agent.yaml (its image tag).
@@ -369,6 +379,10 @@ agent() {
   account=$(aws sts get-caller-identity --query Account --output text)
   reg="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
   image=$(sed -n 's/^ *image: ACCOUNT_ID\.dkr\.ecr\.[^/]*\///p' deploy/eks/agent.yaml)
+  aws ecr describe-repositories --repository-names "${image%%:*}" >/dev/null 2>&1 || {
+    say "Create the image repository ${image%%:*}"
+    aws ecr create-repository --repository-name "${image%%:*}" --image-scanning-configuration scanOnPush=true >/dev/null
+  }
   say "Build and push $image"
   aws ecr get-login-password | docker login --username AWS --password-stdin "$reg"
   # One image per version: no provenance or SBOM attestation, which would push an index plus two untagged parts
@@ -460,7 +474,145 @@ admin_password() {
   echo "The booth PC works it out from its agent token: ./booth.sh login there shows it."
 }
 
+# ---- create: a new cluster, from nothing to a deployed agent ----------------------------------
+# Each part checks what is already there, so "create" is safe to rerun after a failure.
+
+vpc_id() { aws eks describe-cluster --name "$CLUSTER" --query cluster.resourcesVpcConfig.vpcId --output text; }
+
+# The gateway gets an internet-facing load balancer, which the booth PC reaches.
+lb_controller() {
+  need_ctx
+  helm --kube-context "$CTX" status aws-load-balancer-controller -n kube-system >/dev/null 2>&1 && return
+  say "Install the AWS Load Balancer Controller"
+  k get serviceaccount aws-load-balancer-controller -n kube-system >/dev/null 2>&1 \
+    || eksctl create podidentityassociation --cluster "$CLUSTER" --region "$AWS_REGION" --namespace kube-system \
+         --service-account-name aws-load-balancer-controller --create-service-account \
+         --well-known-policies awsLoadBalancerController
+  helm repo add eks https://aws.github.io/eks-charts >/dev/null 2>&1 || true
+  helm repo update eks >/dev/null
+  helm install aws-load-balancer-controller eks/aws-load-balancer-controller -n kube-system --kube-context "$CTX" \
+    --set clusterName="$CLUSTER" --set region="$AWS_REGION" --set vpcId="$(vpc_id)" \
+    --set serviceAccount.create=false --set serviceAccount.name=aws-load-balancer-controller \
+    --set defaultLoadBalancerScheme=internet-facing
+}
+
+# EFS, the shared model cache: a security group for NFS, the file system, a mount target in each
+# node subnet. Then the storage classes and the DNS rule for the platform hostnames (platform.yaml).
+efs() {
+  say "EFS storage for the model cache"
+  local vpc cidr sg fs have s
+  vpc=$(vpc_id)
+  sg=$(aws ec2 describe-security-groups --filters Name=vpc-id,Values="$vpc" Name=group-name,Values="$CLUSTER-efs" \
+    --query 'SecurityGroups[0].GroupId' --output text)
+  if [ -z "$sg" ] || [ "$sg" = None ]; then
+    cidr=$(aws ec2 describe-vpcs --vpc-ids "$vpc" --query 'Vpcs[0].CidrBlock' --output text)
+    sg=$(aws ec2 create-security-group --group-name "$CLUSTER-efs" --description "NFS from the $CLUSTER cluster" \
+      --vpc-id "$vpc" --query GroupId --output text)
+    aws ec2 authorize-security-group-ingress --group-id "$sg" --protocol tcp --port 2049 --cidr "$cidr" >/dev/null
+  fi
+  fs=$(aws efs describe-file-systems --query "FileSystems[?Name=='$CLUSTER'] | [0].FileSystemId" --output text)
+  if [ -z "$fs" ] || [ "$fs" = None ]; then
+    fs=$(aws efs create-file-system --encrypted --throughput-mode elastic --tags Key=Name,Value="$CLUSTER" \
+      --query FileSystemId --output text)
+  fi
+  for _ in $(seq 1 30); do
+    [ "$(aws efs describe-file-systems --file-system-id "$fs" --query 'FileSystems[0].LifeCycleState' --output text)" = available ] && break
+    sleep 5
+  done
+  have=" $(aws efs describe-mount-targets --file-system-id "$fs" --query 'MountTargets[].SubnetId' --output text | tr '\t' ' ') "
+  for s in $(aws ec2 describe-instances --filters Name=tag:eks:cluster-name,Values="$CLUSTER" Name=instance-state-name,Values=running \
+      --query 'Reservations[].Instances[].SubnetId' --output text | tr '\t' '\n' | sort -u); do
+    case "$have" in *" $s "*) continue ;; esac
+    aws efs create-mount-target --file-system-id "$fs" --subnet-id "$s" --security-groups "$sg" >/dev/null
+    echo "  mount target in $s"
+  done
+  echo "  file system: $fs"
+  say "Storage classes and the platform's DNS rule"
+  sed "s/EFS_FILE_SYSTEM_ID/$fs/" deploy/eks/platform.yaml | k apply -f -
+  k rollout restart deployment/coredns -n kube-system
+}
+
+NEW_GATEWAY_KEY='
+import os, json, urllib.request
+req = urllib.request.Request("http://localhost:4000/key/generate", data=json.dumps(
+    {"key_alias": "blackjack-booth-agent", "models": ["hybrid-router"]}).encode(),
+    headers={"Authorization": "Bearer " + os.environ["PROXY_MASTER_KEY"], "Content-Type": "application/json"})
+print(json.load(urllib.request.urlopen(req))["key"])
+'
+
+# The agent's namespace in the mesh, its token (~/.blackjack-agent-token, kept if it exists), and its
+# secret: a gateway key limited to hybrid-router, the toolkit's Redis URL, and the token.
+agent_secret() {
+  k get secret blackjack-agent -n blackjack-booth >/dev/null 2>&1 && return
+  say "The agent's namespace, token, and gateway key"
+  local token key redis
+  k create namespace blackjack-booth --dry-run=client -o yaml | k apply -f -
+  k label namespace blackjack-booth istio.io/dataplane-mode=ambient --overwrite
+  token=$(sed -n 's/^AGENT_TOKEN=//p' "$HOME/.blackjack-agent-token" 2>/dev/null | tr -d '[:space:]')
+  if [ -z "$token" ]; then
+    token=$(openssl rand -hex 16)
+    (umask 077; echo "AGENT_TOKEN=$token" > "$HOME/.blackjack-agent-token")
+  fi
+  key=$(k exec -n litellm deploy/litellm -c litellm -- python -c "$NEW_GATEWAY_KEY")
+  redis=$(k get secret redis-stack-server-credentials -n redis -o jsonpath='{.data.REDIS_URL}' | base64 -d)
+  k create secret generic blackjack-agent -n blackjack-booth \
+    --from-literal=OPENAI_API_KEY="$key" --from-literal=REDIS_URL="$redis" --from-literal=AGENT_TOKEN="$token"
+}
+
+create() {
+  login
+  local name
+  name=$(sed -n 's/^  name: //p' deploy/eks/cluster.yaml | head -1)
+  [ "$name" = "$CLUSTER" ] || { echo "deploy/eks/cluster.yaml names the cluster $name, but CLUSTER is $CLUSTER. Make them match." >&2; exit 1; }
+  if ! eksctl get cluster --name "$CLUSTER" --region "$AWS_REGION" >/dev/null 2>&1; then
+    say "Create the cluster (15 to 20 minutes)"
+    eksctl create cluster -f deploy/eks/cluster.yaml
+  fi
+  kube_context >/dev/null || aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
+  if [ "$(k get nodes --no-headers 2>/dev/null | wc -l | tr -d ' ')" = 0 ]; then
+    echo "The cluster has no nodes: it is stopped. Run deploy/eks/cluster.sh up instead." >&2; exit 1
+  fi
+  wait_for_nodes
+  lb_controller
+  efs
+  gateway_node
+  install
+  agent_secret
+  agent
+  tidy
+  admin_password
+  connect
+}
+
+# What the booth PC needs: the load balancer, the agent's token, and the cluster's root CA. The CA is
+# in the repository (deploy/eks/gateway-ca.pem), so a new cluster's CA is copied there to commit.
+connect() {
+  local lb token ca_new
+  lb=$(k get svc -n envoy-gateway-system -l gateway.envoyproxy.io/owning-gateway-name=eg-gateway \
+    -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}')
+  [ -n "$lb" ] || { echo "The gateway has no load balancer yet. Check: deploy/eks/cluster.sh status" >&2; exit 1; }
+  token=$(sed -n 's/^AGENT_TOKEN=//p' "$HOME/.blackjack-agent-token" 2>/dev/null | tr -d '[:space:]')
+  [ -n "$token" ] || { echo "No agent token in ~/.blackjack-agent-token. Run deploy/eks/cluster.sh create." >&2; exit 1; }
+  docker_up
+  docker start "$TM" >/dev/null
+  TM_DIR=${TM_DIR:-$(tm_checkout)}
+  ca_new=$(mktemp)
+  docker exec -w "$TM_DIR" "$TM" sh -c 'cat env/local/logs/toolkit-manager-ca.crt 2>/dev/null || cat env/local/logs/ai-solutions-ca.crt' > "$ca_new"
+  say "The cluster's root CA"
+  if cmp -s "$ca_new" deploy/eks/gateway-ca.pem; then
+    echo "  deploy/eks/gateway-ca.pem is current"
+    rm -f "$ca_new"
+  else
+    mv "$ca_new" deploy/eks/gateway-ca.pem
+    echo "  updated deploy/eks/gateway-ca.pem. Commit and push it, so the booth PC gets it with git pull."
+  fi
+  say "On the booth PC, from the repository, run"
+  echo "  git pull && scripts/connect_agent.sh $lb $token"
+}
+
 case "${1:-}" in
+  create) create ;;
+  connect) connect ;;
   up) up ;;
   admin-password) admin_password ;;
   tidy) tidy ;;
@@ -470,5 +622,5 @@ case "${1:-}" in
   undeploy) login; tm ./model-manager undeploy "${2:?model name}" ;;
   down) down ;;
   status) status ;;
-  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
