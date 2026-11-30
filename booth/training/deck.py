@@ -188,12 +188,15 @@ class Deck:
         return sorted(p.stem for p in self.root.glob("*.png"))
 
     def corner_template(self) -> tuple[float, float, float, float]:
-        """Where the corner index sits on an upright card: the median of the model's boxes."""
+        """Where the corner index sits on an upright card: the median of the model's boxes, never
+        smaller than DEFAULT_CORNER. The model often boxes the rank alone; a label without the suit
+        under it teaches the next model to read the rank and guess the suit (Q of hearts read as QD)."""
         boxes = self.meta()["corners"]
         if len(boxes) < 5:
             return DEFAULT_CORNER
-        a = np.array(boxes)
-        return tuple(float(v) for v in np.median(a, axis=0))
+        x1, y1, x2, y2 = (float(v) for v in np.median(np.array(boxes), axis=0))
+        d1, e1, d2, e2 = DEFAULT_CORNER
+        return (min(x1, d1), min(y1, e1), max(x2, d2), max(y2, e2))
 
     def card_height_px(self) -> float | None:
         px = self.meta()["card_px"]

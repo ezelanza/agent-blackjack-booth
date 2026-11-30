@@ -4,6 +4,7 @@ Changes to the booth and the agent, newest first. Agent versions are the image t
 
 ## 2026-11-30
 
+- **Generated training photos label the suit, not just the rank.** The corner box on each generated card came from where the model boxed the scanned cards, and the model often boxes the rank alone. The new model then learned the rank and guessed the suit: a Q of hearts read as QD. The box now always reaches at least the default corner (`DEFAULT_CORNER` in `booth/training/deck.py`, top 30% of the card), rank and suit. To use it: **Generate training photos**, then **Train cards** again on `/train`.
 - **Sharper camera picture on the pages.** `/camera` and `/train` send the camera frame as JPEG at quality 95 (was 80). Detection is unchanged: it reads the raw frame.
 
 ## 2026-11-28 (agent 0.3.12)

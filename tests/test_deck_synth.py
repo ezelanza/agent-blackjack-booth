@@ -77,3 +77,13 @@ def test_a_new_table_photo_forgets_the_card_size_but_keeps_the_cards(tmp_path):
     assert deck.card_height_px() is None and deck.cards() == ["5H"]
     deck.measure([quad * 0.6])                         # one scan on the booth table measures them there
     assert round(deck.card_height_px()) == round(126 * 0.6)
+
+
+def test_corner_label_covers_the_suit_when_the_model_boxes_the_rank_alone(tmp_path):
+    deck = D.Deck(tmp_path)
+    quad = np.array([[0, 0], [90, 0], [90, 126], [0, 126]], np.float32)
+    for k in ["5H", "KS", "9D", "AC", "QD", "QH"]:
+        deck.save_card(k, _card(k), quad, [[0.04, 0.03, 0.18, 0.16]])   # rank only, no suit
+    x1, y1, x2, y2 = deck.corner_template()
+    assert y2 >= D.DEFAULT_CORNER[3] and x2 >= D.DEFAULT_CORNER[2]      # reaches down over the suit
+    assert x1 <= 0.04 and y1 <= 0.03
