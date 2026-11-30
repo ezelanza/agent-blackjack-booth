@@ -1,98 +1,70 @@
 # Run the agent on AWS EKS
 
-One command on a Mac builds an AWS EKS cluster with Intel® Xeon® processor nodes, installs Intel® Agent Toolkit on it with [Toolkit Manager](https://github.com/intel/toolkit-manager), and deploys the booth's agent. A second command prints the line that connects the booth PC to it.
+One command on a Mac builds an AWS EKS cluster with Intel® Xeon® processor nodes, installs Intel® Agent Toolkit on it with [Toolkit Manager](https://github.com/intel/toolkit-manager), and deploys the booth's agent. It ends by printing one line to paste on the booth PC, which starts the booth and connects it.
 
 ![The booth PC, the load balancer, and the agent with Intel® Agent Toolkit on the EKS cluster](architecture.jpg)
 
-Steps 1 and 2 run on the Mac, from the repository root. Step 3 runs on the booth PC. What each command does, and why: [reference.md](reference.md).
+Step 1 runs on a Mac (macOS, with Homebrew and Docker Desktop), from the repository root. Step 2 runs on the booth PC. What each command does, and why: [reference.md](reference.md).
 
-## 1. Prerequisites
+## 1. Create the cluster and deploy the agent
 
-- On the Mac: `aws` CLI v2, `eksctl`, `kubectl`, `helm`, `jq`, and Docker Desktop. `cluster.sh` names any missing tool before it starts (`brew install …`), and starts Docker Desktop itself when it needs it.
-- An AWS role that can create EKS clusters, IAM roles, EFS file systems, and load balancers.
-- A Hugging Face token with access to [meta-llama/Llama-3.1-8B-Instruct](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct), saved where `cluster.sh` reads it:
+You need:
 
-  ```bash
-  mkdir -p ~/.blackjack-demo && (umask 077; echo "<your-hugging-face-token>" > ~/.blackjack-demo/hf_token)
-  ```
+- An AWS account you are signed in to with the AWS CLI (`aws configure`, or `aws configure sso` and `aws sso login`), with a role that can create EKS clusters, IAM roles, EFS file systems, and load balancers.
+- A Hugging Face token with access to [meta-llama/Llama-3.1-8B-Instruct](https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct). `create` asks for it once and saves it in `~/.blackjack-demo/hf_token`.
 
-- Signed in to AWS. With IAM Identity Center:
+Then run one command:
 
-  ```bash
-  aws sso login --profile AWSAdministratorAccess-902415107800
-  ```
+```bash
+deploy/eks/cluster.sh create
+```
+
+It installs any missing tool with Homebrew (`aws`, `eksctl`, `kubectl`, `helm`, `jq`), starts Docker Desktop when it needs it, creates the cluster, installs Agent Toolkit, and builds and deploys the agent ([each step](reference.md#what-create-does)). It takes about 1.5 hours, most of it model downloads, and the nodes are billed from the start. Every step checks what is already there: if one fails, fix the cause and run `create` again.
+
+Expected, at the end: `ok` for every service the booth needs, `platform-admin password: <24 characters>`, and one line for the booth PC:
+
+```text
+== On the booth PC (Ubuntu with Docker and git), paste this one line
+
+[ -d agent-blackjack-booth ] || git clone https://github.com/…/agent-blackjack-booth.git; cd agent-blackjack-booth && git pull && scripts/connect_agent.sh <load-balancer> <token> <ca>
+```
+
+To print the line again: `deploy/eks/cluster.sh connect`.
+
+## 2. Start the booth and connect it
+
+On the booth PC, an Ubuntu computer with Docker (with Docker Compose), git, access to this repository, and a USB camera. Its network must allow outbound HTTPS to the cluster's load balancer; the Intel network blocks it.
+
+Paste the line from step 1. It gets the code, writes the agent's address, token, and the cluster's CA into the booth's settings ([what it writes](reference.md#what-connect_agentsh-writes)), and starts the booth. The first start builds the container: it downloads about 2.5 GB and takes a few minutes.
+
+Expected: `Connected.` With Chrome or Chromium installed, the booth opens one window with the game, LiteLLM, and Langfuse, and prints the `platform-admin` login. Then:
+
+```bash
+./booth.sh check
+```
+
+Expected: every line `ok`, with the agent `up`. On <http://localhost:8000/play>, after Ace's next turn, **Agent platform** shows a green dot and **Move chosen by: the model**.
+
+Next: set up the real table with [docs/install.md](../../docs/install.md).
 
 ### Your own account and cluster
 
-The examples use account `902415107800`, region `us-east-1`, cluster `blackjack-booth`, and the domain `blackjack.example.com`. `cluster.sh` and `demo.sh` read these variables; export the ones that differ before you run them:
+`cluster.sh` uses the AWS sign-in you have: `AWS_PROFILE` when it is set, otherwise the default credentials. The defaults are region `us-east-1`, cluster `blackjack-booth`, and the domain `blackjack.example.com`. Export a variable before you run `cluster.sh` or `demo.sh` to change one:
 
 | Variable | Default | Set it when |
 |---|---|---|
-| `AWS_PROFILE` | `AWSAdministratorAccess-902415107800` | You sign in with another AWS profile |
+| `AWS_PROFILE` | Not set: the default credentials | You sign in with a named AWS profile |
 | `CLUSTER_REGION` | `us-east-1` | Your cluster runs in another region |
 | `CLUSTER` | `blackjack-booth` | You named the cluster differently in `cluster.yaml` |
 | `KUBE_CONTEXT` | The context `eksctl` or `aws eks update-kubeconfig` made for `CLUSTER` in `CLUSTER_REGION` | Your kubeconfig names it differently |
 | `HF_TOKEN` | Read from `~/.blackjack-demo/hf_token` | You keep the Hugging Face token elsewhere |
 | `TM_CONTAINER` | `toolkit-manager` | Your Toolkit Manager container has another name |
 | `TM_CHECKOUT` | `/work/toolkit-manager`, or `/work/enterprise-ai-solutions` from before the rename | Your checkout is elsewhere under `/work` |
-| `USE_INSTANCE_ROLE` (`cluster.sh`) | Not set | Set to `1` on an AWS instance that signs in with its own IAM role instead of `AWS_PROFILE` |
+| `USE_INSTANCE_ROLE` (`cluster.sh`) | Not set | Set to `1` on an AWS instance that signs in with its own IAM role |
 | `DOMAIN` (`demo.sh`) | `blackjack.example.com` | You use another domain |
 | `CA_FILE` (`demo.sh`) | The gateway CA in Toolkit Manager's `env/local/logs/` | It is somewhere else |
 
 Another cluster name or region also goes in `cluster.yaml` (`metadata.name`, `metadata.region`); `create` stops if the name there differs from `CLUSTER`. Another domain also needs editing in `booth_settings.py`, `agent.yaml`, `platform.yaml`, `container/docker-compose.yml`, `scripts/connect_agent.sh`, `scripts/open_screens.sh`, and `scripts/platform_login.sh`.
-
-## 2. Create the cluster and deploy the agent
-
-```bash
-deploy/eks/cluster.sh create
-```
-
-It creates the cluster, prepares it, installs Agent Toolkit, and builds and deploys the agent ([each step](reference.md#what-create-does)). It takes about 1.5 hours, most of it model downloads, and the nodes are billed from the start. Every step checks what is already there: if one fails, fix the cause and run `create` again.
-
-Expected, at the end:
-
-```text
-platform-admin password: <24 characters>
-...
-== On the booth PC, from the repository, run
-  git pull && scripts/connect_agent.sh <load-balancer-name> <agent-token>
-```
-
-Keep that last line for step 3. If `create` also printed `updated deploy/eks/gateway-ca.pem`, the cluster has a new root CA. Commit and push it, so the booth PC gets it with `git pull`:
-
-```bash
-git add deploy/eks/gateway-ca.pem && git commit -m "gateway-ca.pem for the new cluster" && git push
-```
-
-Check it:
-
-```bash
-deploy/eks/cluster.sh status
-```
-
-Expected: under **Services the booth needs**, `ok` for `blackjack-booth`, `litellm`, `llm-inference`, `keycloak`, `langfuse`, and `istio-system`.
-
-## 3. Start the booth and connect it
-
-On the booth PC, an Ubuntu computer with Docker (with Docker Compose), git, access to this repository, and a USB camera. Its network must allow outbound HTTPS to the cluster's load balancer; the Intel network blocks it.
-
-```bash
-git clone https://github.com/ezelanza/agent-blackjack-booth.git
-cd agent-blackjack-booth
-./booth.sh start
-```
-
-The first start builds the container: it downloads about 2.5 GB and takes a few minutes. Then run the line from step 2. To print it again, run `deploy/eks/cluster.sh connect` on the Mac.
-
-```bash
-git pull && scripts/connect_agent.sh <load-balancer-name> <agent-token>
-```
-
-Expected: `Connected.` The script writes the agent's address, token, and the cluster's CA into the booth's settings ([what it writes](reference.md#what-connect_agentsh-writes)) and restarts the booth. With Chrome or Chromium installed, the restart opens one window with the game, LiteLLM, and Langfuse, and prints the `platform-admin` login for LiteLLM and Langfuse.
-
-Open <http://localhost:8000/play>. After Ace's next turn, **Agent platform** shows a green dot, **Move chosen by: the model**, the agent's pod, and the model that answered.
-
-Next: set up the real table with [docs/install.md](../../docs/install.md).
 
 ## Stop and start
 
@@ -102,7 +74,7 @@ The cluster runs only for booth days. The day's routine, with the booth PC: [doc
 deploy/eks/cluster.sh down     # stop the nodes, about 15 minutes to drain
 deploy/eks/cluster.sh up       # start them again, about 30 minutes
 deploy/eks/cluster.sh status   # nodes, and the services the booth needs
-deploy/eks/cluster.sh connect  # print the booth PC's connect line; refresh gateway-ca.pem
+deploy/eks/cluster.sh connect  # print the booth PC's one-line connect
 deploy/eks/cluster.sh install  # rerun the install, after a settings change, with the nodes running
 deploy/eks/cluster.sh tidy     # remove duplicate models, restart the agent, warm the models and the agent
 deploy/eks/cluster.sh agent    # after a code change: build, push, and deploy the image named in agent.yaml
@@ -154,7 +126,9 @@ After a reboot or a long sleep, run `deploy/eks/demo.sh start` again. It opens t
 
 | Problem | Fix |
 |---|---|
-| `Missing on this machine: …` | Install the tools it names (`brew install …`), then run the command again. |
+| `Missing on this machine: …` | Homebrew is not installed, or could not install them. Install the tools it names, then run the command again. |
+| `Not signed in to AWS` | Sign in with `aws configure`, or `aws configure sso` and `aws sso login`, then run the command again. |
+| `connect_agent.sh`: `the CA in the line is not a certificate` | Part of the line was lost when copying. Run `deploy/eks/cluster.sh connect` on the Mac and copy the whole line. |
 | `deploy/eks/cluster.yaml names the cluster …, but CLUSTER is …` | Set `CLUSTER` to the name in `cluster.yaml`, or edit `cluster.yaml`. |
 | `The cluster has no nodes: it is stopped` | The cluster exists and is stopped. Run `deploy/eks/cluster.sh up`. |
 | `No kubectl context for cluster blackjack-booth in us-east-1` | Run `aws eks update-kubeconfig --name blackjack-booth --region us-east-1`, or set `KUBE_CONTEXT`. |

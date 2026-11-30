@@ -36,8 +36,7 @@ Mac: `deploy/eks/cluster.sh status`. Under **Nodes**, three nodes `Ready` means 
 | Symptom | Run |
 |---|---|
 | `/play` **Move chosen by** says **booth (local math)**, red dot on **Agent platform** | Mac: `deploy/eks/cluster.sh status`. Nodes stopped: `up` (ask first). `NOT READY`: `up` again. All `ok`: `deploy/eks/cluster.sh connect`, then the user runs the printed line on the booth PC. |
-| `./booth.sh check`: `agent: not connected` | Mac: `deploy/eks/cluster.sh connect`; the user runs `git pull && scripts/connect_agent.sh <lb> <token>` on the booth PC. |
-| `connect` printed `updated deploy/eks/gateway-ca.pem` | Commit and push the file, then the booth PC's `git pull` gets it. |
+| `./booth.sh check`: `agent: not connected` | Mac: `deploy/eks/cluster.sh connect`; the user pastes the one line it prints on the booth PC. |
 | **Model: not used** (`LLM unavailable: APITimeoutError`) after a start | Mac: `deploy/eks/cluster.sh tidy`. |
 | `connect_agent.sh`: `no answer from … on port 443` | The booth PC's network blocks the load balancer (the Intel network does), or the cluster is stopped. Check `status`; on the Intel network use `deploy/eks/demo.sh start` on a Mac (see docs/booth-day.md). |
 | Login prints `Keycloak refuses it` | Mac: `deploy/eks/cluster.sh admin-password`. |

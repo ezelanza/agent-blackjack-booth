@@ -6,7 +6,7 @@ What `cluster.sh`, `demo.sh`, and `connect_agent.sh` do on the booth's EKS clust
 
 `deploy/eks/cluster.sh create`, in order. Each step checks what is already there and skips it, so `create` is safe to rerun after a failure.
 
-1. Signs in to AWS if needed (`aws sso login`, with `AWS_PROFILE`).
+1. Installs any missing command-line tool with Homebrew. Signs in to AWS if needed: `aws sso login` for an SSO profile, otherwise it asks you to sign in. Asks for the Hugging Face token if there is none, and saves it in `~/.blackjack-demo/hf_token`.
 2. Checks that `cluster.yaml` names the cluster `CLUSTER`, and stops if not.
 3. Creates the cluster with `eksctl create cluster -f deploy/eks/cluster.yaml` if it does not exist, in 15 to 20 minutes: two `m8i.8xlarge` nodes labeled `workload-class=inference` and one `m8i.2xlarge` labeled `platform`. Adds the kubectl context with `aws eks update-kubeconfig` if there is none. Stops if the cluster has no nodes: a stopped cluster starts with `up`.
 4. Waits up to 20 minutes for three nodes `Ready`, the gateway node among them.
@@ -80,20 +80,20 @@ It builds one image per version (no provenance or SBOM attestation) and keeps th
 
 - The load balancer: the hostname of the `eg-gateway` Service in `envoy-gateway-system`.
 - The agent's token, from `~/.blackjack-agent-token`.
-- The cluster's root CA, from Toolkit Manager's `env/local/logs/toolkit-manager-ca.crt` (`ai-solutions-ca.crt` in installs from before the rename). When it differs from `deploy/eks/gateway-ca.pem`, it replaces that file and says to commit and push it.
+- The cluster's root CA, from Toolkit Manager's `env/local/logs/toolkit-manager-ca.crt` (`ai-solutions-ca.crt` in installs from before the rename). It copies it to `deploy/eks/gateway-ca.pem` on the Mac, for `demo.sh`.
 
-It then prints `git pull && scripts/connect_agent.sh <load-balancer> <token>` for the booth PC.
+It then prints one line for the booth PC: clone the repository if it is not there, `git pull`, and `scripts/connect_agent.sh <load-balancer> <token> <ca>`, with the CA compressed into the line (gzip, base64), so nothing is copied or committed.
 
 ## What connect_agent.sh writes
 
-`scripts/connect_agent.sh [load-balancer] [token]` resolves the load balancer, checks the agent's `/healthz` and the token, writes the settings below, restarts the booth, and tests the link. Without a token it asks for one, after trying the one in `.env`. Without a load balancer it uses the example cluster's (`AGENT_LB` also sets it); `deploy/eks/gateway-ca.pem` in the repository is the example cluster's CA until `connect` replaces it.
+`scripts/connect_agent.sh [load-balancer] [token] [ca]` resolves the load balancer, checks the agent's `/healthz` and the token, writes the settings below, starts the booth (or restarts it, when it runs), and tests the link. Without a token it asks for one, after trying the one in `.env`. Without a load balancer it uses the example cluster's (`AGENT_LB` also sets it); without a CA it uses `deploy/eks/gateway-ca.pem` in the repository, the example cluster's.
 
 | Setting | Value | Why |
 |---|---|---|
 | `AGENT_URL` in `.env` | `https://agent.blackjack.example.com` | The agent's route on the gateway |
 | `AGENT_TOKEN` in `.env` | The agent's token | The agent refuses requests without it |
 | `AGENT_HOST`, `AGENT_HOST_IP` in `.env` | `agent.blackjack.example.com`, the load balancer's IP | `container/docker-compose.yml` maps that name to that IP inside the container (`extra_hosts`). A container does not read the computer's `/etc/hosts`. |
-| `agent.ca_bundle` in `booth-data/config.yaml` | `gateway.pem`, a copy of `deploy/eks/gateway-ca.pem` | The gateway's certificate is signed by the cluster's own root CA |
+| `agent.ca_bundle` in `booth-data/config.yaml` | `gateway.pem`, the CA from the line (or `deploy/eks/gateway-ca.pem`) | The gateway's certificate is signed by the cluster's own root CA |
 
 ## What up does
 

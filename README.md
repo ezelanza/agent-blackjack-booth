@@ -10,8 +10,8 @@ Four parts, in this order. The agent comes first, so the booth has something to 
 
 | Part | Where it runs | Guide |
 |---|---|---|
-| 1. Deploy the agent on AWS: prerequisites, then `deploy/eks/cluster.sh create` | A Mac with AWS access | [deploy/eks/README.md](deploy/eks/README.md) |
-| 2. Start the booth and connect it to the agent: `./booth.sh start`, then the line `cluster.sh connect` prints | The booth PC: Ubuntu, Docker, a USB camera | [deploy/eks/README.md, step 3](deploy/eks/README.md#3-start-the-booth-and-connect-it) |
+| 1. Deploy the agent on AWS: one command, `deploy/eks/cluster.sh create` | A Mac (macOS, Homebrew, Docker Desktop) signed in to AWS | [deploy/eks/README.md](deploy/eks/README.md) |
+| 2. Start the booth and connect it to the agent: paste the one line `create` prints | The booth PC: Ubuntu, Docker, git, a USB camera | [deploy/eks/README.md, step 2](deploy/eks/README.md#2-start-the-booth-and-connect-it) |
 | 3. Set up the real table: camera zones, card detection, the detectors for your deck and turn marker | The booth PC | [docs/install.md](docs/install.md) |
 | 4. Run the booth on the day: start the cluster, check, open, shut down | The Mac and the booth PC | [docs/booth-day.md](docs/booth-day.md) |
 

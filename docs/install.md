@@ -4,7 +4,7 @@ The booth reads every card from an overhead camera, so before visitors play, the
 
 Before you start:
 
-- The booth runs on the booth PC and is connected to the agent: [deploy/eks/README.md](../deploy/eks/README.md), step 3.
+- The booth runs on the booth PC and is connected to the agent: [deploy/eks/README.md](../deploy/eks/README.md), step 2.
 - A camera is above the table and the container gets its picture: [Cameras and the container](#cameras-and-the-container).
 - The pages below open on the booth PC at `http://localhost:8000`, or from another device at `http://<booth-pc>:8000`.
 
