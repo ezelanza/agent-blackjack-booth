@@ -10,7 +10,7 @@ for item in cards.pt cards_openvino_model; do
   fi
 done
 if [ ! -f "$BOOTH_HOME/config.yaml" ]; then
-  cp /app/config.example.yaml "$BOOTH_HOME/config.yaml"
+  cp /app/container/config.example.yaml "$BOOTH_HOME/config.yaml"
   echo "Created $BOOTH_HOME/config.yaml from the example. Edit it on the host and restart the container."
 fi
 exec "$@"

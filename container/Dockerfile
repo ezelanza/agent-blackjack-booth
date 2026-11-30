@@ -1,7 +1,7 @@
 # The booth: table state, screens, camera, detection, and the simulated table.
 # The agent is not in this image. Point the booth at it with AGENT_URL.
 #
-#   docker compose up --build        (see docker-compose.yml)
+#   ./booth.sh start                 (builds it with container/docker-compose.yml)
 #
 # Everything the booth reads or writes is in /data: config.yaml, zones.yaml,
 # models/, datasets/. Mount a host folder there so it survives the container.
@@ -18,11 +18,12 @@ WORKDIR /app
 # several GB of GPU libraries that the booth does not use: detection runs on OpenVINO.
 RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
-COPY pyproject.toml README.md config.example.yaml ./
+COPY pyproject.toml README.md ./
+COPY container/config.example.yaml ./container/
 COPY booth ./booth
 COPY scripts ./scripts
 RUN pip install --no-cache-dir ".[vision,memory]"
-COPY deploy/booth-entrypoint.sh /usr/local/bin/booth-entrypoint
+COPY container/entrypoint.sh /usr/local/bin/booth-entrypoint
 
 # The card detector, from Hugging Face (pinned and checksummed). Copied into
 # /data/models on the first start, where /train can replace it.

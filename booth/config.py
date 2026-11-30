@@ -21,10 +21,10 @@ def find_config() -> Path:
     """``BOOTH_CONFIG``, else ``config.yaml`` here or in ``BOOTH_HOME``, else the example."""
     if os.getenv("BOOTH_CONFIG"):
         return Path(os.environ["BOOTH_CONFIG"]).resolve()
-    for path in (Path("config.yaml"), HOME / "config.yaml", REPO / "config.example.yaml"):
+    for path in (Path("config.yaml"), HOME / "config.yaml", REPO / "container" / "config.example.yaml"):
         if path.exists():
             return path.resolve()
-    raise FileNotFoundError("no config.yaml: copy config.example.yaml to config.yaml")
+    raise FileNotFoundError("no config.yaml: copy container/config.example.yaml to config.yaml")
 
 
 def load_config() -> dict[str, Any]:

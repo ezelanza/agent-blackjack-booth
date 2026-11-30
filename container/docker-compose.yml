@@ -1,11 +1,14 @@
 # The booth in a container. Start it with ./booth.sh start (see booth.sh).
 #
 # Then open http://localhost:8000: the home page links to every page.
-# The booth's files are in ./booth-data on this computer: config.yaml (created
+# booth.sh runs compose from the repository root (--project-directory .), so the
+# paths below are from the root. The booth's files are in booth-data/ there: config.yaml (created
 # on first start), zones.yaml, models/, datasets/.
 services:
   booth:
-    build: .
+    build:
+      context: .
+      dockerfile: container/Dockerfile
     image: agent-blackjack-booth:latest
     ports:
       - "8000:8000"

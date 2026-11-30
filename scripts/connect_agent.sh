@@ -10,7 +10,7 @@
 # Run it again any time; it keeps a token that still works.
 #
 # load-balancer  the gateway's load balancer, a DNS name or an IP. Default: the
-#                one in deploy/eks/README.md. AGENT_LB also sets it.
+#                example cluster's. AGENT_LB also sets it.
 # token          the agent's token, from ~/.blackjack-agent-token on the Mac.
 set -e
 cd "$(dirname "$0")/.."
@@ -89,7 +89,7 @@ if ! [ -w booth-data ] || { [ -e booth-data/config.yaml ] && ! [ -w booth-data/c
   SUDO=sudo
 fi
 $SUDO cp "$CA" booth-data/gateway.pem
-[ -f booth-data/config.yaml ] || $SUDO cp config.example.yaml booth-data/config.yaml
+[ -f booth-data/config.yaml ] || $SUDO cp container/config.example.yaml booth-data/config.yaml
 sed -e 's/^\(  ca_bundle:\) *[^#]*/\1 gateway.pem            /' booth-data/config.yaml | $SUDO tee booth-data/config.yaml.new >/dev/null
 $SUDO mv booth-data/config.yaml.new booth-data/config.yaml
 grep -n '^  ca_bundle:' booth-data/config.yaml

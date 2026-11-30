@@ -17,11 +17,12 @@
 set -e
 cd "$(dirname "$0")"
 
-# One compose file. The camera, when there is one, goes in through CAMERA_DEVICE (docker-compose.yml).
+# The container is defined in container/ (Dockerfile, docker-compose.yml). The project directory stays
+# the repository root, so .env and booth-data/ are found here. The camera goes in through CAMERA_DEVICE.
 compose() {
   camera="${CAMERA_DEVICE:-$(ls /dev/video* 2>/dev/null | head -n 1)}"
   if [ -n "$camera" ]; then export CAMERA_DEVICE="$camera"; fi
-  docker compose "$@"
+  docker compose -f container/docker-compose.yml --project-directory . "$@"
 }
 
 # Once: a config.yaml from before 2026-11-19 starts on the simulated table. Start on the real one;
