@@ -27,7 +27,6 @@ if [ -n "$missing" ] && command -v brew >/dev/null; then
   missing=$(for t in aws eksctl kubectl helm jq; do command -v "$t" >/dev/null || printf ' %s' "$t"; done)
 fi
 [ -z "$missing" ] || { echo "Missing on this machine:$missing. Install them, then run again." >&2; exit 1; }
-command -v docker >/dev/null || { echo "Docker is missing. Install Docker Desktop (https://www.docker.com/products/docker-desktop/), then run again." >&2; exit 1; }
 # AWS sign-in: AWS_PROFILE when set. Otherwise the owner's SSO profile when this machine has it, else
 # the default credentials (aws configure). On the Booth Ops instance (USE_INSTANCE_ROLE=1): its IAM role.
 OWNER_PROFILE=AWSAdministratorAccess-902415107800
@@ -253,6 +252,7 @@ tm_patches() {
 
 # The install runs in the Toolkit Manager container, so Docker Desktop must be running.
 docker_up() {
+  command -v docker >/dev/null || { echo "Docker is missing. Install Docker Desktop (https://www.docker.com/products/docker-desktop/), then run again." >&2; exit 1; }
   docker info >/dev/null 2>&1 && return
   say "Start Docker Desktop"
   if [ "$(uname)" = Darwin ]; then open -a Docker; else sudo systemctl start docker; fi
