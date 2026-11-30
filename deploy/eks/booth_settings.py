@@ -12,7 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-# file -> top-level key -> value, as YAML text. Why each one: deploy/eks/README.md, "What cluster.sh install sets, and why".
+# file -> top-level key -> value, as YAML text. Why each one: deploy/eks/reference.md, "What install sets, and why".
 SETTINGS = {
     "global_config.yaml": {
         "existing_kubernetes": '"/work/eks-kubeconfig"',

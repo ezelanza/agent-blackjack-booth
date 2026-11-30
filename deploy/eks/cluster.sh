@@ -24,7 +24,7 @@ cd "$(dirname "$0")/../.."
 if [ -n "${USE_INSTANCE_ROLE:-}" ]; then unset AWS_PROFILE; else export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}; fi
 export AWS_REGION=${CLUSTER_REGION:-us-east-1}   # the cluster's region, whatever the shell sets
 CLUSTER=${CLUSTER:-blackjack-booth}
-# The tools the README's prerequisites list; say which are missing before any step starts.
+# The tools deploy/eks/README.md's prerequisites list; say which are missing before any step starts.
 missing=$(for t in aws eksctl kubectl helm jq; do command -v "$t" >/dev/null || printf ' %s' "$t"; done)
 [ -z "$missing" ] || { echo "Missing on this machine:$missing. Install them (macOS: brew install$missing), then run again." >&2; exit 1; }
 # The kubectl context eksctl (or `aws eks update-kubeconfig`) made for this cluster; KUBE_CONTEXT overrides.
@@ -225,19 +225,7 @@ tm_patches() {
 }
 
 # The install runs in the Toolkit Manager container, so Docker Desktop must be running.
-docker_# New nodes have new names. Envoy Gateway runs only on a node labeled control-plane, and the
-# taint keeps model pods and the NRI CPU policy off the small gateway node (README, "Stop and start").
-gateway_node() {
-  say "Label and taint the gateway node"
-  local gw
-  gw=$(k get nodes -l workload-class=platform -o jsonpath='{.items[0].metadata.name}')
-  k label node "$gw" node-role.kubernetes.io/control-plane="" --overwrite
-  k taint node "$gw" node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
-  k delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons \
-    --field-selector spec.nodeName="$gw" --ignore-not-found
-}
-
-up() {
+docker_up() {
   docker info >/dev/null 2>&1 && return
   say "Start Docker Desktop"
   if [ "$(uname)" = Darwin ]; then open -a Docker; else sudo systemctl start docker; fi
@@ -257,6 +245,18 @@ wait_for_nodes() {
   done
   echo "The nodes did not become ready in 20 minutes. Check the node groups in the EKS console." >&2
   exit 1
+}
+
+# New nodes have new names. Envoy Gateway runs only on a node labeled control-plane, and the
+# taint keeps model pods and the NRI CPU policy off the small gateway node (deploy/eks/reference.md, "What up does").
+gateway_node() {
+  say "Label and taint the gateway node"
+  local gw
+  gw=$(k get nodes -l workload-class=platform -o jsonpath='{.items[0].metadata.name}')
+  k label node "$gw" node-role.kubernetes.io/control-plane="" --overwrite
+  k taint node "$gw" node-role.kubernetes.io/control-plane=:NoSchedule --overwrite
+  k delete pod -n kube-system -l app.kubernetes.io/name=nri-resource-policy-balloons \
+    --field-selector spec.nodeName="$gw" --ignore-not-found
 }
 
 up() {

@@ -39,7 +39,7 @@ managedNodeGroups:
   # Platform gateway node. Toolkit Manager runs the Envoy gateway only on
   # control-plane nodes and keeps models off them; EKS hides its control plane,
   # so this node stands in for one. After it joins, label and taint it
-  # (README, step 2).
+  # (cluster.sh create and up do it).
   - name: gateway
     instanceType: m8i.2xlarge    # 8 vCPU, 32 GiB
     desiredCapacity: 1

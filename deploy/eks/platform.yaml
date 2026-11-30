@@ -1,5 +1,6 @@
 # Cluster resources Toolkit Manager expects before it installs on EKS.
-# Replace EFS_FILE_SYSTEM_ID with the file system from README step 2:
+# cluster.sh create applies it (deploy/eks/reference.md, "What create does"). By hand, replace
+# EFS_FILE_SYSTEM_ID with the EFS file system ID:
 #   sed "s/EFS_FILE_SYSTEM_ID/$EFS_ID/" deploy/eks/platform.yaml | kubectl apply -f -
 #   kubectl rollout restart deployment/coredns -n kube-system
 ---

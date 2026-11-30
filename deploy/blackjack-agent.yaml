@@ -1,5 +1,5 @@
 # Agent service on the Intel Agent Toolkit cluster.
-# Create the secret first (see README, "Deploy the agent to Agent Toolkit"), then:
+# Create the secret first (deploy/eks/reference.md, "What create does", step 10), then:
 #   kubectl apply -f deploy/blackjack-agent.yaml
 apiVersion: v1
 kind: Namespace

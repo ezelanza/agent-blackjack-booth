@@ -1,6 +1,7 @@
 # Agent service on the EKS cluster. Same service as deploy/blackjack-agent.yaml,
 # set up for this cluster: LiteLLM in namespace litellm, Envoy Gateway in front,
-# and the Istio ambient mesh. Create the secret first (deploy/eks/README.md, step 4), then:
+# and the Istio ambient mesh. cluster.sh create makes the secret first (deploy/eks/reference.md,
+# "What create does"); cluster.sh agent applies it. By hand:
 #   sed "s/ACCOUNT_ID/$(aws sts get-caller-identity --query Account --output text)/" \
 #     deploy/eks/agent.yaml | kubectl apply -f -
 apiVersion: v1
