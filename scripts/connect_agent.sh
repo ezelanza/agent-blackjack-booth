@@ -1,7 +1,7 @@
 #!/bin/sh
 # Connect the booth on this computer to the agent on the EKS cluster, then test it.
 #
-#   scripts/connect_agent.sh [load-balancer] [token]
+#   scripts/connect_agent.sh [load-balancer] [token] [ca]
 #
 # deploy/eks/cluster.sh connect, on the Mac, prints this command with both filled in.
 # Run it from the repository on the booth PC, on a network that allows outbound
@@ -12,12 +12,19 @@
 # load-balancer  the gateway's load balancer, a DNS name or an IP. Default: the
 #                example cluster's. AGENT_LB also sets it.
 # token          the agent's token, from ~/.blackjack-agent-token on the Mac.
+# ca             the cluster's root CA, gzip + base64, as cluster.sh connect prints it.
+#                Default: deploy/eks/gateway-ca.pem in the repository.
 set -e
 cd "$(dirname "$0")/.."
 
 HOST=agent.blackjack.example.com
 LB=${1:-${AGENT_LB:-k8s-envoygat-envoyenv-a704bcf08d-5161e836280d3cd6.elb.us-east-1.amazonaws.com}}
 CA=deploy/eks/gateway-ca.pem
+if [ -n "${3:-}" ]; then
+  CA=$(mktemp)
+  printf '%s' "$3" | base64 -d 2>/dev/null | gunzip > "$CA" 2>/dev/null && grep -q 'BEGIN CERTIFICATE' "$CA" \
+    || { printf '\n\033[31mStopped: the CA in the line is not a certificate. Copy the whole line cluster.sh connect prints.\033[0m\n'; exit 1; }
+fi
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31mStopped: %s\033[0m\n' "$*"; exit 1; }
 
@@ -94,8 +101,12 @@ sed -e 's/^\(  ca_bundle:\) *[^#]*/\1 gateway.pem            /' booth-data/confi
 $SUDO mv booth-data/config.yaml.new booth-data/config.yaml
 grep -n '^  ca_bundle:' booth-data/config.yaml
 
-say "6/6 Restart the booth and test the link"
-./booth.sh restart
+say "6/6 Start the booth and test the link"
+if docker compose -f container/docker-compose.yml --project-directory . ps -q booth 2>/dev/null | grep -q .; then
+  ./booth.sh restart
+else
+  ./booth.sh start   # the first start builds the container: a few minutes
+fi
 printf 'Waiting for the booth'
 for _ in $(seq 1 60); do
   curl -s -o /dev/null http://localhost:8000/api/state && break

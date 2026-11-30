@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start, stop, and check the booth's EKS cluster. Runs on the Mac.
+# Start, stop, and check the booth's EKS cluster. Runs on macOS (Homebrew, Docker Desktop).
 #
 #   deploy/eks/cluster.sh create   a new cluster, from nothing to a deployed agent (about 1.5 hours); safe to rerun
 #   deploy/eks/cluster.sh connect  print the command that connects the booth PC to the agent
@@ -19,14 +19,23 @@
 # to repeat, so if a step fails, fix the cause and run the same command again.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-# On the Mac: the SSO profile. On the Booth Ops instance (USE_INSTANCE_ROLE=1): its IAM role, which
-# never signs out, so no profile.
-if [ -n "${USE_INSTANCE_ROLE:-}" ]; then unset AWS_PROFILE; else export AWS_PROFILE=${AWS_PROFILE:-AWSAdministratorAccess-902415107800}; fi
+# The command-line tools. Missing ones are installed with Homebrew when it is there; otherwise named.
+missing=$(for t in aws eksctl kubectl helm jq; do command -v "$t" >/dev/null || printf ' %s' "$t"; done)
+if [ -n "$missing" ] && command -v brew >/dev/null; then
+  printf '\n\033[1m== Install%s with Homebrew\033[0m\n' "$missing"
+  brew install $(for t in $missing; do [ "$t" = aws ] && echo awscli || echo "$t"; done)
+  missing=$(for t in aws eksctl kubectl helm jq; do command -v "$t" >/dev/null || printf ' %s' "$t"; done)
+fi
+[ -z "$missing" ] || { echo "Missing on this machine:$missing. Install them, then run again." >&2; exit 1; }
+command -v docker >/dev/null || { echo "Docker is missing. Install Docker Desktop (https://www.docker.com/products/docker-desktop/), then run again." >&2; exit 1; }
+# AWS sign-in: AWS_PROFILE when set. Otherwise the owner's SSO profile when this machine has it, else
+# the default credentials (aws configure). On the Booth Ops instance (USE_INSTANCE_ROLE=1): its IAM role.
+OWNER_PROFILE=AWSAdministratorAccess-902415107800
+if [ -n "${USE_INSTANCE_ROLE:-}" ]; then unset AWS_PROFILE
+elif [ -z "${AWS_PROFILE:-}" ] && aws configure list-profiles 2>/dev/null | grep -qx "$OWNER_PROFILE"; then export AWS_PROFILE=$OWNER_PROFILE
+fi
 export AWS_REGION=${CLUSTER_REGION:-us-east-1}   # the cluster's region, whatever the shell sets
 CLUSTER=${CLUSTER:-blackjack-booth}
-# The tools deploy/eks/README.md's prerequisites list; say which are missing before any step starts.
-missing=$(for t in aws eksctl kubectl helm jq; do command -v "$t" >/dev/null || printf ' %s' "$t"; done)
-[ -z "$missing" ] || { echo "Missing on this machine:$missing. Install them (macOS: brew install$missing), then run again." >&2; exit 1; }
 # The kubectl context eksctl (or `aws eks update-kubeconfig`) made for this cluster; KUBE_CONTEXT overrides.
 kube_context() {
   kubectl config get-contexts -o name 2>/dev/null \
@@ -160,8 +169,26 @@ say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
 login() {
   aws sts get-caller-identity >/dev/null 2>&1 && return
-  say "Sign in to AWS (a browser window opens)"
-  aws sso login
+  if [ -n "${AWS_PROFILE:-}" ] && { aws configure get sso_session >/dev/null 2>&1 || aws configure get sso_start_url >/dev/null 2>&1; }; then
+    say "Sign in to AWS (a browser window opens)"
+    aws sso login && return
+  fi
+  echo "Not signed in to AWS. Sign in first (aws configure, or aws configure sso), then run this again." >&2
+  exit 1
+}
+
+# The Hugging Face token, for the gated Llama model. Asked once, saved in ~/.blackjack-demo/hf_token.
+hf_token() {
+  [ -n "$HF_TOKEN" ] && return
+  [ -t 0 ] || { echo "No Hugging Face token: set HF_TOKEN or save it in ~/.blackjack-demo/hf_token." >&2; exit 1; }
+  echo "A Hugging Face token with access to meta-llama/Llama-3.1-8B-Instruct is needed"
+  echo "(request access on https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct, token on https://huggingface.co/settings/tokens)."
+  read -rsp "Hugging Face token: " HF_TOKEN; echo
+  [ -n "$HF_TOKEN" ] || { echo "No token typed." >&2; exit 1; }
+  mkdir -p "$HOME/.blackjack-demo"
+  (umask 077; echo "$HF_TOKEN" > "$HOME/.blackjack-demo/hf_token")
+  export HF_TOKEN
+  echo "  saved in ~/.blackjack-demo/hf_token"
 }
 
 # The two model nodes get the labels booth/model-slot=a and =b, which the models require
@@ -561,6 +588,7 @@ agent_secret() {
 
 create() {
   login
+  hf_token
   local name
   name=$(sed -n 's/^  name: //p' deploy/eks/cluster.yaml | head -1)
   [ "$name" = "$CLUSTER" ] || { echo "deploy/eks/cluster.yaml names the cluster $name, but CLUSTER is $CLUSTER. Make them match." >&2; exit 1; }
@@ -598,16 +626,17 @@ connect() {
   TM_DIR=${TM_DIR:-$(tm_checkout)}
   ca_new=$(mktemp)
   docker exec -w "$TM_DIR" "$TM" sh -c 'cat env/local/logs/toolkit-manager-ca.crt 2>/dev/null || cat env/local/logs/ai-solutions-ca.crt' > "$ca_new"
-  say "The cluster's root CA"
-  if cmp -s "$ca_new" deploy/eks/gateway-ca.pem; then
-    echo "  deploy/eks/gateway-ca.pem is current"
-    rm -f "$ca_new"
-  else
-    mv "$ca_new" deploy/eks/gateway-ca.pem
-    echo "  updated deploy/eks/gateway-ca.pem. Commit and push it, so the booth PC gets it with git pull."
-  fi
-  say "On the booth PC, from the repository, run"
-  echo "  git pull && scripts/connect_agent.sh $lb $token"
+  # The CA goes in the line itself (gzip + base64, one word), so nothing is copied or committed.
+  local ca repo dir
+  ca=$(gzip -9c "$ca_new" | base64 | tr -d '\n')
+  cp "$ca_new" deploy/eks/gateway-ca.pem; rm -f "$ca_new"   # the Mac's copy, for demo.sh
+  repo=$(git remote get-url origin 2>/dev/null | sed 's#^git@github.com:#https://github.com/#')
+  dir=$(basename "${repo%.git}")
+  say "On the booth PC (Ubuntu with Docker and git), paste this one line"
+  echo
+  echo "[ -d $dir ] || git clone $repo; cd $dir && git pull && scripts/connect_agent.sh $lb $token $ca"
+  echo
+  echo "It gets the code, starts the booth (the first build takes a few minutes), and connects it to the agent."
 }
 
 case "${1:-}" in
