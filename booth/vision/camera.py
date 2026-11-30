@@ -186,7 +186,7 @@ class OverheadCamera(threading.Thread):
             detections = list(self.detections)
         if annotated:
             _draw(frame, zones, detections, self.threshold, cv2)
-        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 95])  # the pages only; detection reads the raw frame
         return buf.tobytes() if ok else None
 
 

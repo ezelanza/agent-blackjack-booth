@@ -2,6 +2,10 @@
 
 Changes to the booth and the agent, newest first. Agent versions are the image tags in `deploy/eks/agent.yaml`.
 
+## 2026-11-30
+
+- **Sharper camera picture on the pages.** `/camera` and `/train` send the camera frame as JPEG at quality 95 (was 80). Detection is unchanged: it reads the raw frame.
+
 ## 2026-11-28 (agent 0.3.12)
 
 - **Ace stops welcoming back visitors who never left.** It said "great to see you again" to anyone who had played a round today, about every other turn. Now it welcomes a visitor back only after a break (last round more than 10 minutes ago, `COME_BACK_S` in `booth/agent/memory.py`), once per return, and the prompt tells the model not to say it otherwise.
