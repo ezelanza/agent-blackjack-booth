@@ -287,6 +287,7 @@ class Table:
     def observe(self, obs: Observation) -> None:
         self.warnings = [f"{c.name} is between zones. Move it fully into a player's spot or the dealer's spot."
                          for c in obs.loose]
+        self._reread(obs)
         seen = obs.all_cards()
         for c in {c for c in seen if seen.count(c) > 1}:
             self._alert(f"The camera reads {c.name} in two places, but the deck has one {c.name}. Check those cards.")
@@ -308,6 +309,27 @@ class Table:
         handler(obs)
         if self.phase == "playing" and not on_agent:
             self.marker_off_in_play = True
+
+    def _reread(self, obs: Observation) -> None:
+        """The camera changed its mind about a card (6H read as 6D): same zone, no more cards than the
+        table already holds there, one known card gone and one new card in its place. That is the same
+        card read again, not a new one: swap it in the hand (and the count), whatever the phase.
+        Only the dealer's spot: in a fanned seat hand a new card can cover the corner of the card under
+        it, and swapping there would turn a real "one more" into a re-read."""
+        zones = [(self.dealer, obs.dealer)]
+        known_anywhere = set(self.dealer) | {c for s in self.in_round() for c in s.hand.cards}
+        for held, now in zones:
+            if not held or len(now) > len(held):
+                continue
+            gone = [c for c in held if c not in now]
+            new = [c for c in now if c not in known_anywhere]
+            for old, card in zip(gone, new):
+                held[held.index(old)] = card
+                self.on_table.discard(old)
+                self.on_table.add(card)
+                self.count.unsee(old)
+                self.count.see(card)
+                self._event(None, "camera re-read", card=str(card), was=str(old))
 
     def _new_cards(self, obs: Observation) -> list[tuple[int | str, Card]]:
         """Cards not seen in this round yet, as (seat or "dealer", card), in turn order."""

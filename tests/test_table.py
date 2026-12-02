@@ -477,3 +477,14 @@ def test_a_card_between_zones_warns_until_it_is_moved():
     assert t.public_state()["warnings"] == t.warnings
     t.observe(Observation({0: C(["Ts"])}, C(["6h"])))      # moved into the dealer's spot
     assert t.warnings == [] and t.dealer == C(["6h"]) and t.phase == "dealing"
+
+
+def test_a_dealer_card_read_again_is_swapped_not_drawn():
+    """After the deal the camera re-reads the dealer's 6H as 6D: still one dealer card, the players play on."""
+    t = table()
+    obs = deal(t, ["Ts", "6d"], ["5c", "6h"], ["9s", "7d"], "8h")
+    assert t.phase == "playing"
+    obs.dealer = C(["8d"])
+    t.observe(obs)
+    assert t.phase == "playing" and t.dealer == C(["8d"]) and not t.alerts
+    assert parse("8d") in t.count.seen and parse("8h") not in t.count.seen

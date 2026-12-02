@@ -119,3 +119,29 @@ def test_a_card_between_zones_is_read_as_loose():
     for _ in range(10):
         s.push(obs)
     assert s.observation().loose == [parse("7C")]  # a steady loose card reaches the table
+
+
+def test_one_corner_read_as_two_cards_keeps_the_stronger():
+    box = (100, 100, 140, 150)
+    obs = read_frame([Detection("6H", 0.6, 0.15, box, 0.9), Detection("6D", 0.6, 0.15, box, 0.6)], [SEAT0, DEALER])
+    assert obs.dealer == [parse("6H")]
+
+
+def test_a_card_read_again_under_another_name_replaces_it():
+    """One dealer card: 6H for a while, then the camera settles on 6D. Never two cards."""
+    s = Stabilizer(seats=[0], window=10, min_hits=7)
+    for _ in range(10):
+        s.push(Observation(dealer=[parse("6H")]))
+    for _ in range(10):
+        steady = s.push(Observation(dealer=[parse("6D")]))
+        assert len(steady.dealer) == 1
+    assert steady.dealer == [parse("6D")]
+
+
+def test_a_real_second_card_still_joins():
+    s = Stabilizer(seats=[0], window=10, min_hits=7)
+    for _ in range(10):
+        s.push(Observation(dealer=[parse("6H")]))
+    for _ in range(10):
+        steady = s.push(Observation(dealer=[parse("6H"), parse("9C")]))
+    assert steady.dealer == [parse("6H"), parse("9C")]

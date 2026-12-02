@@ -80,14 +80,36 @@ def seat_number(zone_name: str | None) -> int | None:
     return None
 
 
+def _iou(a: tuple, b: tuple) -> float:
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    inter = w * h
+    return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
+
+
+def one_name_per_spot(cards: list[Detection], overlap: float = 0.6, near: float = 0.005) -> list[Detection]:
+    """One card's corner read as two different cards in the same spot (6H and 6D on one box): keep
+    the stronger read. Boxes of different cards in a fanned hand sit side by side and overlap far less."""
+    kept: list[Detection] = []
+    for d in sorted(cards, key=lambda d: -d.conf):
+        def same_spot(k: Detection) -> bool:
+            if any(d.box) and any(k.box):
+                return _iou(d.box, k.box) >= overlap
+            return abs(k.x - d.x) < near and abs(k.y - d.y) < near
+        if not any(k.label != d.label and same_spot(k) for k in kept):
+            kept.append(d)
+    return kept
+
+
 def read_frame(detections: list[Detection], zones: list[Zone], marker_reach: float = MARKER_REACH,
                agent_seat: int | None = None, agent_marker_reach: float = AGENT_MARKER_REACH) -> Observation:
     """One frame's detections -> what is in each zone."""
     # 1. Merge boxes of the same card, and place each card in its zone.
     boxes_per_card: dict[Card, list[Detection]] = {}
-    for d in detections:
-        if kind_of(d.label) == "card":
-            boxes_per_card.setdefault(parse(d.label), []).append(d)
+    for d in one_name_per_spot([d for d in detections if kind_of(d.label) == "card"]):
+        boxes_per_card.setdefault(parse(d.label), []).append(d)
 
     cards_in_zone: dict[str, list[tuple[float, Card]]] = {}  # zone -> [(x, card)]
     for card, boxes in boxes_per_card.items():
@@ -148,7 +170,19 @@ class Stabilizer:
         """A card zone's steady cards, left to right."""
         hits = Counter(card for frame in history for card in frame)
         keep = [c for c in steady if len(history) - hits[c] < self.min_hits]  # not missing for long
-        keep += [c for c, n in hits.items() if n >= self.min_hits and c not in keep]
+        new = [c for c, n in hits.items() if n >= self.min_hits and c not in keep]
+        if new:
+            # The camera changed its mind about a card (6H, then 6D): the new name takes the old one's
+            # place instead of joining it, unless recent frames really show that many cards.
+            recent = list(history)[-self.min_hits:]
+            most = max(len(f) for f in recent)
+            latest_hits = Counter(c for f in recent for c in f)
+            while len(keep) + len(new) > most:
+                gone = [c for c in keep if c not in history[-1]]
+                if not gone:
+                    break
+                keep.remove(min(gone, key=lambda c: latest_hits[c]))
+        keep += new
         # Left to right as in the latest frame that shows them all; else the order they came in.
         full = next((f for f in reversed(history) if set(keep) <= set(f)), None)
         return tuple(sorted(keep, key=full.index)) if full else tuple(keep)
