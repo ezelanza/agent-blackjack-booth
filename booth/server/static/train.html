@@ -621,9 +621,11 @@ let oneScanDone = false;
 function drawSteps(prefix, steps, kindForFailure) {
   let now = steps.findIndex((x) => !x.done);
   if (now < 0) now = steps.length;
-  $(`${prefix}-steps`).innerHTML = steps.map((x, i) =>
+  // Redrawn only when it changes: the 2-second refresh used to replace the redo buttons under the click.
+  const list = $(`${prefix}-steps`), html = steps.map((x, i) =>
     `<li class="${i < now ? "done" : i === now ? "now" : "later"}">${i < now ? "✓ " : ""}${esc(x.title)}${i < now ? ` <button class="redo" data-redo="${i}">redo</button>` : ""}</li>`).join("");
-  document.querySelectorAll(`#${prefix}-steps [data-redo]`).forEach((b) => b.onclick = () => runStep(steps[+b.dataset.redo]));
+  if (list.dataset.html !== html) { list.innerHTML = html; list.dataset.html = html; }
+  list.querySelectorAll("[data-redo]").forEach((b) => b.onclick = () => redoStep(steps[+b.dataset.redo]));
   const main = $(`${prefix}-main`), second = $(`${prefix}-second`);
   if (second) second.hidden = true;
   if (now >= steps.length) {
@@ -642,6 +644,14 @@ function drawSteps(prefix, steps, kindForFailure) {
   main.onclick = () => runStep(x);
   if (second && x.busy) { second.hidden = false; second.textContent = `Stop ${jobWord(status.job && status.job.kind)}`; second.onclick = () => runStep({ run: stopJob }); }
   else if (second && x.second) { second.hidden = false; second.textContent = x.second.text; second.onclick = () => runStep(x.second); }
+}
+// Redo a finished step. Retaking the empty-table photo asks first: the cards must be off the table.
+async function redoStep(x) {
+  if (x.run === deckTable || x.run === emptyTable) {
+    if (!confirm("Take every card and the marker off the table first. Anything else on it can stay, but must not move afterwards. Retake the empty-table photo now?")) return;
+  }
+  say(`${x.title}: working…`);
+  await runStep(x);
 }
 let stepBusy = false;
 async function runStep(x) {
