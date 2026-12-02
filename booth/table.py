@@ -318,20 +318,17 @@ class Table:
         for where, card in self._new_cards(obs):
             self.shuffle_due = False
             if where == DEALER:
-                if self.dealer:
-                    if self._deal_over_early(card):  # a second dealer card: the players are done
-                        return
-                    self._alert("No hole card: the dealer takes one card now and draws after the players.")
-                    continue
+                # The deal can go in any order. A second dealer card ends the deal only once players
+                # already have both cards (the camera missed one); before that it was dealt early by
+                # mistake and simply stays in the dealer's hand.
+                if self.dealer and self._deal_over_early(card):
+                    return
                 self.dealer.append(card)
                 continue
             if where >= len(self.seats):
                 continue
             seat = self.seats[where]
             if not seat.hand:
-                if self.dealer:
-                    self._alert(f"{seat.name} was dealt in after the dealer's card and sits out this round.")
-                    continue
                 seat.hand = Hand()
                 self._event(seat, "is dealt in")
             if len(seat.hand.cards) >= 2:
@@ -350,7 +347,7 @@ class Table:
     def _deal_over_early(self, card: Card) -> bool:
         """The dealer draws while the screen still shows the deal (the camera missed a player's card).
         The dealer only draws after the players, so the deal and every turn are over: score what is seen."""
-        if not self.agent.hand or not self.in_round():
+        if not self.agent.hand or not any(len(s.hand.cards) >= 2 for s in self.in_round()):
             return False
         short = [s.name for s in self.in_round() if len(s.hand.cards) < 2]
         if short:

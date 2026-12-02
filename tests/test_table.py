@@ -321,6 +321,25 @@ def test_a_marker_left_on_the_agent_does_not_call_it_next_hand():
     assert t.need_agent
 
 
+def test_dealer_cards_dealt_first_by_mistake_keep_the_round():
+    """Two dealer cards before the players: no alarm, everyone plays, the dealer keeps both cards."""
+    t = table()
+    t.observe(Observation({}, C(["6h", "Td"])))
+    assert t.phase == "dealing" and not t.alerts
+    t.observe(Observation({0: C(["Ts", "9d"]), 1: C(["5c", "6c"]), 2: C(["Js", "8c"])}, C(["6h", "Td"]), marker=0))
+    assert not t.alerts and t.phase == "playing" and t.current.index == 0
+    assert all(s.hand for s in t.seats) and t.dealer == C(["6h", "Td"])
+
+
+def test_a_second_dealer_card_after_the_first_pass_stays_in_the_deal():
+    """Everyone has one card and the dealer gets two: still the deal, nobody is out."""
+    t = table()
+    t.observe(Observation({0: C(["Ts"]), 1: C(["5c"]), 2: C(["Js"])}, C(["6h", "Td"])))
+    assert t.phase == "dealing" and not t.alerts
+    t.observe(Observation({0: C(["Ts", "9d"]), 1: C(["5c", "6c"]), 2: C(["Js", "8c"])}, C(["6h", "Td"]), marker=0))
+    assert t.phase == "playing" and not t.alerts
+
+
 def test_a_second_dealer_card_ends_a_deal_the_camera_misread():
     """The camera missed Bo's second card. When the dealer draws, the players are done anyway."""
     t = table()

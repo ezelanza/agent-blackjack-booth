@@ -2,6 +2,10 @@
 
 Changes to the booth and the agent, newest first. Agent versions are the image tags in `deploy/eks/agent.yaml`.
 
+## 2026-12-02
+
+- **Dealing to the dealer too early no longer breaks the round.** Two dealer cards before the players raised "No hole card" and every player dealt after that sat out, so the round had to be restarted. Now the deal can go in any order: players can be dealt in after the dealer, and an early extra dealer card stays in the dealer's hand. A second dealer card still ends the deal when players already have both cards (the camera missed one), as before. Code: `_on_dealing` and `_deal_over_early` in `booth/table.py`.
+
 ## 2026-11-30
 
 - **Generated training photos label the suit, not just the rank.** The corner box on each generated card came from where the model boxed the scanned cards, and the model often boxes the rank alone. The new model then learned the rank and guessed the suit: a Q of hearts read as QD. The box now always reaches at least the default corner (`DEFAULT_CORNER` in `booth/training/deck.py`, top 30% of the card), rank and suit. To use it: **Generate training photos**, then **Train cards** again on `/train`.
