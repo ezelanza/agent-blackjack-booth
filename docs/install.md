@@ -62,7 +62,7 @@ Photograph each card once, flat, and let the booth make the training photos. Abo
 
 Scanning away from the booth: you can scan the cards anywhere (at home, on any surface: each card is cut out and straightened), and do the rest at the booth:
 
-1. Retake the empty-table photo on the booth's table.
+1. On the booth's table, click **Retake the empty-table photo** under the Deck (fast) buttons. It's there at every step once a photo exists, except while you're naming found cards or photos are being generated.
 2. Lay 6 to 8 cards and click **Find the cards** once, so it measures their size there (a new empty-table photo forgets the old size).
 3. Draw the zones on the **Zones** tab (step 1).
 4. Generate the training photos.

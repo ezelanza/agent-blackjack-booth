@@ -114,6 +114,7 @@
           <div id="d-found" class="found"></div>
           <button class="main" id="d-main"></button>
           <button class="secondary" id="d-second" hidden></button>
+          <button class="secondary" id="d-retake" hidden>Retake the empty-table photo</button>
         </div>
         <div class="dim" id="d-progress"></div>
         <div class="dim">How it works: you photograph each card once, flat. The booth then deals those real card
@@ -412,8 +413,11 @@ function renderDeck() {
   if (kind !== "deck" || !status) return;
   const d = status.deck, have = new Set(d.scanned), job = status.job;
   const busy = job && job.running && job.kind === "generate";
-  const main = $("d-main"), second = $("d-second");
+  const main = $("d-main"), second = $("d-second"), retake = $("d-retake");
   second.hidden = true;
+  // Always there once the table is photographed (a new mat, the camera moved), except while naming or generating.
+  retake.hidden = !d.table || !!found || busy || generating;
+  retake.onclick = deckRetake;
   if (!found) { $("d-found").innerHTML = ""; $("d-found").dataset.batch = ""; }
   const missing = ALL_CARDS.filter((c) => !have.has(c));
   if (!d.table) {
@@ -449,7 +453,7 @@ function renderDeck() {
     main.textContent = "Find the cards"; main.disabled = false; main.onclick = deckFind;
     second.hidden = false;
     if (d.scanned.length >= 40) { second.textContent = "Generate with these cards"; second.onclick = deckGenerate; }
-    else { second.textContent = "Retake the empty-table photo"; second.onclick = deckRetake; }
+    else second.hidden = true;  // the retake button is always below
   } else if (busy || generating) {
     $("d-step").textContent = "Step 3 · generating training photos";
     $("d-say").textContent = "Making about 1,200 photos of overlapped hands on your table. A few minutes; the log is under Training and its log.";
