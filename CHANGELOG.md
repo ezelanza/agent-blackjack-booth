@@ -4,6 +4,7 @@ Changes to the booth and the agent, newest first. Agent versions are the image t
 
 ## 2026-12-02
 
+- **A warning when a card falls between zones.** A card outside every zone used to be dropped without a word, so its hand looked short and the round got stuck. Now `/play` shows a yellow **⚠ 6♥ is between zones. Move it fully into a player's spot or the dealer's spot.** while the card is out, and the warning goes away once the card is back in a zone. With `vision.read_by_zone` (the default) the camera reads each zone plus a small margin, so it catches cards on a zone's edge. A card far from every zone isn't seen at all. Code: `LOOSE` in `booth/vision/reading.py`, `Table.warnings` in `booth/table.py`.
 - **Dealing to the dealer too early no longer breaks the round.** Two dealer cards before the players raised "No hole card" and every player dealt after that sat out, so the round had to be restarted. Now the deal can go in any order: players can be dealt in after the dealer, and an early extra dealer card stays in the dealer's hand. A second dealer card still ends the deal when players already have both cards (the camera missed one), as before. Code: `_on_dealing` and `_deal_over_early` in `booth/table.py`.
 
 ## 2026-11-30

@@ -120,6 +120,7 @@
     #alerts { position: absolute; left: 24px; right: 24px; bottom: 16px; z-index: 2; }
     #alerts div { margin-top: 8px; border-left: 6px solid var(--bad); background: #4a1622; padding: 10px 16px;
                   border-radius: 0 6px 6px 0; font-size: 20px; font-weight: 500; }
+    #alerts div.warn { border-left-color: #ffd100; background: #4a3d0a; }   /* live: goes away once the card is moved */
     .status #deck { border-left: 4px solid var(--line); background: rgba(255,255,255,.05); padding: 12px 16px;
                     border-radius: 0 6px 6px 0; color: var(--text); font-size: 22px; white-space: nowrap; }
     .status #deck b { font-family: var(--display); font-size: 30px; }
@@ -546,7 +547,8 @@ connect((v) => {
   call.innerHTML = c.html + (v.simulated ? `<button id="do" onclick="act()" ${c.button ? "" : "disabled"}>${esc(c.button || "")}</button>` : "");
   document.getElementById("what").textContent = (v.simulated ? v.last_action : "") || "";  // the real table's next step is in the big panel
   document.getElementById("deck").innerHTML = `<b>${s.cards_remaining}</b> cards left in the deck`;
-  document.getElementById("alerts").innerHTML = (s.alerts || []).map((a) => `<div>⚠ ${esc(a)}</div>`).join("");
+  document.getElementById("alerts").innerHTML = (s.warnings || []).map((a) => `<div class="warn">⚠ ${esc(a)}</div>`).join("")
+    + (s.alerts || []).map((a) => `<div>⚠ ${esc(a)}</div>`).join("");
   drawScore(s, v);
   drawPlayers(s);
   drawSeatPick(s, v);

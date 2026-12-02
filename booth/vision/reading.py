@@ -25,6 +25,7 @@ from .detector import Detection
 from .zones import Zone
 
 MARKER = "marker"
+LOOSE = "loose"  # cards outside every zone
 MARKER_REACH = 0.06  # how close to a zone the marker counts as on it, as a fraction of the frame width
 AGENT_MARKER_REACH = 0.3  # the agent's zone: the marker counts for it this far away, if it is the nearest zone
 
@@ -93,8 +94,7 @@ def read_frame(detections: list[Detection], zones: list[Zone], marker_reach: flo
         x = sum(b.x for b in boxes) / len(boxes)
         y = sum(b.y for b in boxes) / len(boxes)
         zone = zone_of(x, y, zones)
-        if zone:
-            cards_in_zone.setdefault(zone, []).append((x, card))
+        cards_in_zone.setdefault(zone or LOOSE, []).append((x, card))
 
     obs = Observation()
     agent_zone = f"seat{agent_seat}" if agent_seat is not None else None
@@ -108,6 +108,8 @@ def read_frame(detections: list[Detection], zones: list[Zone], marker_reach: flo
         in_order = [card for _, card in sorted(cards)]
         if zone == DEALER:
             obs.dealer = in_order
+        elif zone == LOOSE:
+            obs.loose = in_order
         elif seat_number(zone) is not None:
             obs.seats[seat_number(zone)] = in_order
     return obs
@@ -124,7 +126,7 @@ class Stabilizer:
     """
 
     def __init__(self, seats: list[int], window: int = 10, min_hits: int = 7):
-        self.keys = [DEALER, MARKER, *seats]
+        self.keys = [DEALER, MARKER, LOOSE, *seats]
         self.history = {key: deque(maxlen=window) for key in self.keys}
         self.steady: dict = {key: _empty(key) for key in self.keys}
         self.min_hits = min_hits
@@ -153,7 +155,8 @@ class Stabilizer:
 
     def observation(self) -> Observation:
         seats = {key: list(value) for key, value in self.steady.items() if isinstance(key, int) and value}
-        return Observation(seats=seats, dealer=list(self.steady[DEALER]), marker=self.steady[MARKER])
+        return Observation(seats=seats, dealer=list(self.steady[DEALER]), marker=self.steady[MARKER],
+                           loose=list(self.steady[LOOSE]))
 
 
 def _zone_value(obs: Observation, key):
@@ -162,6 +165,8 @@ def _zone_value(obs: Observation, key):
         return tuple(obs.dealer)
     if key == MARKER:
         return obs.marker
+    if key == LOOSE:
+        return tuple(obs.loose)
     return tuple(obs.seats.get(key, []))
 
 

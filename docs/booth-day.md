@@ -56,5 +56,6 @@ The Intel network blocks the cluster's load balancer, so a booth on it cannot re
 | `check` says `agent: not connected` | Mac: `deploy/eks/cluster.sh connect`, then run the line it prints on the booth PC. |
 | `check` says `playing on: the simulated table` | Click **Simulation** in the `/play` header. |
 | `check` says `camera: none found`, or `real table: no picture from the camera` | Plug in the USB camera, then `./booth.sh restart`. |
+| A yellow **⚠ … is between zones** on `/play` | Push that card fully into a player's spot or the dealer's spot. The warning goes away by itself, so there's no need to restart the round. |
 | The login prints `Keycloak refuses it` | Mac: `deploy/eks/cluster.sh admin-password`, then `./booth.sh login` on the booth PC. |
 | A step of `up` fails | Fix the cause it names and run `deploy/eks/cluster.sh up` again; every step is safe to repeat. More: [deploy/eks/README.md](../deploy/eks/README.md#stop-and-start). |

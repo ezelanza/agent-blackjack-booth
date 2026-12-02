@@ -45,6 +45,7 @@ class Observation:
     seats: dict[int, list[Card]] = field(default_factory=dict)  # cards per seat, left to right
     dealer: list[Card] = field(default_factory=list)
     marker: int | str | None = None  # seat index, "dealer", or None if not seen
+    loose: list[Card] = field(default_factory=list)  # cards the camera sees outside every zone (between zones)
 
     def all_cards(self) -> list[Card]:
         return [c for cards in self.seats.values() for c in cards] + list(self.dealer)
@@ -164,6 +165,7 @@ class Table:
         self.dealer: list[Card] = []
         self.on_table: set[Card] = set()
         self.alerts: list[str] = []
+        self.warnings: list[str] = []  # live: what is wrong on the table right now, gone once it is fixed
         self.agent_action: str | None = None
         self.agent_cards_on_table = False
         self.agent_called = False  # the dealer put the marker on the agent this round (during play)
@@ -283,6 +285,8 @@ class Table:
     # ---- observations ----------------------------------------------------
 
     def observe(self, obs: Observation) -> None:
+        self.warnings = [f"{c.name} is between zones. Move it fully into a player's spot or the dealer's spot."
+                         for c in obs.loose]
         seen = obs.all_cards()
         for c in {c for c in seen if seen.count(c) > 1}:
             self._alert(f"The camera reads {c.name} in two places, but the deck has one {c.name}. Check those cards.")
@@ -572,7 +576,7 @@ class Table:
             "legal": self.legal(self.agent) if cur is self.agent else [],
             "cards_seen": [str(c) for c in self.count.seen], "cards_remaining": self.count.remaining,
             "shuffle_due": self.shuffle_due,
-            "instruction": self.instruction, "alerts": list(self.alerts),
+            "instruction": self.instruction, "alerts": list(self.alerts), "warnings": list(self.warnings),
             "log": [e for e in self.log if e["round"] == self.round_no],
             "last_round": self.last_round,
         }

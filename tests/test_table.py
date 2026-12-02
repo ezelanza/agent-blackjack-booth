@@ -468,3 +468,12 @@ def test_the_simulated_table_shows_aces_stay_in_any_seat(seat):
     stay = [i for i, x in enumerate(shown) if x.startswith("Ace says stay")]
     assert stay, shown                                      # Ace's stay reaches the screen...
     assert shown[stay[0] + 1].startswith("Ace says stay")  # ...and stays there for more than one step
+
+
+def test_a_card_between_zones_warns_until_it_is_moved():
+    t = table()
+    t.observe(Observation({0: C(["Ts"])}, [], loose=C(["6h"])))
+    assert any("6" in w and "between zones" in w for w in t.warnings) and not t.alerts
+    assert t.public_state()["warnings"] == t.warnings
+    t.observe(Observation({0: C(["Ts"])}, C(["6h"])))      # moved into the dealer's spot
+    assert t.warnings == [] and t.dealer == C(["6h"]) and t.phase == "dealing"

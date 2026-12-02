@@ -110,3 +110,12 @@ def test_marker_and_cards_have_their_own_confidence():
     cam.settings = VisionSettings(confidence=0.5, marker_confidence=0.25)
     assert cam.threshold("marker") == 0.25
     assert cam.threshold("AS") == 0.5
+
+
+def test_a_card_between_zones_is_read_as_loose():
+    obs = read_frame([card("AS", 0.10), card("7C", 0.8, 0.2)], [SEAT0, DEALER])  # 7C: right of the dealer zone
+    assert obs.seats[0] == [parse("AS")] and obs.dealer == [] and obs.loose == [parse("7C")]
+    s = Stabilizer(seats=[0], window=10, min_hits=7)
+    for _ in range(10):
+        s.push(obs)
+    assert s.observation().loose == [parse("7C")]  # a steady loose card reaches the table
