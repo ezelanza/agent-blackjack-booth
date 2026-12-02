@@ -29,7 +29,7 @@ The marker only calls Ace: inside Ace's zone, or anywhere Ace's zone is the near
 
 ### The count bonus
 
-A count play is a call that differs from basic strategy because of the true count, for example staying on 12 against a 3 at a true count of +2. Without bets, the bonus is what makes counting pay: over 4,632 simulated rounds, Ace won about 2% more rounds than a perfect basic-strategy player. `rules.count_bonus: 0` turns it off.
+A count play is a call that differs from basic strategy because of the true count, for example staying on 12 against a 3 at a true count of +2. Without bets, the bonus is what makes counting pay: over 4,632 simulated rounds, Ace won about 2% more rounds than a perfect basic-strategy player. `rules.count_bonus: 0` turns it off. Visitors earn it too, often without counting: staying on 16 against a 10 is a count play whenever the true count is 0 or higher, and the deck is fresh every round. `/play` shows the bonus apart from the result, for example **Win +1 · count play +0.5**.
 
 ### The tiebreak
 

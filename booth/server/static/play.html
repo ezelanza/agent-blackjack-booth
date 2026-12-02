@@ -80,6 +80,8 @@
     .cards { min-height: 64px; }
     .card { font-size: 40px; min-width: 2.1em; border-radius: 4px; }
     .result { font-weight: 500; }
+    .bonus { font-size: .6em; font-weight: 500; white-space: nowrap; }   /* the count play's half point, after the result */
+    .total .result .bonus { display: block; }
     .pos { color: var(--ok); } .neg { color: var(--bad); }
 
     /* the agent's call */
@@ -243,6 +245,15 @@
 <script>
 fitScreen({ fill: true });  // common.js: zoom the page to fill the screen, the table stretches to the bottom
 const OUTCOME = { blackjack: "Blackjack", win: "Win", push: "Push", left: "Left", lose: "Lose", bust: "Bust" };
+const BASE = { blackjack: 1.5, win: 1, push: 0, left: -0.5, lose: -1, bust: -1 };  // booth/rules.py POINTS
+
+// A hand's result with its points, the count bonus shown on its own: "Win +1 · count play +0.5".
+function resultText(h) {
+  const base = BASE[h.outcome], bonus = Math.round((h.points - base) * 100) / 100;
+  const n = (h.count_plays || []).length;
+  if (!n || !bonus) return `${OUTCOME[h.outcome]} ${signed(h.points)}`;
+  return `${OUTCOME[h.outcome]} ${signed(base)}<span class="bonus"> · count play${n > 1 ? ` ×${n}` : ""} ${signed(bonus)}</span>`;
+}
 const CALL = {
   hit: { big: "One more", say: "I need a card.", button: "Deal {a} a card" },
   stand: { big: "Stay", say: "No more cards for me.", button: "Done, {a} stays" },
@@ -307,8 +318,8 @@ async function saveNames(e) {
 function handHtml(h) {
   if (!h) return `<div class="cards"></div><div class="total out">not in this round</div>`;
   const total = h.cards.length ? h.total + (h.soft && h.total < 21 ? `<span class="soft">soft</span>` : "") : "";
-  const pts = h.points == null ? "" : " " + signed(h.points);  // points come with the round's result
-  const out = h.outcome ? `<span class="result ${h.points > 0 ? "pos" : h.points < 0 ? "neg" : ""}">${OUTCOME[h.outcome]}${pts}</span>`
+  const res = h.points == null ? OUTCOME[h.outcome] : resultText(h);  // points come with the round's result
+  const out = h.outcome ? `<span class="result ${h.points > 0 ? "pos" : h.points < 0 ? "neg" : ""}">${res}</span>`
     : h.left ? `<span class="result">Left</span>` : "";
   return `<div class="cards">${cards(h.cards)}</div><div class="total${h.total > 21 ? " over" : ""}">${total}${out}</div>`;
 }
@@ -350,7 +361,7 @@ function winnerHtml(v) {
   const rs = r.results, { best, top: topSeats } = roundTop(rs, s.rules);
   const top = topSeats.map((x) => x.name);
   const who = best < 0 ? "The dealer wins" : top.length === 1 ? `${top[0]} wins` : `Tie: ${top.join(" and ")}`;
-  const line = rs.map((x) => `<span>${esc(x.name)} <b class="${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}</b></span>`).join("");
+  const line = rs.map((x) => `<span>${esc(x.name)} <b class="${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${resultText(x.hand)}</b></span>`).join("");
   return `<div class="winner"><div class="who">${esc(who)}</div>
     <div class="line"><span>Dealer <b>${r.dealer_total > 21 ? "Bust" : r.dealer_total}</b></span>${line}</div></div>`;
 }
@@ -493,7 +504,7 @@ function drawPopup(v) {
     <div class="rows">${rs.map((x) => `<div class="p${!dealerWins && top.includes(x) ? " best" : ""}">
         <div class="n">${esc(x.name)}${x.is_agent ? " 🤖" : ""}</div>
         <div class="t">${x.hand.total}</div>
-        <div class="r ${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${OUTCOME[x.hand.outcome]} ${signed(x.hand.points)}</div></div>`).join("")}</div>
+        <div class="r ${x.hand.points > 0 ? "pos" : x.hand.points < 0 ? "neg" : ""}">${resultText(x.hand)}</div></div>`).join("")}</div>
     <div class="hint">Clear the cards for the next hand</div>`;
   el.className = `show${top.some((x) => x.is_agent) && !beat.length ? " agent" : ""}`;
   if (beat.length || (!dealerWins && !top.some((x) => x.is_agent))) confetti(el);  // a visitor beat the agent
