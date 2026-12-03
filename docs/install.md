@@ -142,7 +142,7 @@ One photo of the marker is enough: the booth makes the training photos from it. 
 | **Train while playing** | Trains at the lowest CPU priority, on half the cores, with one data loader. The camera and `/play` keep their speed; training takes longer | The booth is in use |
 | **Train at full speed (don't play)** | Trains on every core. Fastest, but the camera reads cards more slowly meanwhile | Nobody is playing |
 
-- Training takes 10 to 30 minutes at full speed, and the log shows its progress and the mode.
+- At full speed, training the marker takes a few minutes (10 epochs) and the cards take 30 to 60 minutes. The log shows the progress and the mode. If the marker still reads badly on **Test detection**, train it longer: `./booth.sh run python -m booth.training.train marker --epochs 30`.
 - **Stop training** (under **Training and its log**, or in the step while it runs) ends a training started by mistake. Nothing is installed, so the booth keeps its current model, and a stopped photo generation deletes the photos it made so far.
 - When it finishes, click **Use the new model**, and check it on the **Test detection** tab.
 - Training runs inside the container, on the CPU. Card training starts from `booth-data/models/cards.pt`.

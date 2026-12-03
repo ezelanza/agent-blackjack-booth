@@ -604,7 +604,7 @@ function markerSteps(s) {
       say: "About 300 photos: your marker in every seat (Ace can sit in any), turned, in different light, with cards around it, and some photos without it. A minute or two.",
       button: "Generate training photos", busyText: "Generating…", run: () => api("/api/train/marker/generate", { n: 300 }) },
     { title: "Train the marker", done: t.marker_trained > t.marker_generated, busy: running(s, "marker"),
-      say: "10 to 30 minutes at full speed; longer while playing. The log is under Training and its log.",
+      say: "A few minutes at full speed (10 epochs); longer while playing. The log is under Training and its log.",
       busyText: "Training…", ...trainButtons({ kind: "marker" }) },
     { title: "Use the new model", done: t.models_used > t.marker_trained,
       say: "Load the new marker model, then check it on the Test detection tab with the Marker confidence slider.",

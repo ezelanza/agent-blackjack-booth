@@ -3,7 +3,7 @@
 Usage (the /train page runs this for you)::
 
     .venv/bin/python -m booth.training.train cards [--epochs 40]
-    .venv/bin/python -m booth.training.train marker [--epochs 80]
+    .venv/bin/python -m booth.training.train marker [--epochs 10]
     .venv/bin/python -m booth.training.train cards --fix 7H [--epochs 15]   # retrain one card, quickly
     .venv/bin/python -m booth.training.train cards --fix 7H,QS,10C          # or a few cards at once
 
@@ -152,7 +152,7 @@ def point_config_at_marker(exported: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("kind", choices=["cards", "marker"])
-    parser.add_argument("--epochs", type=int, default=None, help="default: 40 for cards, 80 for the marker, 15 with --fix")
+    parser.add_argument("--epochs", type=int, default=None, help="default: 40 for cards, 10 for the marker, 15 with --fix")
     parser.add_argument("--fix", metavar="CARDS", help="cards only: retrain just these cards, quickly (e.g. 7H or 7H,QS)")
     args = parser.parse_args()
     if args.fix:
@@ -161,7 +161,7 @@ def main() -> None:
         exported = install("cards", fix_cards(args.fix.split(","), args.epochs or 15))
         print("Done.", flush=True)
         return
-    epochs = args.epochs or (40 if args.kind == "cards" else 80)
+    epochs = args.epochs or (40 if args.kind == "cards" else 10)  # one class: 10 is enough for the marker
     exported = install(args.kind, train(args.kind, epochs))
     if args.kind == "marker":
         point_config_at_marker(exported)
