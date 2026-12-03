@@ -425,7 +425,12 @@ async def marker_scan(request: Request):
     with cam.lock:
         frame = cam.frame.copy() if cam.frame is not None else None
     try:
-        r = scan(frame, empty)
+        body = await request.json()
+    except Exception:
+        body = {}
+    at = (float(body["x"]), float(body["y"])) if isinstance(body, dict) and "x" in body and "y" in body else None
+    try:
+        r = scan(frame, empty, at=at)
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
     return {"size": r["size"], "at": r["at"], "thumb": "data:image/jpeg;base64," + base64.b64encode(r["thumb"]).decode()}

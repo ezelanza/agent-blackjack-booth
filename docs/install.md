@@ -127,7 +127,7 @@ One photo of the marker is enough: the booth makes the training photos from it. 
 
 1. Open the **Turn marker** tab.
 2. Clear the table and click **Photograph empty table**.
-3. Put the marker on Ace's spot, with nothing else on the table, and click **Scan the marker**. The page shows the marker it cut out.
+3. Put the marker on Ace's spot and **click the marker in the camera picture**. Other things on the table can stay: only the change under your click is cut out. The page shows the marker it cut out.
 4. Click **Generate training photos**: about 300, a minute or two. The booth pastes your marker on the empty-table photo, in and around every seat's zone evenly (so moving Ace with **Ace plays** on `/play` needs no new training), turned and scaled a little, in different light, with scanned cards around it (if the deck is scanned on Whole deck), and some photos with no marker at all, so the model also learns what is not a marker.
 5. Under **Training and its log**, click **Train marker while playing** or **at full speed (don't play)**.
 6. Click **Use the new model**.

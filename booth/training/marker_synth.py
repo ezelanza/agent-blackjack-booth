@@ -35,8 +35,12 @@ NO_MARKER = 0.12   # share of photos with no marker (negatives)
 DISTRACTORS = 0.5  # share of photos that also get a few scanned cards
 
 
-def scan(frame, empty_table, out: Path = SCAN) -> dict:
-    """Cut the marker out of ``frame`` against ``empty_table``; save it. Raises ValueError with a reason."""
+def scan(frame, empty_table, out: Path = SCAN, at: tuple[float, float] | None = None) -> dict:
+    """Cut the marker out of ``frame`` against ``empty_table``; save it. Raises ValueError with a reason.
+
+    ``at`` is where the dealer clicked the marker in the picture (fractions of width and height). Then
+    only the change under the click is the marker, and anything else that changed on the table is
+    ignored. Without it, the marker must be the only thing that changed."""
     import cv2
 
     if empty_table is None:
@@ -54,12 +58,25 @@ def scan(frame, empty_table, out: Path = SCAN) -> dict:
     blobs = [c for c in contours if cv2.contourArea(c) > 0.0002 * w * h]
     if not blobs:
         raise ValueError("no marker found: put it on the table, inside the camera's view")
-    biggest = max(blobs, key=cv2.contourArea)
-    if cv2.contourArea(biggest) > 0.05 * w * h:
-        raise ValueError("too much changed since the empty-table photo: take everything else off, or photograph the empty table again")
-    others = [c for c in blobs if c is not biggest and cv2.contourArea(c) > 0.3 * cv2.contourArea(biggest)]
-    if others:
-        raise ValueError(f"{len(others) + 1} things changed on the table: leave only the marker, or photograph the empty table again")
+    if at is not None:
+        px, py = at[0] * w, at[1] * h
+        reach = 0.03 * w  # a click just beside the marker's edge still picks it
+        dist = [(-cv2.pointPolygonTest(c, (px, py), True), c) for c in blobs]  # <= 0: the click is inside
+        near = [(d, c) for d, c in dist if d <= reach]
+        if not near:
+            raise ValueError("nothing changed where you clicked: click right on the marker, "
+                             "or photograph the empty table again without it")
+        biggest = min(near, key=lambda dc: dc[0])[1]
+        if cv2.contourArea(biggest) > 0.05 * w * h:
+            raise ValueError("what you clicked is too big to be the marker (it touches something else, or the light "
+                             "changed there): move the marker apart, or photograph the empty table again")
+    else:
+        biggest = max(blobs, key=cv2.contourArea)
+        if cv2.contourArea(biggest) > 0.05 * w * h:
+            raise ValueError("too much changed since the empty-table photo: click the marker in the picture instead")
+        others = [c for c in blobs if c is not biggest and cv2.contourArea(c) > 0.3 * cv2.contourArea(biggest)]
+        if others:
+            raise ValueError(f"{len(others) + 1} things changed on the table: click the marker in the picture instead")
     x, y, bw, bh = cv2.boundingRect(biggest)
     pad = 4
     x0, y0, x1, y1 = max(0, x - pad), max(0, y - pad), min(w, x + bw + pad), min(h, y + bh + pad)

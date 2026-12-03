@@ -9,6 +9,7 @@
     #layout { display: flex; gap: 1.5em; align-items: flex-start; }
     #view { flex: 1; max-width: 1100px; position: sticky; top: 1em; }
     #view img { width: 100%; display: block; border-radius: .4em; background: #000; min-height: 200px; }
+    body.pick-marker #frame { cursor: crosshair; }   /* Turn marker tab: click the marker to scan it */
     #side { width: 32em; }
     section { background: #2a2a2a; border-radius: .5em; padding: .8em 1em; margin-bottom: 1em; }
     h3 { margin: 0 0 .5em; font-size: 1em; color: #ffd100; }
@@ -286,6 +287,7 @@ const TAB_HELP = {
 function setTab(k) {
   if (kind === "zones" && k !== "zones" && !zonesTab.leave()) return;
   kind = k; label = k === "marker" ? "marker" : "AS"; fixReset();
+  document.body.classList.toggle("pick-marker", k === "marker");
   for (const t of ["zones", "test", "deck", "cards", "hand", "marker"]) { $(t).hidden = k !== t; $(`tab-${t}`).classList.toggle("on", k === t); }
   $("train-box").hidden = k === "test" || k === "zones";
   $("t-view").hidden = k === "zones"; $("z-view").hidden = k !== "zones";
@@ -541,8 +543,21 @@ async function scanOne() {
 }
 
 
+// Scan the marker: click it in the camera picture. Only the change under the click is cut out,
+// so other things that moved on the table don't matter.
 async function scanMarker() {
-  const r = await api("/api/train/marker/scan", {});
+  say("Click the marker in the camera picture on the left.", "ok");
+}
+$("frame").addEventListener("click", async (e) => {
+  if (kind !== "marker") return;
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  say("Scanning the marker…");
+  try { await scanMarkerAt(x, y); } catch (err) { say(err.message, "bad"); }
+  await poll();
+});
+async function scanMarkerAt(x, y) {
+  const r = await api("/api/train/marker/scan", { x, y });
   $("mscan-thumb").innerHTML = `<img src="${r.thumb}" alt="the marker as scanned" style="max-height:90px;margin-top:6px;border:2px solid #7be38f">`;
   say(`Marker scanned (${r.size[0]}×${r.size[1]} px).`, "ok");
 }
@@ -584,7 +599,7 @@ function markerSteps(s) {
       say: "Take everything off the table. Leave the camera and the light as they will be at the booth.",
       button: "Photograph the empty table", run: emptyTable },
     { title: "Scan the marker", done: t.marker_scan > 0,
-      say: "Put the marker on Ace's spot, with nothing else on the table.", button: "Scan the marker", run: scanMarker },
+      say: "Put the marker on Ace's spot, then <b>click the marker in the camera picture</b>. Other things on the table can stay.", button: "Scan the marker", run: scanMarker },
     { title: "Generate training photos", done: t.marker_generated > t.marker_scan, busy: running(s, "generate-marker"),
       say: "About 300 photos: your marker in every seat (Ace can sit in any), turned, in different light, with cards around it, and some photos without it. A minute or two.",
       button: "Generate training photos", busyText: "Generating…", run: () => api("/api/train/marker/generate", { n: 300 }) },
