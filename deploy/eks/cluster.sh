@@ -453,7 +453,7 @@ links() {
     echo "The domain is set to $DOMAIN, but the platform still serves the names below: an install moves them"
     echo "(deploy/eks/cluster.sh install, or one already running). Until then these pages need the booth window or demo.sh."
   fi
-  echo "Platform at $DOMAIN (sign in as platform-admin; password: deploy/eks/cluster.sh admin-password)"
+  echo "Platform at $DOMAIN (sign in as platform-admin; password: type `password` in Booth Ops)"
   for h in $hosts; do
     case "$h" in
       litellm-ui.*) echo "  https://$h/ui/        LiteLLM: models, keys, logs" ;;
