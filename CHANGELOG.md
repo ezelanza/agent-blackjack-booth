@@ -2,6 +2,11 @@
 
 Changes to the booth and the agent, newest first. Agent versions are the image tags in `deploy/eks/agent.yaml`.
 
+## 2026-12-07 (agent 0.3.13)
+
+- **Ace no longer asks for JSON mode.** Intel® Inference Microservices 0.1.0, Intel® Inference Toolkit's default engine since this update, crashes on any JSON-mode request on CPU: vLLM's structured outputs call for pinned memory (`pin_memory=True requires a CUDA or other accelerator backend`), the engine stops, and the model restarts. Ace's prompt already asks for JSON, and `call_from` and `table_talk_from` read it from the plain reply, so `response_format` is gone from `_metadata` in `booth/agent/player.py`. The models stay on Intel® Inference Microservices.
+- **llama-3-1-8b runs on the generic Intel® Inference Microservices image** (`intel/inference-xeon-base:0.1.0`, set in `booth_settings.py`). Its own image refuses the gated model without `HF_TOKEN` in the pod, even with the weights downloaded; Inference Toolkit PR #104 fixes that on `release-1.2`, not yet on `main`.
+
 ## 2026-12-07
 
 - **The cluster is also a testing place for other demos.** `deploy/eks/demo.sh toolkit` opens only the toolkit from the Mac: the tunnels, LiteLLM and Langfuse in Chrome, and LiteLLM's API on `http://localhost:4000/v1`. No booth starts, so there is no camera prompt and the booth PC isn't needed. `deploy/eks/cluster.sh new-demo <name> [model…]` gives a new demo its own namespace in the mesh, LiteLLM access for that namespace, and Secret `<name>-litellm` with its own gateway key, `OPENAI_BASE_URL` and `REDIS_URL`. The booth's namespace and key are untouched. `booth_settings.py --allow-namespace` keeps the namespace in Toolkit Manager's settings, so later installs keep it. See "Use the toolkit without the booth" in `deploy/eks/README.md`.

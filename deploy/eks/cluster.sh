@@ -12,10 +12,14 @@
 #   deploy/eks/cluster.sh admin-password     set the platform-admin password from the agent's token ("up" does it too)
 #   deploy/eks/cluster.sh tidy     after an install: remove duplicate models, restart the agent, warm the models and the agent
 #   deploy/eks/cluster.sh ecr-keep keep only the newest 5 agent images in ECR ("agent" does it after each push)
+#   deploy/eks/cluster.sh links    the platform's web pages and API, at the domain below
+#   deploy/eks/cluster.sh tls      renew the domain's certificate (certbot) and give the gateway the new one
 #   deploy/eks/cluster.sh new-demo <name> [model...]   a namespace for a new demo, with its own LiteLLM key
 #                                  (all models, or only those named) and the toolkit's Redis; the booth is untouched
 #
 # Gated models (Llama) need a Hugging Face token: HF_TOKEN, or the file ~/.blackjack-demo/hf_token.
+# The platform's domain: ~/.blackjack-demo/domain (default blackjack.example.com, a made-up name with a
+# self-signed certificate). A real domain needs its certificate in ~/.blackjack-demo/tls/{fullchain,privkey}.pem.
 #
 # "up" takes about 30 minutes, most of it the install rerun. Every step of "create" and "up" is safe
 # to repeat, so if a step fails, fix the cause and run the same command again.
@@ -50,6 +54,8 @@ need_ctx() {
   [ -n "$CTX" ] || { echo "No kubectl context for cluster $CLUSTER in $AWS_REGION. Run: aws eks update-kubeconfig --name $CLUSTER --region $AWS_REGION, or set KUBE_CONTEXT." >&2; exit 1; }
 }
 TM=${TM_CONTAINER:-toolkit-manager}
+DOMAIN=${DOMAIN:-$(cat "$HOME/.blackjack-demo/domain" 2>/dev/null || echo blackjack.example.com)}
+TLS_DIR=${TLS_DIR:-$HOME/.blackjack-demo/tls}
 HF_TOKEN=${HF_TOKEN:-$(cat "$HOME/.blackjack-demo/hf_token" 2>/dev/null || true)}
 export HF_TOKEN
 
@@ -355,6 +361,23 @@ tidy() {
 # (see "Keycloak" below). The rerun also writes NRI CPU policies for the new node names.
 # First install: the Toolkit Manager container, its checkout, configure and init. Every run: the
 # booth's settings in env/local (booth_settings.py). Each part is skipped when it is already there.
+# The booth's settings into env/local, with the domain and, for a real domain, its certificate (copied
+# into the container, readable only by its user). Extra arguments go to booth_settings.py.
+booth_settings() {
+  local tls=()
+  if [ -f "$TLS_DIR/fullchain.pem" ] && [ -f "$TLS_DIR/privkey.pem" ]; then
+    docker exec "$TM" sh -c 'mkdir -p /work/certs && chmod 700 /work/certs'
+    docker exec -i "$TM" sh -c 'cat > /work/certs/fullchain.pem' < "$TLS_DIR/fullchain.pem"
+    docker exec -i "$TM" sh -c 'umask 077; cat > /work/certs/privkey.pem' < "$TLS_DIR/privkey.pem"
+    tls=(--tls-cert /work/certs/fullchain.pem --tls-key /work/certs/privkey.pem)
+  elif [ "$DOMAIN" != blackjack.example.com ]; then
+    echo "The domain is $DOMAIN, but $TLS_DIR has no fullchain.pem and privkey.pem. Get the certificate (deploy/eks/cluster.sh tls) or copy it there." >&2
+    exit 1
+  fi
+  docker cp deploy/eks/booth_settings.py "$TM:/tmp/booth_settings.py"
+  tm python3 /tmp/booth_settings.py env/local --domain "$DOMAIN" "${tls[@]}" "$@"
+}
+
 tm_bootstrap() {
   docker_up
   if ! docker container inspect "$TM" >/dev/null 2>&1; then
@@ -374,8 +397,7 @@ tm_bootstrap() {
   tm test -d .venv || { say "Configure Toolkit Manager (once)"; tm_installer configure; }
   tm test -f env/local/global_config.yaml || { say "Seed env/local"; tm_installer init agent-toolkit; }
   say "Write the booth's settings into env/local"
-  docker cp deploy/eks/booth_settings.py "$TM:/tmp/booth_settings.py"
-  tm python3 /tmp/booth_settings.py env/local
+  booth_settings
 }
 
 keycloak_level() {
@@ -399,9 +421,67 @@ install() {
   # need "baseline", the level the keycloak role sets. When the keycloak role does not run after it,
   # Keycloak cannot start, and every login fails. Put back the keycloak role's level if needed.
   keycloak_level
+  domain_names
 
   tidy
   status
+}
+
+# The names under the domain, after a domain change: the cluster DNS rule (platform.yaml, with the EFS
+# file system already in use) and the agent's route.
+domain_names() {
+  local fs
+  fs=$(k get storageclass efs-sc -o jsonpath='{.parameters.fileSystemId}' 2>/dev/null || true)
+  [ -n "$fs" ] && platform_yaml "$fs" | k apply -f - >/dev/null
+  if k get httproute blackjack-agent -n blackjack-booth >/dev/null 2>&1; then
+    k patch httproute blackjack-agent -n blackjack-booth --type merge \
+      -p "{\"spec\":{\"hostnames\":[\"agent.$DOMAIN\"]}}" >/dev/null
+  fi
+  if [ -n "$fs" ] && ! k get configmap coredns -n kube-system -o jsonpath='{.data.Corefile}' \
+       | grep -qF "$(printf '%s' "$DOMAIN" | sed 's/\./\\./g')"; then
+    echo "  the cluster DNS rule does not name $DOMAIN" >&2
+  fi
+  k rollout restart deployment/coredns -n kube-system >/dev/null
+}
+
+# The platform's pages and API, from its routes.
+links() {
+  login
+  local hosts
+  hosts=$(k get httproute -A -o jsonpath='{range .items[*]}{.spec.hostnames[*]}{"\n"}{end}' | tr ' ' '\n' | grep -v '^$' | sort -u)
+  echo "Platform at $DOMAIN (sign in as platform-admin; password: deploy/eks/cluster.sh admin-password)"
+  for h in $hosts; do
+    case "$h" in
+      litellm-ui.*) echo "  https://$h/ui/        LiteLLM: models, keys, logs" ;;
+      litellm.*)    echo "  https://$h/v1         LiteLLM API (OpenAI-compatible; a demo's key from new-demo)" ;;
+      langfuse.*)   echo "  https://$h/           Langfuse: traces" ;;
+      keycloak.*)   echo "  https://$h/admin/     Keycloak: users and logins" ;;
+      grafana.*)    echo "  https://$h/           Grafana: dashboards" ;;
+      agent.*)      echo "  https://$h/healthz    the booth's agent" ;;
+      *)            echo "  https://$h/" ;;
+    esac
+  done
+}
+
+# The domain's certificate: renew it with certbot (Route 53 DNS check) when it is near its end, and give
+# the gateway the current one. Run where certbot keeps it (the Booth Ops instance).
+tls() {
+  local d=$HOME/letsencrypt
+  command -v certbot >/dev/null || { echo "certbot is not installed here; the certificate lives on the Booth Ops instance." >&2; exit 1; }
+  say "Renew the certificate for $DOMAIN if it is due"
+  certbot certonly -n --agree-tos --register-unsafely-without-email --dns-route53 --keep-until-expiring \
+    --config-dir "$d/config" --work-dir "$d/work" --logs-dir "$d/logs" -d "$DOMAIN" -d "*.$DOMAIN"
+  mkdir -p "$TLS_DIR"
+  cp -L "$d/config/live/$DOMAIN/fullchain.pem" "$TLS_DIR/fullchain.pem"
+  (umask 077; cp -L "$d/config/live/$DOMAIN/privkey.pem" "$TLS_DIR/privkey.pem")
+  openssl x509 -in "$TLS_DIR/fullchain.pem" -noout -enddate
+  if [ "$(k get nodes --no-headers 2>/dev/null | wc -l | tr -d ' ')" != 0 ]; then
+    say "Give the gateway the certificate"
+    login; tm_bootstrap
+    tm_installer install gateway --only
+  else
+    echo "  The nodes are stopped; the next up or install gives the gateway this certificate."
+  fi
 }
 
 # The agent: build for the x86 nodes, push to ECR, apply deploy/eks/agent.yaml (its image tag).
@@ -422,7 +502,7 @@ agent() {
   docker build --platform linux/amd64 --provenance=false --sbom=false -f deploy/agent.Dockerfile -t "$reg/$image" .
   docker push "$reg/$image"
   say "Deploy"
-  sed "s/ACCOUNT_ID/$account/" deploy/eks/agent.yaml | k apply -f -
+  sed -e "s/ACCOUNT_ID/$account/" -e "s/agent\.blackjack\.example\.com/agent.$DOMAIN/" deploy/eks/agent.yaml | k apply -f -
   k rollout status deployment/blackjack-agent -n blackjack-booth --timeout=10m
   k get pods -n blackjack-booth -o wide
   ecr_keep
@@ -531,6 +611,13 @@ lb_controller() {
 
 # EFS, the shared model cache: a security group for NFS, the file system, a mount target in each
 # node subnet. Then the storage classes and the DNS rule for the platform hostnames (platform.yaml).
+# platform.yaml with the file system and the domain filled in.
+platform_yaml() {
+  local re  # the domain as the CoreDNS regex writes it (dots escaped), escaped once more for sed
+  re=$(printf '%s' "$DOMAIN" | sed 's/\./\\\\./g')
+  sed -e "s/EFS_FILE_SYSTEM_ID/$1/" -e "s/blackjack\\\\\\.example\\\\\\.com/$re/" deploy/eks/platform.yaml
+}
+
 efs() {
   say "EFS storage for the model cache"
   local vpc cidr sg fs have s
@@ -561,7 +648,7 @@ efs() {
   done
   echo "  file system: $fs"
   say "Storage classes and the platform's DNS rule"
-  sed "s/EFS_FILE_SYSTEM_ID/$fs/" deploy/eks/platform.yaml | k apply -f -
+  platform_yaml "$fs" | k apply -f -
   k rollout restart deployment/coredns -n kube-system
 }
 
@@ -612,8 +699,7 @@ new_demo() {
   k label namespace "$name" istio.io/dataplane-mode=ambient app.kubernetes.io/part-of=demo --overwrite >/dev/null
   say "Let $name call LiteLLM"
   tm_bootstrap
-  docker cp deploy/eks/booth_settings.py "$TM:/tmp/booth_settings.py"
-  if tm python3 /tmp/booth_settings.py env/local --allow-namespace "$name" | grep -q "agent-toolkit.yaml: updated" \
+  if booth_settings --allow-namespace "$name" | grep -q "agent-toolkit.yaml: updated" \
      || ! k get authorizationpolicy litellm-ingress -n litellm -o jsonpath='{.spec.rules[*].from[*].source.namespaces}' | grep -qw "$name"; then
     tm_installer install litellm --only
     keycloak_level   # a partial install can leave Keycloak's namespace at the wrong level (see install)
@@ -673,11 +759,23 @@ connect() {
   [ -n "$lb" ] || { echo "The gateway has no load balancer yet. Check: deploy/eks/cluster.sh status" >&2; exit 1; }
   token=$(sed -n 's/^AGENT_TOKEN=//p' "$HOME/.blackjack-agent-token" 2>/dev/null | tr -d '[:space:]')
   [ -n "$token" ] || { echo "No agent token in ~/.blackjack-agent-token. Run deploy/eks/cluster.sh create." >&2; exit 1; }
-  docker_up
-  docker start "$TM" >/dev/null
-  TM_DIR=${TM_DIR:-$(tm_checkout)}
   ca_new=$(mktemp)
-  docker exec -w "$TM_DIR" "$TM" sh -c 'cat env/local/logs/toolkit-manager-ca.crt 2>/dev/null || cat env/local/logs/ai-solutions-ca.crt' > "$ca_new"
+  if [ -f "$TLS_DIR/fullchain.pem" ]; then
+    # A public certificate: the booth trusts its chain's root, fetched from the address the last
+    # certificate in the chain names for its issuer.
+    local url
+    awk '/BEGIN CERT/{n++} n{print > "'"$ca_new"'.part" n}' "$TLS_DIR/fullchain.pem"
+    url=$(openssl x509 -in "$(ls "$ca_new".part* | tail -1)" -noout -ext authorityInfoAccess 2>/dev/null \
+          | sed -n 's/.*CA Issuers - URI:\(http[^ ]*\).*/\1/p' | head -1)
+    rm -f "$ca_new".part*
+    [ -n "$url" ] && curl -sfL "$url" | openssl x509 -inform DER -out "$ca_new" 2>/dev/null
+    grep -q 'BEGIN CERTIFICATE' "$ca_new" || { echo "Could not fetch the root of $TLS_DIR/fullchain.pem (from ${url:-no issuer address})." >&2; exit 1; }
+  else
+    docker_up
+    docker start "$TM" >/dev/null
+    TM_DIR=${TM_DIR:-$(tm_checkout)}
+    docker exec -w "$TM_DIR" "$TM" sh -c 'cat env/local/logs/toolkit-manager-ca.crt 2>/dev/null || cat env/local/logs/ai-solutions-ca.crt' > "$ca_new"
+  fi
   # The CA goes in the line itself (gzip + base64, one word), so nothing is copied or committed.
   local ca repo dir
   ca=$(gzip -9c "$ca_new" | base64 | tr -d '\n')
@@ -686,7 +784,7 @@ connect() {
   dir=$(basename "${repo%.git}")
   say "On the booth PC (Ubuntu with Docker and git), paste this one line"
   echo
-  echo "[ -d $dir ] || git clone $repo; cd $dir && git pull && scripts/connect_agent.sh $lb $token $ca"
+  echo "[ -d $dir ] || git clone $repo; cd $dir && git pull && scripts/connect_agent.sh $lb $token $ca $DOMAIN"
   echo
   echo "It gets the code, starts the booth (the first build takes a few minutes), and connects it to the agent."
 }
@@ -701,8 +799,10 @@ case "${1:-}" in
   agent) agent ;;
   ecr-keep) ecr_keep ;;
   new-demo) shift; new_demo "$@" ;;
+  links) links ;;
+  tls) tls ;;
   undeploy) login; tm ./model-manager undeploy "${2:?model name}" ;;
   down) down ;;
   status) status ;;
-  *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

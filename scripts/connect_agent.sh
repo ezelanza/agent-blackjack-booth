@@ -1,7 +1,7 @@
 #!/bin/sh
 # Connect the booth on this computer to the agent on the EKS cluster, then test it.
 #
-#   scripts/connect_agent.sh [load-balancer] [token] [ca]
+#   scripts/connect_agent.sh [load-balancer] [token] [ca] [domain]
 #
 # deploy/eks/cluster.sh connect, on the Mac, prints this command with both filled in.
 # Run it from the repository on the booth PC, on a network that allows outbound
@@ -14,10 +14,12 @@
 # token          the agent's token, from ~/.blackjack-agent-token on the Mac.
 # ca             the cluster's root CA, gzip + base64, as cluster.sh connect prints it.
 #                Default: deploy/eks/gateway-ca.pem in the repository.
+# domain         the platform's domain, the agent is agent.<domain>. Default: blackjack.example.com.
 set -e
 cd "$(dirname "$0")/.."
 
-HOST=agent.blackjack.example.com
+DOMAIN=${4:-blackjack.example.com}
+HOST=agent.$DOMAIN
 LB=${1:-${AGENT_LB:-k8s-envoygat-envoyenv-a704bcf08d-5161e836280d3cd6.elb.us-east-1.amazonaws.com}}
 CA=deploy/eks/gateway-ca.pem
 if [ -n "${3:-}" ]; then

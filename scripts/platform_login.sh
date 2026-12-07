@@ -6,8 +6,12 @@
 # same password in Keycloak. Nothing to type or remember; a new token gives a new password.
 cd "$(dirname "$0")/.."
 
-DOMAIN=blackjack.example.com
+# The domain and CA that scripts/connect_agent.sh saved (AGENT_HOST in .env, booth-data/gateway.pem).
+HOST=$(sed -n 's/^AGENT_HOST=//p' .env 2>/dev/null | tail -n 1)
+DOMAIN=${HOST#agent.}
+DOMAIN=${DOMAIN:-blackjack.example.com}
 CA=deploy/eks/gateway-ca.pem
+[ -f booth-data/gateway.pem ] && CA=booth-data/gateway.pem
 TOKEN=$(sed -n 's/^AGENT_TOKEN=//p' .env 2>/dev/null | tail -n 1 | tr -d '[:space:]')
 IP=$(sed -n 's/^AGENT_HOST_IP=//p' .env 2>/dev/null | tail -n 1)
 if [ -z "$TOKEN" ] || [ -z "$IP" ]; then

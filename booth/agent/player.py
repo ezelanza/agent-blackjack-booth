@@ -378,12 +378,12 @@ class AgentPlayer:
     def _metadata(self, state: dict[str, Any], d: Decision) -> dict[str, Any]:
         """How the call shows in Langfuse: one session per booth start (named with the day), one trace
         per round ("Round 12"), and each of Ace's moves in that round inside it."""
-        # JSON mode goes in the request body as is. Given to LangChain as response_format,
-        # it switches to structured parsing, which raises on a reply cut off at max_tokens.
+        # No JSON mode (response_format): on Intel® Inference Microservices 0.1.0 on CPU, a JSON-mode
+        # request crashes the model's engine (vLLM structured outputs need pinned memory). The prompt
+        # asks for JSON, and call_from / table_talk_from read it from the plain reply, cut off or not.
         day = time.strftime("%Y-%m-%d")
         warm_up = self.session.startswith("warm-up")
-        return {"response_format": {"type": "json_object"},
-                "metadata": {"session_id": f"booth {day} {self.session}",
+        return {"metadata": {"session_id": f"booth {day} {self.session}",
                              "trace_id": f"booth-{day}-{self.session}-round-{state['round']}",
                              "trace_name": f"Round {state['round']}",
                              "generation_name": "Ace's move (hard spot)" if d.hard_spot else "Ace's move",

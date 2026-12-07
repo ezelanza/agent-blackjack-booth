@@ -4,7 +4,8 @@
 #
 #   scripts/open_screens.sh
 #
-# LiteLLM and Langfuse are on the agent's cluster, at *.blackjack.example.com. The window
+# LiteLLM and Langfuse are on the agent's cluster, at *.<domain> (blackjack.example.com unless the
+# connect line named another). The window
 # sends those names to the cluster's load balancer (AGENT_HOST_IP in .env, written by
 # scripts/connect_agent.sh) and trusts the cluster's certificate. Without AGENT_HOST_IP,
 # only the game opens. The window has its own profile, so the platform logins are kept.
@@ -22,8 +23,12 @@ if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
   exit 0
 fi
 
-DOMAIN=blackjack.example.com
+# The domain and CA that scripts/connect_agent.sh saved (AGENT_HOST in .env, booth-data/gateway.pem).
+HOST=$(sed -n 's/^AGENT_HOST=//p' .env 2>/dev/null | tail -n 1)
+DOMAIN=${HOST#agent.}
+DOMAIN=${DOMAIN:-blackjack.example.com}
 CA=deploy/eks/gateway-ca.pem
+[ -f booth-data/gateway.pem ] && CA=booth-data/gateway.pem
 GAME=http://localhost:8000/play
 
 # Wait for the booth, so the game does not open on an error page.
@@ -67,8 +72,10 @@ else
   if command -v certutil >/dev/null 2>&1; then
     mkdir -p "$NSSDB"
     [ -f "$NSSDB/cert9.db" ] || certutil -d "sql:$NSSDB" -N --empty-password
-    certutil -d "sql:$NSSDB" -L -n blackjack-booth-ca >/dev/null 2>&1 \
-      || certutil -d "sql:$NSSDB" -A -t "C,," -n blackjack-booth-ca -i "$CA"
+    # Named after the CA itself, so a new CA (another domain or certificate) is added too.
+    NICK=blackjack-booth-ca-$(openssl x509 -in "$CA" -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//' | tr -d ':' | cut -c1-12)
+    certutil -d "sql:$NSSDB" -L -n "$NICK" >/dev/null 2>&1 \
+      || certutil -d "sql:$NSSDB" -A -t "C,," -n "$NICK" -i "$CA"
   else
     echo "Screens: LiteLLM and Langfuse will show a certificate warning. Fix: sudo apt install libnss3-tools, then ./booth.sh restart"
   fi

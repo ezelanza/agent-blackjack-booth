@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Write the booth's settings into a Toolkit Manager env folder (default env/local).
 
-    python3 booth_settings.py [ENV_DIR] [--allow-namespace NAME]...
+    python3 booth_settings.py [ENV_DIR] [--allow-namespace NAME]... [--domain D [--tls-cert F --tls-key F]]
+
+--domain sets the platform's domain (default blackjack.example.com). With --tls-cert and --tls-key (paths
+inside the Toolkit Manager container), the gateway serves that certificate (gateway_tls_mode custom);
+without them, its own self-signed one.
 
 --allow-namespace adds a demo's namespace to the ones LiteLLM admits (cluster.sh new-demo uses it).
 Namespaces added this way stay: the list keeps every entry already in it, so later runs never drop one.
@@ -50,9 +54,13 @@ AGENT_NAMESPACE = '"blackjack-booth"'
 
 # models.yaml: each model on fixed, whole physical cores (cluster.sh up labels the nodes).
 MODELS = {
-    "qwen3-4b": {"cpu": "8", "node_selector": "{ booth/model-slot: a }"},
+    "qwen3-4b": {"cpu": "8", "node_selector": "{ booth/model-slot: a }", "runtime": None},
     "qwen3guard": {"cpu": "8", "node_selector": "{ booth/model-slot: a }"},
-    "llama-3-1-8b": {"cpu": "16", "node_selector": "{ booth/model-slot: b }"},
+    # Its own Intel® Inference Microservices image (inference-xeon-meta-llama-llama-3.1-8b-instruct:0.1.0)
+    # refuses the gated model without HF_TOKEN in the pod, even with the weights downloaded (fixed on
+    # inference-toolkit release-1.2 by PR #104, not on main yet). The generic image serves the weights.
+    "llama-3-1-8b": {"cpu": "16", "node_selector": "{ booth/model-slot: b }",
+                     "image": "docker.io/intel/inference-xeon-base:0.1.0", "runtime": None},
 }
 
 MARK = "   # booth"
@@ -122,6 +130,12 @@ def set_model(lines: list[str], name: str, fields: dict[str, str]) -> bool:
     for key, value in fields.items():
         want = f"{indent}{key}: {value}{MARK}"
         at = next((j for j in range(start + 1, end) if re.match(rf"{indent}{key}:", lines[j])), None)
+        if value is None:  # drop the key
+            if at is not None:
+                del lines[at]
+                end -= 1
+                changed = True
+            continue
         if at is None:
             lines.insert(start + 1, want)
             end += 1
@@ -135,6 +149,26 @@ def set_model(lines: list[str], name: str, fields: dict[str, str]) -> bool:
 def main() -> None:
     args = sys.argv[1:]
     extra = []
+    opts = {}
+    for flag in ("--domain", "--tls-cert", "--tls-key"):
+        if flag in args:
+            i = args.index(flag)
+            if i + 1 >= len(args):
+                raise SystemExit(f"{flag} needs a value")
+            opts[flag] = args[i + 1]
+            del args[i:i + 2]
+    domain = opts.get("--domain", "blackjack.example.com")
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", domain):
+        raise SystemExit(f"--domain needs a domain name, got {domain!r}")
+    if ("--tls-cert" in opts) != ("--tls-key" in opts):
+        raise SystemExit("--tls-cert and --tls-key go together")
+    glob = SETTINGS["global_config.yaml"]
+    glob["base_domain_name"] = f'"{domain}"'
+    if "--tls-cert" in opts:
+        glob.update(gateway_tls_mode='"custom"', gateway_tls_cert_file=f'"{opts["--tls-cert"]}"',
+                    gateway_tls_key_file=f'"{opts["--tls-key"]}"')
+    else:
+        glob["gateway_tls_mode"] = '"selfsigned"'
     while "--allow-namespace" in args:
         i = args.index("--allow-namespace")
         name = args[i + 1] if i + 1 < len(args) else ""
