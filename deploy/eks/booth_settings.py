@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Write the booth's settings into a Toolkit Manager env folder (default env/local).
 
-    python3 booth_settings.py [ENV_DIR]
+    python3 booth_settings.py [ENV_DIR] [--allow-namespace NAME]...
+
+--allow-namespace adds a demo's namespace to the ones LiteLLM admits (cluster.sh new-demo uses it).
+Namespaces added this way stay: the list keeps every entry already in it, so later runs never drop one.
 
 Run inside the Toolkit Manager container, from its checkout, after `init agent-toolkit`.
 cluster.sh install runs it before every install. It only changes the lines it owns, keeps
@@ -86,22 +89,22 @@ def set_key(lines: list[str], key: str, value: str) -> bool:
     return True
 
 
-def allow_namespace(lines: list[str]) -> bool:
-    """Add the agent's namespace to litellm_allowed_namespaces, keeping the entries already there."""
+def allow_namespace(lines: list[str], namespace: str = AGENT_NAMESPACE, mark: str = MARK) -> bool:
+    """Add a namespace to litellm_allowed_namespaces, keeping the entries already there."""
     for i, line in enumerate(lines):
         if re.match(rf"{ALLOWED_KEY}:(\s|$)", line):
             end = block_end(lines, i)
             items = [l for l in lines[i + 1:end] if l.lstrip().startswith("- ")]
             if line.split("#", 1)[0].strip() != f"{ALLOWED_KEY}:" or not items:
                 raise SystemExit(f"{ALLOWED_KEY} is not a block list in config.agent-toolkit.yaml; add "
-                                 f"{AGENT_NAMESPACE} to it by hand")
-            if any(AGENT_NAMESPACE.strip('"') in l for l in items):
+                                 f"{namespace} to it by hand")
+            if any(l.split("#", 1)[0].strip().lstrip("- ").strip().strip('"') == namespace.strip('"') for l in items):
                 return False
             indent = items[-1][: len(items[-1]) - len(items[-1].lstrip())]
             last = max(j for j in range(i + 1, end) if lines[j].lstrip().startswith("- "))
-            lines.insert(last + 1, f"{indent}- {AGENT_NAMESPACE}{MARK}")
+            lines.insert(last + 1, f"{indent}- {namespace}{mark}")
             return True
-    lines += [f"{ALLOWED_KEY}:"] + [f"  - {n}" for n in ALLOWED_DEFAULT] + [f"  - {AGENT_NAMESPACE}{MARK}"]
+    lines += [f"{ALLOWED_KEY}:"] + [f"  - {n}" for n in ALLOWED_DEFAULT] + [f"  - {namespace}{mark}"]
     return True
 
 
@@ -130,7 +133,16 @@ def set_model(lines: list[str], name: str, fields: dict[str, str]) -> bool:
 
 
 def main() -> None:
-    env = Path(sys.argv[1] if len(sys.argv) > 1 else "env/local")
+    args = sys.argv[1:]
+    extra = []
+    while "--allow-namespace" in args:
+        i = args.index("--allow-namespace")
+        name = args[i + 1] if i + 1 < len(args) else ""
+        if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", name):
+            raise SystemExit(f"--allow-namespace needs a Kubernetes namespace name, got {name!r}")
+        extra.append(f'"{name}"')
+        del args[i:i + 2]
+    env = Path(args[0] if args else "env/local")
     files = list(SETTINGS) + ["models.yaml"]
     missing = [f for f in files if not (env / f).is_file()]
     if missing:
@@ -147,6 +159,8 @@ def main() -> None:
                 changed |= set_key(lines, key, value)
             if name == "config.agent-toolkit.yaml":
                 changed |= allow_namespace(lines)
+                for namespace in extra:
+                    changed |= allow_namespace(lines, namespace, "   # a demo (cluster.sh new-demo)")
         if changed:
             path.write_text("\n".join(lines) + "\n")
         print(f"  {path}: {'updated' if changed else 'already set'}")

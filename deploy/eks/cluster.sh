@@ -12,6 +12,8 @@
 #   deploy/eks/cluster.sh admin-password     set the platform-admin password from the agent's token ("up" does it too)
 #   deploy/eks/cluster.sh tidy     after an install: remove duplicate models, restart the agent, warm the models and the agent
 #   deploy/eks/cluster.sh ecr-keep keep only the newest 5 agent images in ECR ("agent" does it after each push)
+#   deploy/eks/cluster.sh new-demo <name> [model...]   a namespace for a new demo, with its own LiteLLM key
+#                                  (all models, or only those named) and the toolkit's Redis; the booth is untouched
 #
 # Gated models (Llama) need a Hugging Face token: HF_TOKEN, or the file ~/.blackjack-demo/hf_token.
 #
@@ -376,6 +378,16 @@ tm_bootstrap() {
   tm python3 /tmp/booth_settings.py env/local
 }
 
+keycloak_level() {
+  say "Keycloak"
+  if [ "$(k get ns keycloak -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')" != baseline ]; then
+    k label namespace keycloak pod-security.kubernetes.io/enforce=baseline --overwrite
+    k rollout restart deployment/keycloak-operator -n keycloak
+    k rollout restart statefulset/keycloak -n keycloak
+  fi
+  k rollout status statefulset/keycloak -n keycloak --timeout=10m
+}
+
 install() {
   login
   tm_bootstrap
@@ -386,13 +398,7 @@ install() {
   # The postgresql role labels every database consumer's namespace "restricted", but Keycloak's pods
   # need "baseline", the level the keycloak role sets. When the keycloak role does not run after it,
   # Keycloak cannot start, and every login fails. Put back the keycloak role's level if needed.
-  say "Keycloak"
-  if [ "$(k get ns keycloak -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}')" != baseline ]; then
-    k label namespace keycloak pod-security.kubernetes.io/enforce=baseline --overwrite
-    k rollout restart deployment/keycloak-operator -n keycloak
-    k rollout restart statefulset/keycloak -n keycloak
-  fi
-  k rollout status statefulset/keycloak -n keycloak --timeout=10m
+  keycloak_level
 
   tidy
   status
@@ -559,10 +565,13 @@ efs() {
   k rollout restart deployment/coredns -n kube-system
 }
 
+# python -c "$NEW_GATEWAY_KEY" [ALIAS [MODEL...]]: a LiteLLM key; an alias with no models means every model.
 NEW_GATEWAY_KEY='
-import os, json, urllib.request
+import os, sys, json, urllib.request
+alias = sys.argv[1] if len(sys.argv) > 1 else "blackjack-booth-agent"
+models = sys.argv[2:] if len(sys.argv) > 1 else ["hybrid-router"]
 req = urllib.request.Request("http://localhost:4000/key/generate", data=json.dumps(
-    {"key_alias": "blackjack-booth-agent", "models": ["hybrid-router"]}).encode(),
+    dict({"key_alias": alias}, **({"models": models} if models else {}))).encode(),
     headers={"Authorization": "Bearer " + os.environ["PROXY_MASTER_KEY"], "Content-Type": "application/json"})
 print(json.load(urllib.request.urlopen(req))["key"])
 '
@@ -584,6 +593,49 @@ agent_secret() {
   redis=$(k get secret redis-stack-server-credentials -n redis -o jsonpath='{.data.REDIS_URL}' | base64 -d)
   k create secret generic blackjack-agent -n blackjack-booth \
     --from-literal=OPENAI_API_KEY="$key" --from-literal=REDIS_URL="$redis" --from-literal=AGENT_TOKEN="$token"
+}
+
+# A new demo, next to the booth and isolated from it: its own namespace in the mesh, LiteLLM admitting
+# that namespace (kept in env/local, so every later install keeps it), and Secret <name>-litellm with
+# its own gateway key, the LiteLLM URL, and the toolkit's Redis URL. Safe to rerun: what exists is kept.
+new_demo() {
+  local name=${1:-} key redis
+  shift || true
+  [[ "$name" =~ ^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$ ]] \
+    || { echo "Usage: deploy/eks/cluster.sh new-demo <name> [model...]  (name: lowercase letters, digits, -)" >&2; exit 1; }
+  case "$name" in blackjack-booth|litellm|redis|pgvector|langfuse|keycloak|llm-inference|istio-system|kube-system|envoy-gateway-system|default)
+    echo "$name is already used by the platform or the booth; pick another name." >&2; exit 1 ;;
+  esac
+  login
+  say "Namespace $name, in the mesh"
+  k create namespace "$name" --dry-run=client -o yaml | k apply -f - >/dev/null
+  k label namespace "$name" istio.io/dataplane-mode=ambient app.kubernetes.io/part-of=demo --overwrite >/dev/null
+  say "Let $name call LiteLLM"
+  tm_bootstrap
+  docker cp deploy/eks/booth_settings.py "$TM:/tmp/booth_settings.py"
+  if tm python3 /tmp/booth_settings.py env/local --allow-namespace "$name" | grep -q "agent-toolkit.yaml: updated" \
+     || ! k get authorizationpolicy litellm-ingress -n litellm -o jsonpath='{.spec.rules[*].from[*].source.namespaces}' | grep -qw "$name"; then
+    tm_installer install litellm --only
+    keycloak_level   # a partial install can leave Keycloak's namespace at the wrong level (see install)
+  fi
+  say "Its gateway key and Redis, in Secret $name-litellm"
+  if k get secret "$name-litellm" -n "$name" >/dev/null 2>&1; then
+    echo "  already there; kept"
+  else
+    key=$(k exec -n litellm deploy/litellm -c litellm -- python -c "$NEW_GATEWAY_KEY" "$name" "$@")
+    redis=$(k get secret redis-stack-server-credentials -n redis -o jsonpath='{.data.REDIS_URL}' | base64 -d)
+    k create secret generic "$name-litellm" -n "$name" --from-literal=OPENAI_API_KEY="$key" \
+      --from-literal=OPENAI_BASE_URL=http://litellm.litellm.svc.cluster.local:4000/v1 --from-literal=REDIS_URL="$redis" >/dev/null
+    echo "  created (models: ${*:-all})"
+  fi
+  cat <<EOF
+
+  Deploy the demo into namespace $name, with this in its container spec:
+      envFrom: [{secretRef: {name: $name-litellm}}]   # OPENAI_API_KEY, OPENAI_BASE_URL, REDIS_URL
+  From the Mac, with deploy/eks/demo.sh toolkit running, the same key works on http://localhost:4000/v1:
+      kubectl get secret $name-litellm -n $name -o jsonpath='{.data.OPENAI_API_KEY}' | base64 -d
+  Its calls show in LiteLLM (Logs, key $name) and in Langfuse. To remove it: kubectl delete namespace $name
+EOF
 }
 
 create() {
@@ -648,8 +700,9 @@ case "${1:-}" in
   install) install ;;
   agent) agent ;;
   ecr-keep) ecr_keep ;;
+  new-demo) shift; new_demo "$@" ;;
   undeploy) login; tm ./model-manager undeploy "${2:?model name}" ;;
   down) down ;;
   status) status ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

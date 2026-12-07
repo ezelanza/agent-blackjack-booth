@@ -2,6 +2,11 @@
 
 Changes to the booth and the agent, newest first. Agent versions are the image tags in `deploy/eks/agent.yaml`.
 
+## 2026-12-07
+
+- **The cluster is also a testing place for other demos.** `deploy/eks/demo.sh toolkit` opens only the toolkit from the Mac: the tunnels, LiteLLM and Langfuse in Chrome, and LiteLLM's API on `http://localhost:4000/v1`. No booth starts, so there is no camera prompt and the booth PC isn't needed. `deploy/eks/cluster.sh new-demo <name> [model…]` gives a new demo its own namespace in the mesh, LiteLLM access for that namespace, and Secret `<name>-litellm` with its own gateway key, `OPENAI_BASE_URL` and `REDIS_URL`. The booth's namespace and key are untouched. `booth_settings.py --allow-namespace` keeps the namespace in Toolkit Manager's settings, so later installs keep it. See "Use the toolkit without the booth" in `deploy/eks/README.md`.
+- **Toolkit Manager moved to the current `intel/toolkit-manager` repository**, installing Intel® Agent Toolkit `main`. `cluster.sh` already picked `/work/toolkit-manager` before the old `enterprise-ai-solutions` checkout. Of the patches, `nri-probe-wait-every-node` is fixed upstream; the other two still apply.
+
 ## 2026-12-02
 
 - **Marker training is 10 epochs, down from 80.** The marker is one class, so a few minutes at full speed is enough. To train longer, run `./booth.sh run python -m booth.training.train marker --epochs 30`.

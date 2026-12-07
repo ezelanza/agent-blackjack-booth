@@ -2,6 +2,8 @@
 # Run the demo from this Mac against the agent on EKS.
 #
 #   deploy/eks/demo.sh start      sign in to AWS if needed, open the tunnels, start the booth, open the browser
+#   deploy/eks/demo.sh toolkit    only the toolkit, no booth: tunnels, LiteLLM and Langfuse in the browser,
+#                                 and LiteLLM's API on http://localhost:4000/v1 for code on this Mac
 #   deploy/eks/demo.sh stop       close the tunnels (the booth keeps running; ./booth.sh stop stops it)
 #   deploy/eks/demo.sh status     tunnels, booth, and agent
 #   deploy/eks/demo.sh calls      the agent's recent calls in LiteLLM
@@ -62,20 +64,48 @@ close_tunnels() {
   done
 }
 
-start() {
+nodes_running() {
   login
   if [ "$(k get nodes --no-headers 2>/dev/null | awk '$2 == "Ready"' | wc -l | tr -d ' ')" -lt 3 ]; then
-    echo "The cluster's nodes are not running. Start them first: deploy/eks/cluster.sh up" >&2
+    echo "The cluster's nodes are not running. Start them first: deploy/eks/cluster.sh up (or up in Booth Ops)" >&2
     exit 1
   fi
+}
 
-  say "Tunnels to the cluster"
-  close_tunnels
+toolkit_tunnels() {
   GW=$(k get svc -n envoy-gateway-system -l gateway.envoyproxy.io/owning-gateway-name=eg-gateway \
          -o jsonpath='{.items[0].metadata.name}')
-  tunnel agent blackjack-booth blackjack-agent 18081:80   # the booth reaches the agent here (AGENT_URL in .env)
   tunnel gateway envoy-gateway-system "$GW" 8443:443     # LiteLLM, Keycloak, and Langfuse web pages
-  tunnel litellm litellm litellm 4000:4000               # LiteLLM's API, for "demo.sh calls"
+  tunnel litellm litellm litellm 4000:4000               # LiteLLM's API: "demo.sh calls", and code on this Mac
+  for _ in $(seq 1 20); do up http://localhost:4000/health/liveliness && break; sleep 1; done
+  up http://localhost:4000/health/liveliness && echo "  LiteLLM: ok" || echo "  LiteLLM: not answering yet; see $STATE/litellm.log"
+}
+
+# The toolkit alone, for building and trying demos from this Mac. The booth and the NUC are not needed.
+toolkit() {
+  nodes_running
+  say "Tunnels to the cluster"
+  close_tunnels
+  toolkit_tunnels
+  say "Browser"
+  "$CHROME" --user-data-dir="$STATE/chrome" --no-first-run --no-proxy-server \
+    --host-resolver-rules="MAP *.$DOMAIN 127.0.0.1:8443" \
+    "https://litellm-ui.$DOMAIN/ui/" "https://langfuse.$DOMAIN/" >/dev/null 2>&1 &
+  cat <<EOF
+  A Chrome window opens with LiteLLM (models, keys, logs) and Langfuse (traces).
+  Sign in as platform-admin, password in ~/.blackjack-demo/platform-admin-password.
+
+  Code on this Mac: OpenAI-compatible API at http://localhost:4000/v1, with a demo's own key
+  (deploy/eks/cluster.sh new-demo <name> makes one). The tunnels stay up until demo.sh stop.
+EOF
+}
+
+start() {
+  nodes_running
+  say "Tunnels to the cluster"
+  close_tunnels
+  tunnel agent blackjack-booth blackjack-agent 18081:80   # the booth reaches the agent here (AGENT_URL in .env)
+  toolkit_tunnels
   for _ in $(seq 1 20); do up http://localhost:18081/healthz && break; sleep 1; done
   up http://localhost:18081/healthz && echo "  agent: ok" || echo "  agent: not answering yet; see $STATE/agent.log"
 
@@ -109,7 +139,9 @@ status() {
   say "Tunnels"
   for name in agent gateway litellm; do
     pid=$(cat "$STATE/$name.pid" 2>/dev/null || true)
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "  $name: running"; else echo "  $name: stopped"; fi
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then echo "  $name: running"
+    elif [ "$name" = agent ]; then echo "  agent: not open (only demo.sh start opens it)"
+    else echo "  $name: stopped"; fi
   done
   say "Booth"
   if up http://localhost:8000/api/state; then
@@ -122,7 +154,7 @@ status() {
 
 calls() {
   login
-  up http://localhost:4000/health/liveliness || { echo "No tunnel to LiteLLM. Run: deploy/eks/demo.sh start" >&2; exit 1; }
+  up http://localhost:4000/health/liveliness || { echo "No tunnel to LiteLLM. Run: deploy/eks/demo.sh toolkit (or start)" >&2; exit 1; }
   LITELLM_KEY=$(k get secret -n litellm litellm-master-key -o jsonpath='{.data}' \
     | python3 -c 'import json,sys,base64; print(base64.b64decode(next(iter(json.load(sys.stdin).values()))).decode())') \
     python3 deploy/eks/litellm_calls.py
@@ -137,10 +169,11 @@ trust_ca() {
 
 case "${1:-}" in
   start) start ;;
+  toolkit) toolkit ;;
   stop) close_tunnels; echo "Tunnels closed. The booth is still running; ./booth.sh stop stops it." ;;
   status) status ;;
   calls) calls ;;
   trust-ca) trust_ca ;;
   browser) open_browser ;;
-  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

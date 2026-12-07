@@ -27,8 +27,8 @@ Beat the Agent is a booth demo: visitors play blackjack with real cards next to 
 | `node --check booth/server/static/*.js` | Mac | Checks the page scripts parse |
 | `./booth.sh start`, `stop`, `restart`, `update`, `check`, `status`, `logs`, `screens`, `login`, `run …` | Booth PC | The booth container. `./booth.sh` alone prints the list |
 | `scripts/connect_agent.sh [load-balancer] [token]` | Booth PC | Connects the booth to the agent and tests the link |
-| `deploy/eks/cluster.sh create`, `connect`, `up`, `down`, `status`, `install`, `agent`, `tidy`, `admin-password`, `ecr-keep`, `undeploy <model>` | Mac | The EKS cluster. `deploy/eks/cluster.sh` alone prints the list |
-| `deploy/eks/demo.sh start`, `stop`, `status`, `calls`, `browser`, `trust-ca` | Mac | Runs the booth on the Mac through `kubectl` tunnels |
+| `deploy/eks/cluster.sh create`, `connect`, `up`, `down`, `status`, `install`, `agent`, `tidy`, `admin-password`, `ecr-keep`, `undeploy <model>`, `new-demo <name> [model…]` | Mac or the Booth Ops instance | The EKS cluster. `deploy/eks/cluster.sh` alone prints the list. `new-demo` makes an isolated namespace for another demo |
+| `deploy/eks/demo.sh start`, `toolkit`, `stop`, `status`, `calls`, `browser`, `trust-ca` | Mac | Runs the booth on the Mac through `kubectl` tunnels; `toolkit` opens only the toolkit (LiteLLM, Langfuse, API on localhost:4000), no booth |
 
 The day-of routine: [docs/booth-day.md](docs/booth-day.md). The skill `.claude/skills/booth-ops` runs it.
 

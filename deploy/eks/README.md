@@ -144,4 +144,35 @@ After a reboot or a long sleep, run `deploy/eks/demo.sh start` again. It opens t
 
 </details>
 
+## Use the toolkit without the booth
+
+The cluster is also a place to build and try other demos on Intel® Agent Toolkit. The booth keeps working, with or without the booth PC connected.
+
+From a Mac, with the nodes running:
+
+```bash
+deploy/eks/demo.sh toolkit
+```
+
+It opens the tunnels and a Chrome window with LiteLLM (models, keys, logs) and Langfuse (traces), and serves LiteLLM's OpenAI-compatible API on `http://localhost:4000/v1` for code on the Mac. Sign in as `platform-admin`. `deploy/eks/demo.sh stop` closes the tunnels.
+
+### Add a demo
+
+Each demo gets its own namespace, so it cannot change the booth:
+
+```bash
+deploy/eks/cluster.sh new-demo my-demo                # every model
+deploy/eks/cluster.sh new-demo my-demo qwen3-4b       # only the models named
+```
+
+It puts the namespace in the service mesh, lets it call LiteLLM, and creates Secret `my-demo-litellm` with the demo's own gateway key (`OPENAI_API_KEY`), `OPENAI_BASE_URL` and the toolkit's `REDIS_URL`. The namespace is kept in Toolkit Manager's settings, so later installs keep it. Rerunning the command keeps what exists.
+
+Deploy the demo into its namespace with `envFrom: [{secretRef: {name: my-demo-litellm}}]` in its container spec. From the Mac, the same key works on `http://localhost:4000/v1` while `demo.sh toolkit` runs:
+
+```bash
+kubectl get secret my-demo-litellm -n my-demo -o jsonpath='{.data.OPENAI_API_KEY}' | base64 -d
+```
+
+Its calls show in LiteLLM under the key `my-demo`. To remove the demo: `kubectl delete namespace my-demo`. Its key stays in LiteLLM until you delete it there.
+
 Intel, the Intel logo and Xeon are trademarks of Intel Corporation or its subsidiaries.

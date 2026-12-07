@@ -120,13 +120,15 @@ LiteLLM and Langfuse sign in through Keycloak as `platform-admin`. The password 
 |---|---|---|
 | 18081 | The agent | The booth (`AGENT_URL`) |
 | 8443 | The toolkit's gateway | The LiteLLM, Keycloak, and Langfuse web pages |
-| 4000 | LiteLLM's API | `demo.sh calls` |
+| 4000 | LiteLLM's API | `demo.sh calls`, and code on the Mac |
+
+`deploy/eks/demo.sh toolkit` opens only the last two and a window with LiteLLM and Langfuse, without the booth, for working on other demos ([Use the toolkit without the booth](README.md#use-the-toolkit-without-the-booth)).
 
 The Chrome window has its own profile with no proxy, and sends `*.blackjack.example.com` to the gateway tunnel, so it needs no `/etc/hosts` entries or `sudo`. Other browser windows do not reach these pages.
 
 ## Keycloak's pod security level
 
-Toolkit Manager's PostgreSQL role labels every database consumer's namespace `restricted`, Keycloak's included, but Keycloak's pods need `baseline`, the level its own role sets. A partial install such as `install litellm` leaves `restricted`, and Keycloak then does not start after the next restart, so every login fails. `cluster.sh install` always installs the whole layer, and checks and restores `baseline`.
+Toolkit Manager's PostgreSQL role labels every database consumer's namespace `restricted`, Keycloak's included, but Keycloak's pods need `baseline`, the level its own role sets. A partial install such as `install litellm` leaves `restricted`, and Keycloak then does not start after the next restart, so every login fails. `cluster.sh install` always installs the whole layer, and checks and restores `baseline`; `cluster.sh new-demo`, which reinstalls only LiteLLM, checks it too.
 
 ## What differs from an on-premises install
 
@@ -158,12 +160,12 @@ Delete the EFS mount targets, the file system, and the `blackjack-booth-efs` sec
 | `cluster.yaml` | eksctl: the cluster, its add-ons, and two node groups: `xeon` (2 × m8i.8xlarge, models) and `gateway` (1 × m8i.2xlarge, platform gateway) |
 | `platform.yaml` | kubectl: the default EFS StorageClass, a gp3 StorageClass for databases, and the CoreDNS rule for the platform hostnames |
 | `cluster.sh` | Create, install, start, stop, and check the cluster; build and deploy the agent; print the booth PC's connect line |
-| `booth_settings.py` | The booth's Toolkit Manager settings, written into `env/local` by `cluster.sh install` |
+| `booth_settings.py` | The booth's Toolkit Manager settings, written into `env/local` by `cluster.sh install`; `--allow-namespace` adds a demo's namespace for `cluster.sh new-demo` |
 | `toolkit-manager.Dockerfile` | The Ubuntu 24.04 image that runs Toolkit Manager from a Mac |
 | `toolkit-manager-patches/` | Fixes to Toolkit Manager until they are upstream |
 | `agent.yaml` | kubectl: the agent's namespace, Deployment, Service, and route at `agent.blackjack.example.com` on the gateway |
 | `gateway-ca.pem` | The cluster's root CA, for the booth |
-| `demo.sh` | Run the booth from a Mac: tunnels, the booth, and the browser window |
+| `demo.sh` | Run the booth from a Mac: tunnels, the booth, and the browser window; `toolkit` for the toolkit alone |
 | `litellm_calls.py` | The agent's recent calls through LiteLLM, for `demo.sh calls` |
 | `architecture.jpg`, `architecture.html` | The architecture picture in [README.md](README.md), and its source |
 
