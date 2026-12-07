@@ -202,11 +202,18 @@ hf_token() {
 # (node_selector in Toolkit Manager's env/local/models.yaml): qwen3-4b and qwen3guard on a,
 # llama-3-1-8b alone on b, each on whole physical cores. Node names change on every start,
 # so the slots go by name order. Models already running stay where they are.
+# A start can briefly show a third node (AWS launches a stand-in when a zone is out of
+# m8i.8xlarge capacity, then terminates the extra one), so this waits up to 10 minutes for 2.
 label_model_slots() {
   say "Label the model nodes"
   local nodes
-  nodes=$(k get nodes -l workload-class=inference -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort)
-  [ "$(echo "$nodes" | grep -c .)" -eq 2 ] || { echo "Expected 2 model nodes, found: $nodes" >&2; exit 1; }
+  for i in $(seq 1 40); do
+    nodes=$(k get nodes -l workload-class=inference -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort)
+    [ "$(echo "$nodes" | grep -c .)" -eq 2 ] && break
+    [ "$i" -eq 1 ] && echo "  $(echo "$nodes" | grep -c .) model nodes, waiting for 2 (a zone rebalance or a capacity retry settles in a few minutes)"
+    [ "$i" -eq 40 ] && { echo "Expected 2 model nodes after 10 minutes, found: $(echo $nodes)" >&2; exit 1; }
+    sleep 15
+  done
   k label node "$(echo "$nodes" | sed -n 1p)" booth/model-slot=a --overwrite
   k label node "$(echo "$nodes" | sed -n 2p)" booth/model-slot=b --overwrite
 }
