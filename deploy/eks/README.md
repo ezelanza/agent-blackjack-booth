@@ -148,13 +148,20 @@ After a reboot or a long sleep, run `deploy/eks/demo.sh start` again. It opens t
 
 The cluster is also a place to build and try other demos on Intel® Agent Toolkit. The booth keeps working, with or without the booth PC connected.
 
-From a Mac, with the nodes running:
+With a real domain, the platform's pages and API open from any browser. In Booth Ops, type `links`: it lists LiteLLM (models, keys, logs), Langfuse (traces), Keycloak, and the OpenAI-compatible API at `https://litellm.<domain>/v1`. Sign in as `platform-admin`. `deploy/eks/cluster.sh links` prints the same list.
 
-```bash
-deploy/eks/demo.sh toolkit
-```
+### Use a real domain
 
-It opens the tunnels and a Chrome window with LiteLLM (models, keys, logs) and Langfuse (traces), and serves LiteLLM's OpenAI-compatible API on `http://localhost:4000/v1` for code on the Mac. Sign in as `platform-admin`. `deploy/eks/demo.sh stop` closes the tunnels.
+The default domain, `blackjack.example.com`, is a made-up name with a self-signed certificate, so only the booth's browser window and `demo.sh` tunnels reach it. For a real domain:
+
+1. Delegate it, or a subdomain, to a Route 53 hosted zone, and point `*.<domain>` and `<domain>` at the gateway's load balancer (alias A records).
+2. On the machine that runs `cluster.sh` (the Booth Ops instance), write the domain to `~/.blackjack-demo/domain` and get the certificate: `deploy/eks/cluster.sh tls`. It uses certbot with the Route 53 DNS check and copies the certificate to `~/.blackjack-demo/tls/`.
+3. Run `deploy/eks/cluster.sh install`. The gateway serves the certificate, the platform moves to the new names, and the agent's route and the cluster DNS rule follow.
+4. Run `deploy/eks/cluster.sh connect` and paste its line on the booth PC once: the line now carries the domain and the certificate's root.
+
+The certificate lasts 90 days. Booth Ops offers a **Renew** button when 30 days are left, or type `tls`.
+
+On the made-up domain, `deploy/eks/demo.sh toolkit` on a Mac opens tunnels and a Chrome window with LiteLLM and Langfuse, and serves the API on `http://localhost:4000/v1`. `deploy/eks/demo.sh stop` closes the tunnels.
 
 ### Add a demo
 
@@ -167,7 +174,7 @@ deploy/eks/cluster.sh new-demo my-demo qwen3-4b       # only the models named
 
 It puts the namespace in the service mesh, lets it call LiteLLM, and creates Secret `my-demo-litellm` with the demo's own gateway key (`OPENAI_API_KEY`), `OPENAI_BASE_URL` and the toolkit's `REDIS_URL`. The namespace is kept in Toolkit Manager's settings, so later installs keep it. Rerunning the command keeps what exists.
 
-Deploy the demo into its namespace with `envFrom: [{secretRef: {name: my-demo-litellm}}]` in its container spec. From the Mac, the same key works on `http://localhost:4000/v1` while `demo.sh toolkit` runs:
+Deploy the demo into its namespace with `envFrom: [{secretRef: {name: my-demo-litellm}}]` in its container spec. Code outside the cluster uses the same key on `https://litellm.<domain>/v1` (on the made-up domain, `http://localhost:4000/v1` while `demo.sh toolkit` runs). Booth Ops can read the key for you; the command:
 
 ```bash
 kubectl get secret my-demo-litellm -n my-demo -o jsonpath='{.data.OPENAI_API_KEY}' | base64 -d

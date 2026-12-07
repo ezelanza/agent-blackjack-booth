@@ -449,13 +449,17 @@ links() {
   login
   local hosts
   hosts=$(k get httproute -A -o jsonpath='{range .items[*]}{.spec.hostnames[*]}{"\n"}{end}' | tr ' ' '\n' | grep -v '^$' | sort -u)
+  if [ -n "$hosts" ] && ! printf '%s\n' "$hosts" | grep -q "\.$DOMAIN\$"; then
+    echo "The domain is set to $DOMAIN, but the platform still serves the names below: an install moves them"
+    echo "(deploy/eks/cluster.sh install, or one already running). Until then these pages need the booth window or demo.sh."
+  fi
   echo "Platform at $DOMAIN (sign in as platform-admin; password: deploy/eks/cluster.sh admin-password)"
   for h in $hosts; do
     case "$h" in
       litellm-ui.*) echo "  https://$h/ui/        LiteLLM: models, keys, logs" ;;
       litellm.*)    echo "  https://$h/v1         LiteLLM API (OpenAI-compatible; a demo's key from new-demo)" ;;
       langfuse.*)   echo "  https://$h/           Langfuse: traces" ;;
-      keycloak.*)   echo "  https://$h/admin/     Keycloak: users and logins" ;;
+      keycloak.*)   echo "  https://$h/realms/platform/account/   your platform-admin account (Keycloak's /admin/ is a separate admin login)" ;;
       grafana.*)    echo "  https://$h/           Grafana: dashboards" ;;
       agent.*)      echo "  https://$h/healthz    the booth's agent" ;;
       *)            echo "  https://$h/" ;;
