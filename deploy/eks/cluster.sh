@@ -200,7 +200,7 @@ hf_token() {
 
 # The two model nodes get the labels booth/model-slot=a and =b, which the models require
 # (node_selector in Toolkit Manager's env/local/models.yaml): qwen3-4b and qwen3guard on a,
-# llama-3-1-8b alone on b, each on whole physical cores. Node names change on every start,
+# llama-3-1-8b alone on b (6 cores; the platform pods share the rest), each on whole physical cores. Node names change on every start,
 # so the slots go by name order. Models already running stay where they are.
 # A start can briefly show a third node (AWS launches a stand-in when a zone is out of
 # m8i.8xlarge capacity, then terminates the extra one), so this waits up to 10 minutes for 2.

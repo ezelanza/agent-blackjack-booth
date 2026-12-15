@@ -2,6 +2,10 @@
 
 Changes to the booth and the agent, newest first. Agent versions are the image tags in `deploy/eks/agent.yaml`.
 
+## 2026-12-15
+
+- **llama-3-1-8b gets 6 cores, not 16.** `up` failed at the llama deploy: the NRI pre-flight found 7 free physical cores on node b (`per-NUMA free=[7]`). Node b also runs the platform pods (Langfuse, LiteLLM, monitoring, pgvector, about 15 CPUs of requests); once they outgrow the hyperthread siblings, their shared pool takes physical cores. Where those pods land changes with every start, so 16 fit on Dec 7 and not on Dec 15. `cpu: 6` in `booth_settings.py` fits on any start; Llama answers more slowly.
+
 ## 2026-12-07 (agent 0.3.13)
 
 - **Ace no longer asks for JSON mode.** Intel® Inference Microservices 0.1.0, Intel® Inference Toolkit's default engine since this update, crashes on any JSON-mode request on CPU: vLLM's structured outputs call for pinned memory (`pin_memory=True requires a CUDA or other accelerator backend`), the engine stops, and the model restarts. Ace's prompt already asks for JSON, and `call_from` and `table_talk_from` read it from the plain reply, so `response_format` is gone from `_metadata` in `booth/agent/player.py`. The models stay on Intel® Inference Microservices.

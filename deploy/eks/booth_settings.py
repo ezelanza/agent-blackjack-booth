@@ -59,7 +59,9 @@ MODELS = {
     # Its own Intel® Inference Microservices image (inference-xeon-meta-llama-llama-3.1-8b-instruct:0.1.0)
     # refuses the gated model without HF_TOKEN in the pod, even with the weights downloaded (fixed on
     # inference-toolkit release-1.2 by PR #104, not on main yet). The generic image serves the weights.
-    "llama-3-1-8b": {"cpu": "16", "node_selector": "{ booth/model-slot: b }",
+    # cpu 6, not 16: node b also runs the platform pods (Langfuse, LiteLLM, monitoring, pgvector), and
+    # their shared pool can take up to 9 of its 16 physical cores, so the NRI pre-flight finds only ~7 free.
+    "llama-3-1-8b": {"cpu": "6", "node_selector": "{ booth/model-slot: b }",
                      "image": "docker.io/intel/inference-xeon-base:0.1.0", "runtime": None},
 }
 

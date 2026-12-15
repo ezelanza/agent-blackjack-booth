@@ -55,8 +55,8 @@ Each part is skipped when it is already done, so `install` is safe to rerun, for
 | `config.agent-toolkit.yaml` | `hybrid_router_tier_candidates: {SIMPLE: [qwen3-4b], COMPLEX: [llama-3-1-8b]}` | The hybrid router picks between the two |
 | `config.agent-toolkit.yaml` | `pgvector_storage_class: "gp3"` | pgvector is PostgreSQL |
 | `config.agent-toolkit.yaml` | `"blackjack-booth"` added to `litellm_allowed_namespaces` | LiteLLM accepts mesh traffic only from the namespaces listed; the agent runs in `blackjack-booth` |
-| `models.yaml` | `cpu: 8` on `qwen3-4b` and `qwen3guard`, `cpu: 16` on `llama-3-1-8b` | `cpu: auto` sizes every model to the smallest free node; fixed values place one model per node |
-| `models.yaml` | `node_selector: { booth/model-slot: a }` on `qwen3-4b` and `qwen3guard`, `{ booth/model-slot: b }` on `llama-3-1-8b` | Each model on whole physical cores: 8 + 8 on node a, all 16 on node b. Without it the guardrail can land next to Llama, which then shares cores through hyperthreads. Needs the node-selector patch. |
+| `models.yaml` | `cpu: 8` on `qwen3-4b` and `qwen3guard`, `cpu: 6` on `llama-3-1-8b` | `cpu: auto` sizes every model to the smallest free node; fixed values place one model per node. Llama gets 6, not all 16, because node b also runs the platform pods, which can take up to 9 of its physical cores. |
+| `models.yaml` | `node_selector: { booth/model-slot: a }` on `qwen3-4b` and `qwen3guard`, `{ booth/model-slot: b }` on `llama-3-1-8b` | Each model on whole physical cores: 8 + 8 on node a, 6 on node b (the platform pods share the rest). Without it the guardrail can land next to Llama, which then shares cores through hyperthreads. Needs the node-selector patch. |
 
 ## Toolkit Manager patches
 
