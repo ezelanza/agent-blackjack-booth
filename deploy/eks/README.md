@@ -76,7 +76,7 @@ deploy/eks/cluster.sh up       # start them again, about 30 minutes
 deploy/eks/cluster.sh status   # nodes, and the services the booth needs
 deploy/eks/cluster.sh connect  # print the booth PC's one-line connect
 deploy/eks/cluster.sh install  # rerun the install, after a settings change, with the nodes running
-deploy/eks/cluster.sh tidy     # remove duplicate models, restart the agent, warm the models and the agent
+deploy/eks/cluster.sh tidy     # remove duplicate models if any, restart the agent, warm the models and the agent
 deploy/eks/cluster.sh agent    # after a code change: build, push, and deploy the image named in agent.yaml
 deploy/eks/cluster.sh admin-password   # set the platform-admin password from the agent's token
 deploy/eks/cluster.sh ecr-keep # keep only the newest 5 agent images in ECR (agent does it after each push)

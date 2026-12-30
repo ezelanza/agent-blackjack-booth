@@ -10,7 +10,7 @@
 #   deploy/eks/cluster.sh agent    build the agent image, push it to ECR, and deploy it (after a code change)
 #   deploy/eks/cluster.sh undeploy <model>   stop serving a model, for example before replacing it
 #   deploy/eks/cluster.sh admin-password     set the platform-admin password from the agent's token ("up" does it too)
-#   deploy/eks/cluster.sh tidy     after an install: remove duplicate models, restart the agent, warm the models and the agent
+#   deploy/eks/cluster.sh tidy     after an install: remove duplicate models if any, restart the agent, warm the models and the agent
 #   deploy/eks/cluster.sh ecr-keep keep only the newest 5 agent images in ECR ("agent" does it after each push)
 #   deploy/eks/cluster.sh links    the platform's web pages and API, at the domain below
 #   deploy/eks/cluster.sh tls      renew the domain's certificate (certbot) and give the gateway the new one
@@ -335,9 +335,14 @@ up() {
 # What every start needs after the install: one copy of each model, fresh agent connections, warm models.
 tidy() {
   login
-  # Each install rerun registers the models in LiteLLM again, so every model shows up twice.
-  say "Remove duplicate models in LiteLLM"
-  k exec -n litellm deploy/litellm -c litellm -- python -c "$DEDUPE_MODELS"
+  # An install rerun with the models still deployed (`install`, not `up`, which clears them first) can register
+  # them in LiteLLM again, so each shows up twice. Checked every time; shown only when something was removed.
+  local dupes
+  dupes=$(k exec -n litellm deploy/litellm -c litellm -- python -c "$DEDUPE_MODELS")
+  if [[ $dupes == *"removed a second"* ]]; then
+    say "Remove duplicate models in LiteLLM"
+    printf '%s\n' "$dupes"
+  fi
 
   # The agent keeps its connections to LiteLLM from before the stop, and its first calls fail
   # ("LLM unavailable"). A restart gives it fresh ones.

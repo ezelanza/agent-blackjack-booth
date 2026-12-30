@@ -32,9 +32,9 @@ Each part is skipped when it is already done, so `install` is safe to rerun, for
 3. Clones https://github.com/intel/toolkit-manager.git into `/work/toolkit-manager` if there is no checkout, then runs `./toolkit_manager.sh configure` and `./toolkit_manager.sh init agent-toolkit` once.
 4. Writes the booth's settings into `env/local` with `booth_settings.py` ([below](#what-install-sets-and-why)).
 5. Labels the two model nodes `booth/model-slot=a` and `=b`, by name order.
-6. Applies the [patches](#toolkit-manager-patches) and runs `./toolkit_manager.sh install agent-toolkit --force` (`--force` skips the confirmation prompt). About 20 minutes; the first install about an hour, most of it model downloads.
+6. Applies the [patches](#toolkit-manager-patches) and runs `./toolkit_manager.sh install agent-toolkit --force` (`--force` skips the confirmation prompt). About 20 minutes; the first install about an hour, most of it model downloads, which stay on EFS for the next starts.
 7. Puts back [Keycloak's pod security level](#keycloaks-pod-security-level) if needed.
-8. Runs `tidy`: removes duplicate models in LiteLLM, restarts the agent if it is deployed, warms the models, and plays two real turns through the agent. If neither turn gets a model answer, it restarts the agent once more and plays them again. Then prints `status`.
+8. Runs `tidy`: removes duplicate models in LiteLLM if there are any (it says so only when it removes one), restarts the agent if it is deployed, warms the models, and plays two real turns through the agent. If neither turn gets a model answer, it restarts the agent once more and plays them again. Then prints `status`.
 
 ## What install sets, and why
 

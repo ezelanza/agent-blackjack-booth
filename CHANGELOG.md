@@ -2,6 +2,10 @@
 
 Changes to the booth and the agent, newest first. Agent versions are the image tags in `deploy/eks/agent.yaml`.
 
+## 2026-12-30
+
+- **`up` no longer announces "Remove duplicate models in LiteLLM" when there are none.** `up` clears the models before the install, so there is normally nothing to remove. The check still runs, because an `install` with the models deployed can register them twice, and it shows up only when it removes one.
+
 ## 2026-12-15
 
 - **llama-3-1-8b gets 6 cores, not 16.** `up` failed at the llama deploy: the NRI pre-flight found 7 free physical cores on node b (`per-NUMA free=[7]`). Node b also runs the platform pods (Langfuse, LiteLLM, monitoring, pgvector, about 15 CPUs of requests); once they outgrow the hyperthread siblings, their shared pool takes physical cores. Where those pods land changes with every start, so 16 fit on Dec 7 and not on Dec 15. `cpu: 6` in `booth_settings.py` fits on any start; Llama answers more slowly.
