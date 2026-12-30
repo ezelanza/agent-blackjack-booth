@@ -35,11 +35,14 @@ The day-of routine: [docs/booth-day.md](docs/booth-day.md). The skill `.claude/s
 ## Rules
 
 - **Never start the booth on the Mac.** `./booth.sh start`, `restart`, `update`, and `deploy/eks/demo.sh start` trigger the camera permission prompt. The booth runs on the NUC. On the Mac, run only `pytest` and `node --check booth/server/static/*.js`; the owner tries changes on the NUC.
-- **Cluster commands cost money**, about $4/hour while the nodes run. Don't run `deploy/eks/cluster.sh up`, `create`, `install`, or `agent` unless the owner asks. Read-only checks (`status`) are fine when asked about the cluster.
+- **Cluster commands cost money**, about $4/hour while the nodes run. Don't run `deploy/eks/cluster.sh up`, `create`, or `install` unless the owner asks. `agent` is part of an agent change (below). Read-only checks (`status`) are fine when asked about the cluster.
 - **An agent change** (anything in `booth/agent/`):
   1. Bump the image tag in both `deploy/eks/agent.yaml` and `deploy/blackjack-agent.yaml` (same version).
   2. Add a `CHANGELOG.md` entry, newest first: `## <date> (agent x.y.z)`.
-  3. Deploy with `deploy/eks/cluster.sh agent`, only when asked.
+  3. Release it without being asked: the owner asks for the change, never for the deploy.
+     - On the Mac: commit and push to `main`. The Booth Ops instance picks it up and deploys it if the cluster is up.
+     - On the Booth Ops instance: commit, then run `deploy/eks/cluster.sh agent` if the nodes are up.
+     - Cluster down: nothing more to do. The next `up` deploys the new version.
 - **A manual fix made while starting the cluster** goes into `deploy/eks/cluster.sh` (or `booth.sh`) in the same change, so every start is the same.
 - **Keep the docs current.** After each change, re-read `README.md`, `docs/`, and the `deploy/eks/` docs against the code, and fix what drifted. The owner runs from them. Every command, flag, path, and expected output in them must match the scripts.
 - **Commit and push straight to `main`.** No branches. No `Co-Authored-By` or "Generated with" lines in commits.
