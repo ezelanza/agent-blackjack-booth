@@ -435,6 +435,7 @@ install() {
   keycloak_level
   domain_names
 
+  agent_if_changed
   tidy
   status
 }
@@ -501,6 +502,19 @@ tls() {
 }
 
 # The agent: build for the x86 nodes, push to ECR, apply deploy/eks/agent.yaml (its image tag).
+# Every install (so every `up`): deploy the agent when agent.yaml names another version than the one in the
+# cluster. Before tidy, which restarts the agent and warms it up. The first deploy is `create` or `agent`.
+agent_if_changed() {
+  local want have
+  want=$(sed -n 's/^ *image: ACCOUNT_ID\.dkr\.ecr\.[^/]*\///p' deploy/eks/agent.yaml)
+  have=$(k get deployment/blackjack-agent -n blackjack-booth --ignore-not-found \
+    -o jsonpath='{.spec.template.spec.containers[0].image}')
+  have=${have##*/}
+  if [ -z "$have" ] || [ "$have" = "$want" ]; then return 0; fi
+  say "New agent version: $have -> $want"
+  agent
+}
+
 agent() {
   login
   docker_up   # the image is built here; Docker Desktop may be closed (2026-11-28)
