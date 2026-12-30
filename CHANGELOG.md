@@ -4,6 +4,7 @@ Changes to the booth and the agent, newest first. Agent versions are the image t
 
 ## 2026-12-30
 
+- **`up` starts by saying what is new:** the demo's version, the agent's version, and the commits since the last successful start (kept in `~/.blackjack-demo/last-up`). Booth Ops posts it to Slack with the other steps.
 - **`up` and `install` deploy a new agent version by themselves.** When the image tag in `deploy/eks/agent.yaml` differs from the one in the cluster, they build, push, and deploy it before the warm-up. `cluster.sh agent` still deploys it right away.
 - **`up` no longer announces "Remove duplicate models in LiteLLM" when there are none.** `up` clears the models before the install, so there is normally nothing to remove. The check still runs, because an `install` with the models deployed can register them twice, and it shows up only when it removes one.
 

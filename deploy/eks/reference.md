@@ -101,6 +101,7 @@ It then prints one line for the booth PC: clone the repository if it is not ther
 
 | `up` step | Why |
 |---|---|
+| Says what is new: the demo's version, the agent's, and the commits since the last successful start | So the terminal, or Slack through Booth Ops, shows what this start changes. The last start's commit is in `~/.blackjack-demo/last-up`. |
 | Scale the node groups to 1 gateway node and 2 model nodes | The nodes were stopped |
 | Label and taint the gateway node, delete its NRI pod, label the model slots | Nodes come back with new names. The NRI pod starts on the gateway node before the taint and crash-loops: the node has 8 vCPUs and the default policy reserves 16. |
 | Take cert-manager out of the mesh, renew the Istio certificates, restart `istiod` | The certificates last one hour, so they expire while the nodes are off, and cert-manager cannot start in the mesh until they are valid |

@@ -301,8 +301,28 @@ gateway_node() {
     --field-selector spec.nodeName="$gw" --ignore-not-found
 }
 
+# What this start brings: the demo's version, the agent's, and the commits since the last successful start.
+# One line, because Booth Ops posts each "== " line to Slack.
+LAST_UP="$HOME/.blackjack-demo/last-up"
+whats_new() {
+  local head last agent log n
+  head=$(git rev-parse --short HEAD 2>/dev/null) || return 0
+  agent=$(sed -n 's/^ *image: .*blackjack-agent:\([^ ]*\).*/\1/p' deploy/eks/agent.yaml)
+  last=$(cat "$LAST_UP" 2>/dev/null || true)
+  if [ -z "$last" ] || ! git merge-base --is-ancestor "$last" HEAD 2>/dev/null; then
+    say "Demo version $head, agent $agent"
+    return 0
+  fi
+  log=$(git log --no-merges --format=%s "$last..HEAD")
+  if [ -z "$log" ]; then say "Demo version $head, agent $agent: nothing changed since the last start"; return 0; fi
+  n=$(printf '%s\n' "$log" | wc -l | tr -d ' ')
+  log=$(printf '%s\n' "$log" | awk 'NR <= 8 {printf "%s%s", (NR > 1 ? "; " : ""), $0} END {if (NR > 8) printf "; and %d more", NR - 8}')
+  say "Demo version $head, agent $agent. New since the last start ($n): $log"
+}
+
 up() {
   login
+  whats_new
   say "Start the nodes"
   eksctl scale nodegroup --cluster "$CLUSTER" --name gateway --nodes 1 --nodes-min 0
   eksctl scale nodegroup --cluster "$CLUSTER" --name xeon --nodes 2 --nodes-min 0
@@ -328,6 +348,8 @@ up() {
   for m in llama-3-1-8b qwen3-4b qwen3guard; do tm ./model-manager undeploy "$m" || true; done
 
   install
+  mkdir -p "${LAST_UP%/*}"
+  git rev-parse HEAD > "$LAST_UP" 2>/dev/null || true
   say "platform-admin password"
   admin_password
 }
