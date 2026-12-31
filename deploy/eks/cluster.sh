@@ -207,7 +207,7 @@ hf_token() {
 # m8i.8xlarge capacity, then terminates the extra one), so this waits up to 10 minutes for 2.
 label_model_slots() {
   say "Label the model nodes"
-  local nodes slots
+  local nodes slots running
   for i in $(seq 1 40); do
     nodes=$(k get nodes -l workload-class=inference -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort)
     [ "$(echo "$nodes" | grep -c .)" -eq 2 ] && break
@@ -216,7 +216,9 @@ label_model_slots() {
     sleep 15
   done
   slots=$(k get nodes -l workload-class=inference -o json | jq -r '[.items[].metadata.labels["booth/model-slot"] // "-"] | sort | join("")')
-  if [ "$slots" = ab ] && [ -n "$(k get pods -n llm-inference --field-selector=status.phase=Running -o name)" ]; then
+  # Pods being deleted still say Running: `up` gets here right after it clears the models.
+  running=$(k get pods -n llm-inference -o json | jq '[.items[] | select(.status.phase == "Running" and .metadata.deletionTimestamp == null)] | length')
+  if [ "$slots" = ab ] && [ "$running" -gt 0 ]; then
     echo "  models are running: the slots stay as they are"
     return 0
   fi
