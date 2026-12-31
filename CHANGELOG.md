@@ -4,6 +4,7 @@ Changes to the booth and the agent, newest first. Agent versions are the image t
 
 ## 2026-12-31
 
+- **`./booth.sh update` gives the booth PC the agent's current address.** A booth connected before the platform moved to `lab.eze-lanza-ai.com` still had `agent.blackjack.example.com` in `.env`, so the agent showed as unreachable with the cluster up. `start`, `restart`, and `update` now replace that old address, save its certificate, and keep the token. If the agent doesn't answer, the booth starts anyway and tries again on the next start. `scripts/connect_agent.sh` and `deploy/eks/gateway-ca.pem` default to the current address and its root CA.
 - **The two 8-core models go on the less loaded node.** `up` failed at the qwen3-4b deploy (`balloons: no suitable balloon instance available`). Most platform pods had landed on node a, and their shared pool took 4 of its 16 physical cores; qwen3guard had 8, so 4 were left for qwen3-4b, which needs 8. `cluster.sh` labelled the nodes by name order. Now slot a (qwen3-4b and qwen3guard) goes to the node with fewer CPU requests, and slot b (Llama, 6 cores) to the other. While models run, the labels don't move.
 
 ## 2026-12-30

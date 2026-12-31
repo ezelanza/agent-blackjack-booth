@@ -86,14 +86,14 @@ It then prints one line for the booth PC: clone the repository if it is not ther
 
 ## What connect_agent.sh writes
 
-`scripts/connect_agent.sh [load-balancer] [token] [ca]` resolves the load balancer, checks the agent's `/healthz` and the token, writes the settings below, starts the booth (or restarts it, when it runs), and tests the link. Without a token it asks for one, after trying the one in `.env`. Without a load balancer it uses the example cluster's (`AGENT_LB` also sets it); without a CA it uses `deploy/eks/gateway-ca.pem` in the repository, the example cluster's.
+`scripts/connect_agent.sh [load-balancer] [token] [ca] [domain]` resolves the load balancer, checks the agent's `/healthz` and the token, writes the settings below, starts the booth (or restarts it, when it runs), and tests the link. Without a token it asks for one, after trying the one in `.env`. Without a load balancer it uses the example cluster's (`AGENT_LB` also sets it); without a CA it uses `deploy/eks/gateway-ca.pem` in the repository, the example cluster's; without a domain, `lab.eze-lanza-ai.com`. A booth PC that still has the old address, `agent.blackjack.example.com`, gets the current one the next time `./booth.sh start`, `restart`, or `update` runs with the cluster up; it keeps its token.
 
 | Setting | Value | Why |
 |---|---|---|
-| `AGENT_URL` in `.env` | `https://agent.blackjack.example.com` | The agent's route on the gateway |
+| `AGENT_URL` in `.env` | `https://agent.lab.eze-lanza-ai.com` | The agent's route on the gateway |
 | `AGENT_TOKEN` in `.env` | The agent's token | The agent refuses requests without it |
-| `AGENT_HOST`, `AGENT_HOST_IP` in `.env` | `agent.blackjack.example.com`, the load balancer's IP | `container/docker-compose.yml` maps that name to that IP inside the container (`extra_hosts`). A container does not read the computer's `/etc/hosts`. |
-| `agent.ca_bundle` in `booth-data/config.yaml` | `gateway.pem`, the CA from the line (or `deploy/eks/gateway-ca.pem`) | The gateway's certificate is signed by the cluster's own root CA |
+| `AGENT_HOST`, `AGENT_HOST_IP` in `.env` | `agent.lab.eze-lanza-ai.com`, the load balancer's IP | `container/docker-compose.yml` maps that name to that IP inside the container (`extra_hosts`). A container does not read the computer's `/etc/hosts`. |
+| `agent.ca_bundle` in `booth-data/config.yaml` | `gateway.pem`, the CA from the line (or `deploy/eks/gateway-ca.pem`) | The booth trusts the gateway's certificate through it: Let's Encrypt's root for a real domain, the cluster's own root CA for the made-up one |
 
 ## What up does
 
@@ -165,7 +165,7 @@ Delete the EFS mount targets, the file system, and the `blackjack-booth-efs` sec
 | `toolkit-manager.Dockerfile` | The Ubuntu 24.04 image that runs Toolkit Manager from a Mac |
 | `toolkit-manager-patches/` | Fixes to Toolkit Manager until they are upstream |
 | `agent.yaml` | kubectl: the agent's namespace, Deployment, Service, and route at `agent.blackjack.example.com` on the gateway |
-| `gateway-ca.pem` | The cluster's root CA, for the booth |
+| `gateway-ca.pem` | The root CA the booth trusts for the agent's address: ISRG Root X1 (Let's Encrypt) for `lab.eze-lanza-ai.com` |
 | `demo.sh` | Run the booth from a Mac: tunnels, the booth, and the browser window; `toolkit` for the toolkit alone |
 | `litellm_calls.py` | The agent's recent calls through LiteLLM, for `demo.sh calls` |
 | `architecture.jpg`, `architecture.html` | The architecture picture in [README.md](README.md), and its source |

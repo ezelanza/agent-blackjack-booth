@@ -34,6 +34,15 @@ real_table_default() {
   touch booth-data/.real-table-default
 }
 
+# The agent moved from agent.blackjack.example.com to a real domain on 2026-12-07. A .env from before that
+# can't reach it: save the current address and certificate, and keep the token. If the agent doesn't
+# answer (the cluster is down), the booth starts anyway and this runs again on the next start.
+current_agent_address() {
+  grep -q '^AGENT_HOST=agent\.blackjack\.example\.com' .env 2>/dev/null || return 0
+  echo "The agent has a new address. Saving it."
+  SAVE_ONLY=1 scripts/connect_agent.sh || echo "Not saved: the booth plays the math until the agent answers. Then run ./booth.sh restart."
+}
+
 started() {
   camera="${CAMERA_DEVICE:-$(ls /dev/video* 2>/dev/null | head -n 1)}"
   echo
@@ -102,9 +111,9 @@ PY
 }
 
 case "${1:-}" in
-  start)   real_table_default; compose up -d --build; started ;;
+  start)   real_table_default; current_agent_address; compose up -d --build; started ;;
   stop)    compose down ;;
-  restart) real_table_default; compose down; compose up -d; started ;;
+  restart) real_table_default; current_agent_address; compose down; compose up -d; started ;;
   update)  git pull; exec "$0" start ;;  # the new booth.sh does the rest
   logs)    compose logs -f booth ;;
   status)  compose ps ;;

@@ -52,7 +52,7 @@ The Intel network blocks the cluster's load balancer, so a booth on it cannot re
 | Symptom | Fix |
 |---|---|
 | **Model: not used** (`LLM unavailable: APITimeoutError`) right after a start | Mac: `deploy/eks/cluster.sh tidy`. It warms the models and plays two real turns through the agent. |
-| **Agent platform** shows a red dot, or `check` says `agent: no answer` | Mac: `deploy/eks/cluster.sh status`. A namespace `NOT READY`: run `deploy/eks/cluster.sh up` again. All `ok`: run `deploy/eks/cluster.sh connect` and run the line it prints on the booth PC. |
+| **Agent platform** shows a red dot, or `check` says `agent: no answer` | Mac: `deploy/eks/cluster.sh status`. A namespace `NOT READY`: run `deploy/eks/cluster.sh up` again. All `ok`: run `./booth.sh update` on the booth PC. Still red: run `deploy/eks/cluster.sh connect` and run the line it prints on the booth PC. |
 | `check` says `agent: not connected` | Mac: `deploy/eks/cluster.sh connect`, then run the line it prints on the booth PC. |
 | `check` says `playing on: the simulated table` | Click **Simulation** in the `/play` header. |
 | `check` says `camera: none found`, or `real table: no picture from the camera` | Plug in the USB camera, then `./booth.sh restart`. |

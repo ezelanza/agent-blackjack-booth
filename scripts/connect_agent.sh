@@ -14,11 +14,13 @@
 # token          the agent's token, from ~/.blackjack-agent-token on the Mac.
 # ca             the cluster's root CA, gzip + base64, as cluster.sh connect prints it.
 #                Default: deploy/eks/gateway-ca.pem in the repository.
-# domain         the platform's domain, the agent is agent.<domain>. Default: blackjack.example.com.
+# domain         the platform's domain, the agent is agent.<domain>. Default: lab.eze-lanza-ai.com.
+#
+# SAVE_ONLY=1 stops after saving the settings, without starting the booth (booth.sh uses it).
 set -e
 cd "$(dirname "$0")/.."
 
-DOMAIN=${4:-blackjack.example.com}
+DOMAIN=${4:-lab.eze-lanza-ai.com}
 HOST=agent.$DOMAIN
 LB=${1:-${AGENT_LB:-k8s-envoygat-envoyenv-a704bcf08d-5161e836280d3cd6.elb.us-east-1.amazonaws.com}}
 CA=deploy/eks/gateway-ca.pem
@@ -102,6 +104,8 @@ $SUDO cp "$CA" booth-data/gateway.pem
 sed -e 's/^\(  ca_bundle:\) *[^#]*/\1 gateway.pem            /' booth-data/config.yaml | $SUDO tee booth-data/config.yaml.new >/dev/null
 $SUDO mv booth-data/config.yaml.new booth-data/config.yaml
 grep -n '^  ca_bundle:' booth-data/config.yaml
+
+[ -z "${SAVE_ONLY:-}" ] || exit 0
 
 say "6/6 Start the booth and test the link"
 if docker compose -f container/docker-compose.yml --project-directory . ps -q booth 2>/dev/null | grep -q .; then
