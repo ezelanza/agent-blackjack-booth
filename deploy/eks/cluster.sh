@@ -200,13 +200,14 @@ hf_token() {
 
 # The two model nodes get the labels booth/model-slot=a and =b, which the models require
 # (node_selector in Toolkit Manager's env/local/models.yaml): qwen3-4b and qwen3guard on a,
-# llama-3-1-8b alone on b (6 cores; the platform pods share the rest), each on whole physical cores. Node names change on every start,
-# so the slots go by name order. Models already running stay where they are.
+# llama-3-1-8b on b (6 cores), each on whole physical cores. The platform pods land on either node, and
+# when most of them share one, their pool takes some of its physical cores too. So slot a, which needs
+# all 16, goes to the node with fewer CPU requests. While models run, the slots stay where they are.
 # A start can briefly show a third node (AWS launches a stand-in when a zone is out of
 # m8i.8xlarge capacity, then terminates the extra one), so this waits up to 10 minutes for 2.
 label_model_slots() {
   say "Label the model nodes"
-  local nodes
+  local nodes slots
   for i in $(seq 1 40); do
     nodes=$(k get nodes -l workload-class=inference -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort)
     [ "$(echo "$nodes" | grep -c .)" -eq 2 ] && break
@@ -214,8 +215,26 @@ label_model_slots() {
     [ "$i" -eq 40 ] && { echo "Expected 2 model nodes after 10 minutes, found: $(echo $nodes)" >&2; exit 1; }
     sleep 15
   done
+  slots=$(k get nodes -l workload-class=inference -o json | jq -r '[.items[].metadata.labels["booth/model-slot"] // "-"] | sort | join("")')
+  if [ "$slots" = ab ] && [ -n "$(k get pods -n llm-inference --field-selector=status.phase=Running -o name)" ]; then
+    echo "  models are running: the slots stay as they are"
+    return 0
+  fi
+  nodes=$(nodes_by_load "$nodes")
   k label node "$(echo "$nodes" | sed -n 1p)" booth/model-slot=a --overwrite
   k label node "$(echo "$nodes" | sed -n 2p)" booth/model-slot=b --overwrite
+}
+
+# The given nodes (one per line), the one with the fewest CPU requests first; by name when equal.
+# The models' own pods don't count.
+nodes_by_load() {
+  k get pods -A --field-selector=status.phase!=Succeeded,status.phase!=Failed -o json | jq -r --arg nodes "$1" '
+    def mcpu: if . == null then 0 else tostring | if endswith("m") then .[:-1] | tonumber else tonumber * 1000 end end;
+    [.items[] | select(.metadata.namespace != "llm-inference")
+      | {node: .spec.nodeName, cpu: ([.spec.containers[].resources.requests.cpu | mcpu] | add)}] as $pods
+    | [$nodes | split("\n")[] | select(. != "") | . as $n
+      | {node: $n, cpu: ([$pods[] | select(.node == $n) | .cpu] | add // 0)}]
+    | sort_by(.cpu, .node)[].node'
 }
 
 # Fixes to Toolkit Manager the booth needs, kept in deploy/eks/toolkit-manager-patches until they

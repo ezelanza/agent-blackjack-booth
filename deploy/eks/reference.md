@@ -31,7 +31,7 @@ Each part is skipped when it is already done, so `install` is safe to rerun, for
 2. Creates the Toolkit Manager container if it does not exist: builds `toolkit-manager.Dockerfile` (Ubuntu 24.04; Toolkit Manager runs on Ubuntu and RHEL), saves a kubeconfig for this cluster only in `~/toolkit-manager/eks-kubeconfig`, and starts it with `~/toolkit-manager` mounted at `/work`.
 3. Clones https://github.com/intel/toolkit-manager.git into `/work/toolkit-manager` if there is no checkout, then runs `./toolkit_manager.sh configure` and `./toolkit_manager.sh init agent-toolkit` once.
 4. Writes the booth's settings into `env/local` with `booth_settings.py` ([below](#what-install-sets-and-why)).
-5. Labels the two model nodes `booth/model-slot=a` and `=b`, by name order.
+5. Labels the two model nodes `booth/model-slot=a` and `=b`: `a` is the node with fewer CPU requests. While models run, the labels stay as they are.
 6. Applies the [patches](#toolkit-manager-patches) and runs `./toolkit_manager.sh install agent-toolkit --force` (`--force` skips the confirmation prompt). About 20 minutes; the first install about an hour, most of it model downloads, which stay on EFS for the next starts.
 7. Puts back [Keycloak's pod security level](#keycloaks-pod-security-level) if needed.
 8. Deploys the agent if `agent.yaml` names another version than the one running (builds and pushes its image first). Runs `tidy`: removes duplicate models in LiteLLM if there are any (it says so only when it removes one), restarts the agent if it is deployed, warms the models, and plays two real turns through the agent. If neither turn gets a model answer, it restarts the agent once more and plays them again. Then prints `status`.
@@ -55,7 +55,7 @@ Each part is skipped when it is already done, so `install` is safe to rerun, for
 | `config.agent-toolkit.yaml` | `hybrid_router_tier_candidates: {SIMPLE: [qwen3-4b], COMPLEX: [llama-3-1-8b]}` | The hybrid router picks between the two |
 | `config.agent-toolkit.yaml` | `pgvector_storage_class: "gp3"` | pgvector is PostgreSQL |
 | `config.agent-toolkit.yaml` | `"blackjack-booth"` added to `litellm_allowed_namespaces` | LiteLLM accepts mesh traffic only from the namespaces listed; the agent runs in `blackjack-booth` |
-| `models.yaml` | `cpu: 8` on `qwen3-4b` and `qwen3guard`, `cpu: 6` on `llama-3-1-8b` | `cpu: auto` sizes every model to the smallest free node; fixed values place one model per node. Llama gets 6, not all 16, because node b also runs the platform pods, which can take up to 9 of its physical cores. |
+| `models.yaml` | `cpu: 8` on `qwen3-4b` and `qwen3guard`, `cpu: 6` on `llama-3-1-8b` | `cpu: auto` sizes every model to the smallest free node; fixed values place one model per node. Llama gets 6, not all 16, because node b is the one with more platform pods, which can take up to 9 of its physical cores. |
 | `models.yaml` | `node_selector: { booth/model-slot: a }` on `qwen3-4b` and `qwen3guard`, `{ booth/model-slot: b }` on `llama-3-1-8b` | Each model on whole physical cores: 8 + 8 on node a, 6 on node b (the platform pods share the rest). Without it the guardrail can land next to Llama, which then shares cores through hyperthreads. Needs the node-selector patch. |
 
 ## Toolkit Manager patches

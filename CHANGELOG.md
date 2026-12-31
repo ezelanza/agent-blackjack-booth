@@ -2,6 +2,10 @@
 
 Changes to the booth and the agent, newest first. Agent versions are the image tags in `deploy/eks/agent.yaml`.
 
+## 2026-12-31
+
+- **The two 8-core models go on the less loaded node.** `up` failed at the qwen3-4b deploy (`balloons: no suitable balloon instance available`). Most platform pods had landed on node a, and their shared pool took 4 of its 16 physical cores; qwen3guard had 8, so 4 were left for qwen3-4b, which needs 8. `cluster.sh` labelled the nodes by name order. Now slot a (qwen3-4b and qwen3guard) goes to the node with fewer CPU requests, and slot b (Llama, 6 cores) to the other. While models run, the labels don't move.
+
 ## 2026-12-30
 
 - **`up` starts by saying what is new:** the demo's version, the agent's version, and the commits since the last successful start (kept in `~/.blackjack-demo/last-up`). Booth Ops posts it to Slack with the other steps.
